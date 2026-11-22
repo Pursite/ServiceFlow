@@ -1,0 +1,207 @@
+# Accounts foundation and native development
+
+Accounts is a global domain in the modular monolith. Future business domains
+will own tenant membership and enforce tenant-scoped access. Authentication
+will use one Django user model, PostgreSQL-backed sessions, explicit CSRF
+protection on anonymous state-changing routes, and a PostgreSQL outbox for
+Celery delivery. Redis is the broker.
+
+The foundation supplies settings, the initial migration, provider interfaces,
+synthetic delivery adapters, and message rendering. The outbox dispatcher,
+worker tasks, encrypted payload implementation, OTP redemption, authentication
+API, and session assurance enforcement follow the owner’s schema confirmation.
+The admin user view is read-only for active superusers. Staff provisioning will
+use Django's management command after schema approval.
+
+## Schema inventory
+
+The inventory below names application fields. Django adds ordinary indexes for
+foreign keys and uniqueness. `null` is SQL NULL. Timestamp defaults use the
+application clock with timezone support.
+
+| Model | Fields and defaults |
+| --- | --- |
+| `User` | Django `AbstractUser` fields: `id` (BigAutoField), `username` (unique, max 150), `password` (max 128), nullable `last_login`, `first_name` and `last_name` (max 150, may be blank), `is_staff` and `is_superuser` (false), `is_active` (true), `date_joined` (now), `groups`, and `user_permissions`. Accounts fields: `email` (max 254, nullable), nullable `email_verified_at` and `email_confirmation_expires_at`, `phone_number` (max 16, nullable), nullable `phone_verified_at`, `security_version` (positive bigint, 1), and nullable `retired_at`. |
+| `OTPChallenge` | `id` (UUID4), `channel` (5), `purpose` (24), `destination_digest` and `session_digest` (64 each), nullable `user`, `security_version`, and `reservation_expires_at`, `proof_purpose` (16, blank by default), nullable `destination_ciphertext`, `destination_nonce` (12), and `destination_key_id` (32), `code_digest` (64), `code_key_id` (32), `created_at` (now), `expires_at`, nullable `resend_deadline_at`, `attempts` (0), `max_attempts` (5), `state` (12, open), and nullable `closed_at`. |
+| `ReauthenticationProof` | `id` (BigAutoField), unique `digest` (64), required `user`, `session_digest` (64), `security_version`, `purpose` (16), `created_at` (now), `expires_at`, and nullable `consumed_at`. |
+| `RateLimitBucket` | `id` (BigAutoField), `scope` (40), `key_digest` (64), `window_start`, `counter` (nonnegative integer, 0), and `expires_at`. |
+| `AuthenticationDelivery` | `id` (UUID4), nullable `challenge` and `user`, `kind` (16), `channel` (5), `template` (48), nullable `payload_ciphertext`, `payload_nonce` (12), and `payload_key_id` (32), `state` (12, queued), `attempt_count` (0), `provider_route` (48, blank), `provider_idempotent` (false), nullable `idempotency_expires_at`, `created_at` and `next_attempt_at` (now), `expires_at`, nullable UUIDs `dispatch_token` and `worker_claim_token`, nullable timestamps `dispatch_lease_until`, `worker_lease_until`, `send_started_at`, and `finished_at`, and `outcome_code` (40, blank). |
+| `SecurityAuditEvent` | `id` (BigAutoField), `event` (48), `outcome` (32), `created_at` (now), nullable UUID `request_id`, nullable `user`, and `purpose` (32, blank). |
+
+### Relationships
+
+- `User.groups` and `User.user_permissions` retain Django many-to-many relations.
+- `OTPChallenge.user` (optional) and `ReauthenticationProof.user` (required)
+  reference `accounts.User` with CASCADE.
+- `AuthenticationDelivery.challenge` is an optional one-to-one OTP relationship
+  with CASCADE. A security notice has no challenge.
+- `AuthenticationDelivery.user` and `SecurityAuditEvent.user` reference
+  `accounts.User` optionally with SET NULL. A deleted user does not erase the
+  safe audit or notice metadata.
+
+### Uniqueness, checks, and indexes
+
+| Model | Named schema rules |
+| --- | --- |
+| `User` | `accounts_user_email_ci_uniq` on lowercase non-null email; `accounts_user_phone_uniq` on non-null phone. `accounts_user_email_state_ck` pairs canonical email with verification or pending reservation; `accounts_user_phone_state_ck` pairs E.164 with verification. `accounts_user_identity_state_ck` permits an active identity state, a staff account, or an identity-free retired public row. `accounts_user_superuser_staff_ck` requires staff status for superusers. `accounts_user_security_version_ck` requires a positive version. |
+| `OTPChallenge` | `accounts_otp_open_scope_uniq` allows one open row per purpose, destination digest, and session digest. Checks: `accounts_otp_digest_format_ck` requires lowercase hex digests; `accounts_otp_channel_purpose_ck` constrains purpose to channel; `accounts_otp_user_binding_ck` pairs user and positive version for user-bound purposes; `accounts_otp_reservation_ck` requires reservation binding and bounded expiry for initial confirmation and reclaim; `accounts_otp_proof_purpose_ck` requires a proof purpose for reauthentication; `accounts_otp_attempts_ck` constrains open and exhausted attempt counts; `accounts_otp_timestamps_ck` checks expiry and closing order; `accounts_otp_resend_deadline_ck` requires the bounded deadline for identity changes; `accounts_otp_lifecycle_ck` pairs opening, closing, and encrypted destination state. Indexes: `acct_otp_expiry_idx`, partial `acct_otp_open_destination_idx`. |
+| `ReauthenticationProof` | Unique digest. `accounts_proof_digest_format_ck` requires lowercase hex digests. `accounts_proof_bounds_ck` constrains purpose, security version, expiry and consumption order. Index: `acct_proof_expiry_idx`. |
+| `RateLimitBucket` | `accounts_rate_bucket_uniq` on scope, identifier digest, and window start. `accounts_rate_window_ck` requires expiry after the window begins. `accounts_rate_digest_format_ck` requires a lowercase hex digest. Index: `acct_rate_expiry_idx`. |
+| `AuthenticationDelivery` | Unique nullable challenge through one-to-one mapping. Checks: `accounts_delivery_kind_ck` pairs OTP with its challenge and validates the channel; `accounts_delivery_lifecycle_ck` requires live ciphertext or a scrubbed terminal outcome; `accounts_delivery_lease_ck` pairs lease timestamps and claim tokens with the permitted phases; `accounts_delivery_send_ck` constrains send-started state, route, and attempt count; `accounts_delivery_idempotency_ck` requires a bounded guarantee when the route is idempotent; `accounts_delivery_timestamps_ck` checks expiry and finish order. Indexes: partial `acct_delivery_due_idx`, partial `acct_delivery_lease_idx`, `acct_delivery_expiry_idx`. |
+| `SecurityAuditEvent` | Index: `acct_audit_created_idx`. Record only safe event codes and identifiers. |
+
+The manager and future Accounts services own semantic validation beyond the
+SQL checks. This includes email IDNA normalization, phone parsing, password
+validation, matching delivery and challenge channels, expiry against the
+current clock, valid state transitions, and proving control of an identifier.
+Profile completeness uses trimmed names and a verified phone. Administrative
+enablement remains independent. The Django session auth hash includes the
+account security version and retirement state. Public session assurance will
+be enforced when the Accounts API is implemented.
+
+## Local configuration and providers
+
+Set `SERVICEFLOW_ENV` in the process environment for test or production.
+Development reads a repository-root `.env`, with process variables taking
+precedence. Test settings load only `SECRET_KEY` and `TEST_DB_*` from that file.
+Production uses injected environment settings. Generate independent 32-byte random keys for the OTP HMAC, delivery
+AEAD, and rate limits. Encode them with base64; the two versioned keyrings are
+JSON objects mapping key IDs to encoded keys. Set the corresponding active key
+IDs. Generate a separate Django secret and database password. For local file
+email, set a private capture directory, launch the worker with `umask 077`, use
+synthetic recipients, and remove the messages after inspection.
+
+Unit tests use Django locmem email. Development uses Django's file backend.
+Development and test settings reject SMTP and real SMS provider selection.
+Production delivery is opt-in. Enabled email requires compliant SMTP settings,
+TLS, and a sender. SMS stays disabled in production until a real provider is
+registered. Secrets belong in the environment, and example values are placeholders.
+
+Application-owned templates support English and Persian SMS and English and
+Persian multipart email. SMS rendering supplies a destination, a delivery UUID,
+a safe template/locale label, and exactly one body representation: rendered
+Unicode text or an approved provider template ID with allowlisted variables.
+Provider approval must preserve the intended content and language. An adapter
+that requires provider approval must reject unmapped templates. It cannot fall
+back to sending arbitrary text. Real provider selection must verify template
+approval, locale and sender support, timeouts, classified outcomes, and
+whether idempotency is guaranteed across the retry window.
+
+Persian SMS uses Unicode and may split into multiple billable segments. Typical
+limits are 70 Unicode code units for a single segment and 67 per concatenated
+segment, compared with 160 and 153 for GSM-7. Confirm the real provider's
+counting and billing before launch. Review longer translations and branding
+against the SMS spend cap.
+
+## Delivery and identity invariants for the next checkpoint
+
+- Queue encrypted payloads and challenge writes together in PostgreSQL. Only a
+  delivery UUID can be published to Redis. Dedicated Celery tasks perform one
+  provider call through a delivery adapter. HTTP handlers perform no provider
+  calls or broker publication. A queue receipt acknowledges durable acceptance.
+- Persist send-started before calling a provider, with a current claim token.
+  An expired pre-send claim is safe to recover. A send-started lease expiry is
+  uncertain. Retry only with positive evidence of pre-acceptance failure or a
+  verified provider idempotency guarantee. Ordinary SMTP provides no such
+  guarantee. Persist the provider route and guarantee deadline before sending.
+  Scrub delivery payloads on terminal outcomes. Expired OTPs do not send.
+- Authenticated identity resends can keep an encrypted destination for the
+  challenge's bounded resend window. The destination record contains no OTP.
+  Clear it on successful consumption, supersession, cancellation, or expiration
+  of the resend deadline. Preserve the original proof scope across resends.
+- Initial email signup creates a provisional account with a 24-hour reservation.
+  Correct unverified email/password login allows only restricted onboarding.
+  Phone-first signup creates an account after verified OTP. Account reclaim
+  requires mailbox proof and creates a clean account. It cannot inherit a prior
+  account's profile or verified phone. Trusted identity changes and password
+  operations require the approved session assurance and dedicated proof.
+
+## Native PostgreSQL and Redis
+
+Use the installed Ubuntu services and keep both on loopback. The current
+development targets on this host are PostgreSQL 16 at `127.0.0.1:5433`
+and Redis 7 at `127.0.0.1:6379`. The ServiceFlow PostgreSQL cluster uses the
+already installed server binaries. It is owned by the local Ubuntu user and
+lives under the ignored `.local/postgres/` directory. The existing system
+cluster on port 5432 remains independent. `.env.example` uses the usual system
+PostgreSQL port 5432. Use 5433 for both database ports with this local cluster.
+Redis database 14 separates the development broker's keys from other local
+workloads within the same service. Keep Redis in protected mode with a
+`noeviction` policy.
+
+For a newly provisioned host, an authorized PostgreSQL administrator can use
+`sudo -u postgres psql -X -p 5432 -d postgres` and inspect existing roles,
+databases, and ownership before provisioning. Run the following only for
+absent roles and databases. Enter the corresponding `.env` password at each
+`\password` prompt. Keep passwords out of SQL scripts, command arguments, and
+shell history.
+
+```sql
+CREATE ROLE serviceflow LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\password serviceflow
+CREATE ROLE serviceflow_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\password serviceflow_test
+CREATE DATABASE serviceflow OWNER serviceflow;
+CREATE DATABASE serviceflow_test OWNER serviceflow_test;
+REVOKE CONNECT, TEMPORARY ON DATABASE serviceflow FROM PUBLIC;
+REVOKE CONNECT, TEMPORARY ON DATABASE serviceflow_test FROM PUBLIC;
+```
+
+For the existing user-owned cluster on this host, run these commands from the
+repository root. The local Unix socket is in a private directory. Django uses
+TCP loopback and its dedicated password-authenticated roles.
+
+```sh
+pg_native_bin=/usr/lib/postgresql/16/bin
+"$pg_native_bin/pg_ctl" -D "$PWD/.local/postgres/data" status
+"$pg_native_bin/pg_ctl" -D "$PWD/.local/postgres/data" \
+  -l "$PWD/.local/postgres/server.log" \
+  -o "-h 127.0.0.1 -p 5433 -k $PWD/.local/postgres/socket" -w start
+pg_isready -h 127.0.0.1 -p 5433
+"$pg_native_bin/pg_ctl" -D "$PWD/.local/postgres/data" -m fast -w stop
+```
+
+For an administrator-provisioned system cluster, inspect it with
+`pg_lsclusters` and use its reported port. Inspect Redis with `systemctl status redis-server` and
+`redis-cli -h 127.0.0.1 -p 6379 PING`. Redis start, stop, and restart use
+`sudo systemctl start redis-server`, `sudo systemctl stop redis-server`,
+and `sudo systemctl restart redis-server` with administrator approval.
+Review the listening addresses with `ss -ltn` after any service change.
+
+## Schema and tests
+
+Review the migration and models first. Only an authorized operator applies
+schema. Keep development and test migrations separate and verify that both
+Django settings and the live PostgreSQL connection point to the intended role
+and database.
+
+From the repository root, with the virtual environment active:
+
+```sh
+python backend/manage.py check
+python backend/manage.py makemigrations --check --dry-run
+python backend/manage.py migrate --plan
+python backend/manage.py migrate
+SERVICEFLOW_ENV=test python backend/manage.py migrate --plan
+SERVICEFLOW_ENV=test python backend/manage.py migrate
+SERVICEFLOW_ENV=test python -m pytest
+ruff check .
+ruff format --check .
+```
+
+The test suite uses the native, explicitly migrated test database. Its fixture
+verifies the target database, limited role, lack of access to the development
+database, and migration state. It does not create, migrate, flush, or drop
+databases. Integration writes are rolled back. The concurrent ownership test
+uses two independent PostgreSQL connections and rolls back both writes.
+Use `SERVICEFLOW_ENV=test python -m pytest -m 'not postgresql'` to run the
+settings, rendering, and adapter tests without a database connection.
+
+Expected coverage includes normalization, persistence and passwordless users,
+email and phone constraints, OTP and delivery state constraints, proof and
+rate-limit bounds, audit relationships, and concurrent verified-phone claims.
+Delivery tests forbid network connections and cover Persian and English
+messages, multipart email, safe local capture, and provider failure
+classification. Tests for HTTP authentication and outbox execution will be
+added when those components exist. Broker connectivity can be checked with
+Redis `PING` and the configured Celery transport.

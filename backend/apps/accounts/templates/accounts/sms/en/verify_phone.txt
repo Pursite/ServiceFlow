@@ -1,0 +1,1 @@
+{{ app_name }} phone verification: {{ code }}. Expires in {{ expiration_minutes }} min. Do not share it.

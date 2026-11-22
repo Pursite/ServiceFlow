@@ -1,0 +1,187 @@
+
+# ServiceFlow — Agent Development Instructions
+
+## Project Context
+
+ServiceFlow is a professional, multi-tenant SaaS platform for appointment booking and personal-service business management.
+
+Current environment:
+- Python 3.14
+- Django 5.2 LTS
+- Django REST Framework
+- Native PostgreSQL and Redis for local development
+- React + Vite (planned)
+
+Architecture: Modular Monolith.
+
+The project is being developed incrementally, with production-quality engineering practices.
+
+## 1. Workflow Rules
+
+- Inspect existing code before proposing or implementing changes.
+- Preserve existing project structure unless changes are justified.
+- Do not introduce unnecessary abstractions or dependencies.
+- Prefer small, independently testable changes.
+- Explain important architecture decisions and tradeoffs.
+- Follow the approved implementation plan.
+- Do not implement unrelated features.
+
+### Git Authorization
+
+Read-only Git inspection is allowed. Git writes require explicit user authorization.
+Without that authorization, leave changes unstaged and uncommitted. Do not change
+branches, remotes, configuration, or history, and do not merge, rebase, reset,
+stash, or force-push.
+
+For the native PostgreSQL and Redis migration task, the owner explicitly
+authorized staging reviewed files, creating one initial commit on `main`,
+and pushing it normally to the existing `origin/main` after successful
+verification. This is task-specific authorization.
+
+### Plan Mode
+
+When operating in Plan Mode:
+- Do not create, edit, delete, or move files.
+- Do not install packages.
+- Do not execute migrations.
+- Do not modify the database.
+- Inspect the project and produce a detailed implementation plan.
+- Wait for explicit approval before implementation.
+
+## 2. Architecture Principles
+
+- Use Django 5.2 LTS.
+- Follow a modular monolith architecture.
+- Keep domain responsibilities clearly separated.
+- Keep HTTP-specific behavior in API views.
+- Use serializers for input validation and representation.
+- Use services for meaningful business operations and transaction boundaries.
+- Use selectors when reusable or complex query logic justifies them.
+- Enforce important data invariants using PostgreSQL constraints.
+- Avoid premature microservices and unnecessary infrastructure.
+
+## 3. Authentication Requirements
+
+Support two authentication paths:
+
+1. Email and password.
+2. Verified phone number and OTP.
+
+Both methods must use the same custom User model.
+
+Email-first accounts require an email and password at registration.
+
+Phone-first accounts may initially have no email or usable password.
+
+Use Django's unusable password mechanism for passwordless accounts.
+
+Users without usable passwords require a secure Set Password workflow rather than Change Password.
+
+Profile completion requires:
+- First name.
+- Last name.
+- Verified phone number.
+
+Profile completion must not be confused with Django's is_active field.
+
+Phone numbers must be verified before being assigned as trusted account identifiers.
+
+Email addresses must be verified before being trusted as newly added login or recovery identifiers.
+
+Never automatically merge accounts based on submitted email or phone values.
+
+## 4. Security Requirements
+
+Security is mandatory, not optional.
+
+- Keep SECRET_KEY and other secrets outside source code.
+- Use environment variables for sensitive configuration.
+- Never commit actual .env files.
+- Maintain safe development and production settings.
+- Disable DEBUG in production.
+- Configure ALLOWED_HOSTS and CSRF_TRUSTED_ORIGINS appropriately.
+- Use secure HttpOnly session cookies in production.
+- Enforce CSRF protection on cookie-authenticated unsafe requests.
+- Use HTTPS and secure proxy configuration in production.
+- Apply restrictive permissions by default.
+- Protect sensitive endpoints with appropriate rate limits.
+- Use secure password hashing and Django password validation.
+- Never log passwords, OTP values, authentication tokens, or session secrets.
+- Do not expose sensitive user information in API errors or logs.
+- Prevent account enumeration wherever reasonably possible.
+- Make OTP verification resistant to replay and concurrent redemption.
+- Use database transactions for security-sensitive state changes.
+- Validate all user-controlled data.
+- Keep dependencies maintained and compatible.
+
+## 5. API Design
+
+- Use versioned endpoints under /api/v1/.
+- Maintain consistent request and response formats.
+- Use appropriate HTTP status codes.
+- Return structured, safe error responses.
+- Clearly distinguish validation, authentication, permission, and conflict errors.
+- Document APIs using OpenAPI.
+- Ensure frontend-visible error messages are supported by stable backend error codes.
+
+## 6. Testing and Quality
+
+- Use pytest and pytest-django.
+- Write tests for successful and rejected operations.
+- Test authentication and authorization boundaries.
+- Test database constraints and concurrent operations.
+- Use real PostgreSQL for database-specific integration tests.
+- Use Ruff for linting and formatting.
+- Add regression tests for fixed bugs.
+- Do not claim tests passed unless they were executed.
+
+## 7. Observability
+
+- Prefer structured logging.
+- Use correlation/request IDs where appropriate.
+- Avoid sensitive information in logs.
+- Plan error monitoring using Sentry.
+- Keep audit events separate from diagnostic logs.
+
+## 8. Documentation
+
+Document important decisions and contracts in:
+
+- docs/architecture/
+- docs/adr/
+- docs/api/
+- docs/product/
+
+Keep README.md accurate as the project evolves.
+
+## 9. Communication
+
+- Explain significant technical decisions clearly.
+- Identify security risks and architectural tradeoffs.
+- Do not silently implement assumptions with major product impact.
+- Prefer maintainable, readable, production-oriented code.
+- Report changed files, tests performed, and unresolved issues.
+
+## 10. Current Scope
+
+The immediate priority is:
+
+1. Project foundation.
+2. Custom User model.
+3. Email/password authentication.
+4. Phone OTP authentication.
+5. Profile completion and updates.
+6. Secure password setup and change.
+7. Authentication and security tests.
+
+Do not implement booking, payments, business discovery, or staff scheduling until explicitly requested.
+
+## Manual schema ownership
+
+The repository owner generates, reviews, and applies Django migrations unless
+they explicitly authorize a specific operation. During a model-review
+checkpoint, do not generate migrations, change databases, or run
+database-dependent tests. The native development services task explicitly
+authorizes applying the existing Accounts initial migration after reviewing the
+models, migration history, and destination database. Keep test schema and
+data isolated from development and production.
