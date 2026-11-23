@@ -48,7 +48,7 @@ class BoundedJSONParser(JSONParser):
             data = json.loads(
                 raw.decode("utf-8"), object_pairs_hook=unique_object, parse_constant=reject_constant
             )
-        except( ValueError, RecursionError):
+        except ValueError, RecursionError:
             raise AccountError("parse_error") from None
         if not isinstance(data, dict):
             raise AccountError("parse_error")

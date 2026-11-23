@@ -226,3 +226,21 @@ def test_consuming_predecessor_cancels_a_prepared_resend(otp_runtime, settings):
     candidate = otp_digest(settings.OTP_HMAC_KEYS["otp"], first.challenge_id, bound, first_code)
     assert repository.verify_and_consume(permit, first.challenge_id, bound, candidate)
     assert delivery_guard.check_delivery_guard(guard_request(second)) == GuardDecision.CANCEL
+
+
+def test_exhausting_predecessor_cancels_a_prepared_resend(otp_runtime):
+    repository, epoch = otp_runtime
+    bound = context()
+    notice = {"context": bound, "recipient": "+12025550123", "locale": "en"}
+    first = otp_delivery.enqueue_authorized_otp(
+        permit=issued_permit(repository, epoch, bound), **notice
+    )
+    assert delivery_guard.check_delivery_guard(guard_request(first)) == GuardDecision.SEND
+    successor = otp_delivery.enqueue_authorized_otp(
+        permit=issued_permit(repository, epoch, bound), resend_of=first.challenge_id, **notice
+    )
+    for _ in range(5):
+        permit = repository.reserve(epoch, Operation.VERIFY, bound.scope, ())
+        repository.confirm(permit)
+        assert not repository.verify_and_consume(permit, first.challenge_id, bound, "a" * 64)
+    assert delivery_guard.check_delivery_guard(guard_request(successor)) == GuardDecision.CANCEL

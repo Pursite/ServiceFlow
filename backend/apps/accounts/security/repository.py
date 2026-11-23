@@ -102,6 +102,7 @@ class OtpContext:
     phone_revision: int | None = None
     resend_deadline_ms: int | None = None
     proof_purpose: str | None = None
+    locale: str | None = None
 
     def __post_init__(self):
         _require_digest(self.destination_digest)
@@ -112,6 +113,8 @@ class OtpContext:
             raise ValueError("Invalid reauthentication purpose.")
         if self.proof_purpose is not None and self.purpose != "reauth_phone":
             raise ValueError("Only a phone reauthentication can bind a proof purpose.")
+        if self.locale not in (None, "en", "fa"):
+            raise ValueError("Invalid OTP locale.")
         for value in (
             self.user_id,
             self.security_version,
@@ -132,6 +135,8 @@ class OtpContext:
         values = asdict(self)
         if self.proof_purpose is None:
             del values["proof_purpose"]  # Preserve existing OTP bindings.
+        if self.locale is None:
+            del values["locale"]
         return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 

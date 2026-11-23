@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+from dataclasses import replace
 from datetime import timedelta
 
 from django.contrib.auth.hashers import check_password
@@ -132,11 +133,13 @@ def phone_action(request, purpose, *, locale="en", challenge_id=None, code=None)
                 security_version=current.security_version,
                 phone_revision=revision,
                 proof_purpose=purpose,
+                locale=locale,
             )
             if challenge_id:
                 stored = security_repository().challenge_context(permit.epoch, challenge_id)
-                if not stored or stored[0] != context:
+                if not stored or replace(stored[0], locale=locale) != context:
                     raise InvalidOtp()
+                context = stored[0]
             return receipt(queue(permit, context, phone, locale, resend=challenge_id))
     except InvalidOtp, ResendUnavailable:
         raise AccountError("invalid_challenge") from None

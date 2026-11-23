@@ -66,6 +66,14 @@ def _verify_dedupe(existing, delivery, payload, explicit_id):
     return existing.delivery_id
 
 
+def check_delivery_configuration(channel):
+    """Check local delivery prerequisites without contacting a provider."""
+    local_route(channel)
+    key = settings.AUTH_DELIVERY_KEYS.get(settings.AUTH_DELIVERY_ACTIVE_KEY_ID)
+    if not isinstance(key, bytes) or len(key) != 32:
+        raise DeliveryKeyUnavailable()
+
+
 def enqueue_notification(
     *,
     channel,

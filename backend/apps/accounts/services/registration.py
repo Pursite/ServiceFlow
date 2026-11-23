@@ -1,18 +1,29 @@
 from dataclasses import asdict, replace
 from datetime import timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from apps.notifications.services import check_delivery_configuration
+
 from ..models import ChallengePurpose, OtpRedemptionReceipt, RecoveryPurpose, User
+from ..security.delivery_guard import channel_for_context
 from ..security.recovery import fence_epoch, security_repository
 from ..security.redemption import InvalidOtp, advance_phone_revision
-from ..security.repository import OtpContext, ResendUnavailable
-from .authentication import FLOWS, advance_security, audit, establish_session, logout_session
+from ..security.repository import OtpContext, ResendUnavailable, SecurityUnavailable
+from .authentication import (
+    FLOWS,
+    _lock_session,
+    advance_security,
+    audit,
+    establish_session,
+    logout_session,
+)
 from .challenges import (
     audited_actor,
     context_for,
@@ -92,9 +103,23 @@ def _flow(request, purpose, flow_id, context):
 
 
 def _persist_flow(request, purpose, flow):
-    flows = request.session.get(FLOWS, {}).copy()
-    flows[str(purpose)] = flow
-    request.session[FLOWS] = flows
+    previous = request.session.get(FLOWS, {}).get(purpose)
+    with transaction.atomic(durable=True):
+        stored, data = _lock_session(request)
+        flows = data.setdefault(FLOWS, {})
+        if flows.get(purpose) != previous:
+            raise AccountError("session_changed", 409)
+        flows[str(purpose)] = flow
+        # Keep the existing cookie and expiry. Updating the loaded request
+        # session would let SessionMiddleware overwrite a newer flow snapshot.
+        stored.session_data = request.session.encode(data)
+        stored.save(update_fields=["session_data"])
+
+
+def _check_delivery(context):
+    check_delivery_configuration(channel_for_context(context))
+    if settings.OTP_HMAC_ACTIVE_KEY_ID not in settings.OTP_HMAC_KEYS:
+        raise SecurityUnavailable()
 
 
 @sensitive_variables()
@@ -103,6 +128,7 @@ def start(request, purpose, contact, *, locale="en", password=None):
     deadline = milliseconds(timezone.now() + timedelta(minutes=15))
     expected = context_for(request, purpose, contact, flow_id, resend_deadline_ms=deadline)
     permit = issue_permit(request, expected)
+    _check_delivery(expected)
     confirm = purpose == ChallengePurpose.CONFIRM_EMAIL
     if confirm:
         strong_password(password, User(email=contact))
@@ -158,6 +184,7 @@ def start(request, purpose, contact, *, locale="en", password=None):
             "destination": expected.destination_digest,
             "deadline": deadline,
             "context": asdict(snapshot) if allowed else None,
+            "redis_challenge": str(sent.challenge_id) if sent else None,
             "response": response,
             "locale": locale,
         },
@@ -171,11 +198,13 @@ def resend(request, purpose, contact, flow_id, challenge_id):
     flow = _flow(request, purpose, flow_id, expected)
     if not flow or flow["response"]["challenge_id"] != str(challenge_id):
         raise AccountError("invalid_flow")
+    _check_delivery(expected)
     sent = None
     snapshot = flow["context"]
     if snapshot and flow["deadline"] > milliseconds(timezone.now() + timedelta(seconds=31)):
         context = OtpContext(**snapshot)
         repository = security_repository()
+        predecessor = UUID(flow.get("redis_challenge") or str(challenge_id))
         try:
             with transaction.atomic(durable=True):
                 fence_epoch(permit.epoch)
@@ -199,10 +228,10 @@ def resend(request, purpose, contact, flow_id, challenge_id):
                     != context.reservation_expires_ms
                 ):
                     raise InvalidOtp()
-                previous = repository.challenge_context(permit.epoch, challenge_id)
+                previous = repository.challenge_context(permit.epoch, predecessor)
                 if (
                     previous is None
-                    and OtpRedemptionReceipt.objects.filter(pk=challenge_id).exists()
+                    and OtpRedemptionReceipt.objects.filter(pk=predecessor).exists()
                 ):
                     raise InvalidOtp()
                 sent = queue(
@@ -210,13 +239,21 @@ def resend(request, purpose, contact, flow_id, challenge_id):
                     context,
                     contact,
                     flow["locale"],
-                    resend=challenge_id if previous else None,
+                    resend=predecessor if previous else None,
                 )
         except InvalidOtp, ResendUnavailable:
             pass  # Preserve the public resend contract for stale and decoy flows.
     response = receipt(sent, flow_id=flow_id)
     _persist_flow(
-        request, purpose, {**flow, "response": response, "context": snapshot if sent else None}
+        request,
+        purpose,
+        {
+            **flow,
+            "response": response,
+            "redis_challenge": str(sent.challenge_id)
+            if sent
+            else flow.get("redis_challenge", str(challenge_id) if snapshot else None),
+        },
     )
     return response
 
@@ -284,7 +321,10 @@ def verify(request, purpose, contact, flow_id, challenge_id, code, *, new_passwo
         operation,
         phone=contact if is_phone(purpose) else None,
         flow_valid=bool(
-            flow and flow["response"]["challenge_id"] == str(challenge_id) and flow["context"]
+            flow
+            and flow["context"]
+            and (flow.get("redis_challenge") or flow["response"]["challenge_id"])
+            == str(challenge_id)
         ),
     )
     if purpose in (RecoveryPurpose.EMAIL, RecoveryPurpose.PHONE):

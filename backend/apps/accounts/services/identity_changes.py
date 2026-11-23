@@ -65,13 +65,16 @@ def change_contact(
                     user_id=user.pk,
                     security_version=user.security_version,
                     phone_revision=revision,
+                    locale=locale,
                     resend_deadline_ms=milliseconds(timezone.now() + timedelta(minutes=10)),
                 )
                 if challenge_id:
                     stored = security_repository().challenge_context(permit.epoch, challenge_id)
                     if (
                         not stored
-                        or replace(stored[0], resend_deadline_ms=context.resend_deadline_ms)
+                        or replace(
+                            stored[0], resend_deadline_ms=context.resend_deadline_ms, locale=locale
+                        )
                         != context
                     ):
                         raise InvalidOtp()

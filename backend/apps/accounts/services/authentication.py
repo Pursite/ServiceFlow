@@ -114,12 +114,11 @@ def _lock_session(request):
     stored = (
         Session.objects.select_for_update().filter(pk=key, expire_date__gt=timezone.now()).first()
     )
-    if (
-        not stored
-        or not request.session.get(NONCE)
-        or stored.get_decoded().get(NONCE) != request.session.get(NONCE)
-    ):
+    data = stored.get_decoded() if stored else {}
+    nonce = request.session.get(NONCE)
+    if not nonce or data.get(NONCE) != nonce:
         raise AccountError("session_changed", 409)
+    return stored, data
 
 
 def establish_session(request, verified):

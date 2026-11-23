@@ -21,6 +21,7 @@ from ..security.delivery_guard import (
     destination_digest,
 )
 from ..security.recovery import fence_epoch, security_repository
+from ..security.redemption import InvalidOtp
 from ..security.repository import (
     Operation,
     SecurityUnavailable,
@@ -102,7 +103,7 @@ def enqueue_authorized_otp(
         if deadline is not None:
             ttl_seconds = min(ttl_seconds, (deadline - now_ms) // 1000)
     if ttl_seconds <= 30:
-        raise ValueError("OTP deadline is too close for delivery.")
+        raise InvalidOtp()
 
     challenge_id, delivery_id = uuid4(), uuid4()
     key_id = settings.OTP_HMAC_ACTIVE_KEY_ID

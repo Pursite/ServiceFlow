@@ -56,7 +56,7 @@ def queue(permit, context, contact, locale, *, resend=None, first_phone=False):
         permit=permit,
         context=context,
         recipient=contact,
-        locale=locale,
+        locale=context.locale or locale,
         resend_of=resend,
         first_phone=first_phone,
         proof_purpose=context.proof_purpose,
