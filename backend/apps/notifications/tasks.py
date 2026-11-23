@@ -17,11 +17,7 @@ def register_delivery_task(app, check_guard):
             return
         try:
             identifier = UUID(delivery_id)
-        except(
-                ValueError,
-                TypeError,
-                AttributeError
-        ):
+        except ValueError, TypeError, AttributeError:
             return
         process_delivery(identifier, check_guard=check_guard)
 

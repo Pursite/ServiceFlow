@@ -133,14 +133,13 @@ def decrypt_message(delivery, *, keys):
             _associated_data(delivery, delivery.envelope_version, delivery.key_id),
         )
         return _message(delivery, json.loads(data))
-    except(
-        InvalidTag,
-        ValidationError,
-        ValueError,
-        TypeError,
-        KeyError,
-        RecursionError
-    ):
+    except( InvalidTag,
+            ValidationError,
+            ValueError,
+            TypeError,
+            KeyError,
+            RecursionError
+            ):
         raise InvalidPayload() from None
 
 

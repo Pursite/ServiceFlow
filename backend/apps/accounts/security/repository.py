@@ -101,12 +101,17 @@ class OtpContext:
     reservation_expires_ms: int | None = None
     phone_revision: int | None = None
     resend_deadline_ms: int | None = None
+    proof_purpose: str | None = None
 
     def __post_init__(self):
         _require_digest(self.destination_digest)
         _require_digest(self.session_digest)
         if not re.fullmatch(r"[a-z_]{1,24}", self.purpose):
             raise ValueError("Invalid OTP purpose.")
+        if self.proof_purpose not in (None, "change_phone", "change_email", "set_password"):
+            raise ValueError("Invalid reauthentication purpose.")
+        if self.proof_purpose is not None and self.purpose != "reauth_phone":
+            raise ValueError("Only a phone reauthentication can bind a proof purpose.")
         for value in (
             self.user_id,
             self.security_version,
@@ -124,7 +129,10 @@ class OtpContext:
 
     @property
     def binding(self):
-        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+        values = asdict(self)
+        if self.proof_purpose is None:
+            del values["proof_purpose"]  # Preserve existing OTP bindings.
+        return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
 def generate_otp():

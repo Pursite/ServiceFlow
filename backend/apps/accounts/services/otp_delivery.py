@@ -13,7 +13,7 @@ from apps.notifications.contracts import DeliveryGuardRequest, OtpMessageContext
 from apps.notifications.rendering import EmailTemplate, SMSTemplate
 from apps.notifications.services import enqueue_notification
 
-from ..models import ChallengePurpose, ProofPurpose
+from ..models import ChallengePurpose, ProofPurpose, RecoveryPurpose
 from ..security.delivery_guard import (
     canonical_destination,
     channel_for_context,
@@ -51,6 +51,8 @@ def _template(purpose, first_phone, proof_purpose):
     if proof_purpose is not None:
         raise ValueError("Unexpected OTP proof purpose.")
     return {
+        RecoveryPurpose.EMAIL: EmailTemplate.PASSWORD_RESET,
+        RecoveryPurpose.PHONE: SMSTemplate.PASSWORD_RESET,
         ChallengePurpose.CONFIRM_EMAIL: EmailTemplate.CONFIRM_EMAIL,
         ChallengePurpose.RECLAIM_EMAIL: EmailTemplate.RECLAIM_EMAIL,
         ChallengePurpose.CHANGE_EMAIL: EmailTemplate.CHANGE_EMAIL,
@@ -90,6 +92,8 @@ def enqueue_authorized_otp(
     if channel == "sms" and context.phone_revision is None:
         raise ValueError("SMS OTP requires a phone ownership snapshot.")
 
+    if context.proof_purpose != proof_purpose:
+        raise ValueError("OTP reauthentication purpose mismatch.")
     template = _template(context.purpose, first_phone, proof_purpose)
     fence_epoch(permit.epoch)
     repository = security_repository()

@@ -139,6 +139,14 @@ class ChallengePurpose(models.TextChoices):
     REAUTH_PHONE = "reauth_phone", "Phone reauthentication"
 
 
+class RecoveryPurpose(models.TextChoices):
+    EMAIL = "reset_password_email", "Recover password by verified email"
+    PHONE = "reset_password_phone", "Recover password by verified phone"
+
+
+RECEIPT_PURPOSES = [*ChallengePurpose.choices, *RecoveryPurpose.choices]
+
+
 class ProofPurpose(models.TextChoices):
     CHANGE_PHONE = "change_phone", "Attach or replace phone"
     CHANGE_EMAIL = "change_email", "Attach or replace email"
@@ -605,7 +613,7 @@ class SecurityAdmission(models.Model):
 
 class OtpRedemptionReceipt(models.Model):
     challenge_id = models.UUIDField(primary_key=True, editable=False)
-    purpose = models.CharField(max_length=24, choices=ChallengePurpose)
+    purpose = models.CharField(max_length=24, choices=RECEIPT_PURPOSES)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
     )
@@ -614,7 +622,7 @@ class OtpRedemptionReceipt(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(purpose__in=ChallengePurpose.values),
+                condition=Q(purpose__in=[value for value, _ in RECEIPT_PURPOSES]),
                 name="accounts_receipt_purpose_ck",
             ),
         ]

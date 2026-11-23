@@ -13,6 +13,7 @@ if KEYS[6] then
         or redis.call("GET", KEYS[7]) ~= previous.id then
         return {"resend_unavailable"}
     end
+    challenge.predecessor = previous.id
 end
 local ttl = tonumber(ARGV[4])
 local timestamp = redis.call("TIME")
