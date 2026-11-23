@@ -118,3 +118,29 @@ def isolated_redis(tmp_path_factory):
     """Return a context factory that can restart a dedicated disposable Redis."""
     path = tmp_path_factory.mktemp("security") / "redis.sock"
     return lambda: _native_redis(path)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Classify database tests from their fixture requirements before lane deselection."""
+    dedicated_fixtures = {
+        "disposable_security_sql": pytest.mark.security_db,
+        "notifications_commit_db": pytest.mark.notifications_db,
+    }
+    database_fixtures = {
+        *dedicated_fixtures,
+        "serviceflow_db",
+        "django_db_setup",
+        "db",
+        "transactional_db",
+    }
+    for item in items:
+        fixtures = set(item.fixturenames)
+        requires_database = fixtures & database_fixtures or item.get_closest_marker("django_db")
+        if requires_database and not item.get_closest_marker("postgresql"):
+            raise pytest.UsageError(f"{item.nodeid} uses a database fixture without postgresql")
+        dedicated = fixtures & dedicated_fixtures.keys()
+        if len(dedicated) > 1:
+            raise pytest.UsageError(f"{item.nodeid} requires incompatible dedicated databases")
+        for fixture in dedicated:
+            item.add_marker(dedicated_fixtures[fixture])
