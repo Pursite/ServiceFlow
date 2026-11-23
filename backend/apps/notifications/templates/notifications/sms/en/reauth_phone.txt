@@ -1,0 +1,1 @@
+{{ app_name }} security code: {{ code }}. Valid for {{ expiration_minutes }} min from request. Do not share it.

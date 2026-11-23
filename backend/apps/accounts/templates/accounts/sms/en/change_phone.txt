@@ -1,1 +1,0 @@
-{{ app_name }} number change code: {{ code }}. Expires in {{ expiration_minutes }} min. Do not share it.

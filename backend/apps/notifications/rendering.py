@@ -1,0 +1,118 @@
+import re
+from collections.abc import Mapping
+from enum import StrEnum
+
+from django.template.loader import render_to_string
+
+from apps.common.contacts import normalize_email_address, normalize_phone_number
+
+from .contracts import ApprovedSMSTemplate, EmailMessage, SMSMessage
+
+SUPPORTED_LOCALES = frozenset({"en", "fa"})
+
+
+class SMSTemplate(StrEnum):
+    PHONE_LOGIN = "phone_login"
+    VERIFY_PHONE = "verify_phone"
+    CHANGE_PHONE = "change_phone"
+    SET_PASSWORD = "set_password"
+    REAUTH_PHONE = "reauth_phone"
+
+
+class EmailTemplate(StrEnum):
+    CONFIRM_EMAIL = "confirm_email"
+    RECLAIM_EMAIL = "reclaim_email"
+    CHANGE_EMAIL = "change_email"
+    SECURITY_NOTICE = "security_notice"
+
+
+EMAIL_SUBJECTS = {
+    "en": {
+        EmailTemplate.CONFIRM_EMAIL: "Confirm your email address",
+        EmailTemplate.RECLAIM_EMAIL: "Reclaim your email address",
+        EmailTemplate.CHANGE_EMAIL: "Verify your new email address",
+        EmailTemplate.SECURITY_NOTICE: "Account security notice",
+    },
+    "fa": {
+        EmailTemplate.CONFIRM_EMAIL: "نشانی ایمیل خود را تأیید کنید",
+        EmailTemplate.RECLAIM_EMAIL: "نشانی ایمیل خود را بازیابی کنید",
+        EmailTemplate.CHANGE_EMAIL: "نشانی ایمیل جدید را تأیید کنید",
+        EmailTemplate.SECURITY_NOTICE: "اطلاعیه امنیتی حساب",
+    },
+}
+
+
+def _branding(locale, app_name):
+    if locale not in SUPPORTED_LOCALES:
+        raise ValueError("Unsupported authentication message locale.")
+    if (
+        not isinstance(app_name, str)
+        or not re.fullmatch(r"[\w -]{1,32}", app_name)
+        or app_name != app_name.strip()
+    ):
+        raise ValueError("Invalid authentication message application name.")
+    return {"app_name": app_name, "locale": locale, "direction": "rtl" if locale == "fa" else "ltr"}
+
+
+def _otp_variables(code, expiration_minutes):
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
+        raise ValueError("Authentication message requires a six-digit code.")
+    if type(expiration_minutes) is not int or not 1 <= expiration_minutes <= 5:
+        raise ValueError("Authentication message requires a bounded expiration.")
+    return {"code": code, "expiration_minutes": expiration_minutes}
+
+
+def render_sms(
+    *,
+    delivery_id,
+    destination,
+    template,
+    locale,
+    app_name,
+    code,
+    expiration_minutes,
+    approved_templates: Mapping[tuple[SMSTemplate, str], str] | None = None,
+):
+    template = SMSTemplate(template)
+    context = _branding(locale, app_name)
+    context.update(_otp_variables(code, expiration_minutes))
+    message = {
+        "delivery_id": delivery_id,
+        "destination": normalize_phone_number(destination),
+        "template": template.value,
+        "locale": locale,
+    }
+    if approved_templates is not None:
+        provider_id = approved_templates.get((template, locale))
+        if not provider_id or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", provider_id):
+            raise ValueError("Provider has no approved template for this message and locale.")
+        variables = tuple(
+            (name, str(context[name])) for name in ("code", "expiration_minutes", "app_name")
+        )
+        return SMSMessage(**message, approved_template=ApprovedSMSTemplate(provider_id, variables))
+    text = render_to_string(f"notifications/sms/{locale}/{template.value}.txt", context).strip()
+    return SMSMessage(**message, text=text)
+
+
+def render_email(
+    *, delivery_id, destination, template, locale, app_name, code=None, expiration_minutes=None
+):
+    template = EmailTemplate(template)
+    context = _branding(locale, app_name)
+    is_otp = template != EmailTemplate.SECURITY_NOTICE
+    if is_otp:
+        context.update(_otp_variables(code, expiration_minutes))
+    elif code is not None or expiration_minutes is not None:
+        raise ValueError("Security notices cannot include verification codes.")
+    context["title"] = EMAIL_SUBJECTS[locale][template]
+    context["is_otp"] = is_otp
+    path = f"notifications/email/{locale}/message"
+    return EmailMessage(
+        delivery_id=delivery_id,
+        destination=normalize_email_address(destination),
+        template=template.value,
+        locale=locale,
+        subject=f"{app_name} | {context['title']}",
+        text=render_to_string(f"{path}.txt", context).strip(),
+        html=render_to_string(f"{path}.html", context),
+    )

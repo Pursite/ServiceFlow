@@ -1,0 +1,88 @@
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Protocol
+from uuid import UUID
+
+
+class DeliveryOutcome(StrEnum):
+    ACCEPTED = "accepted"
+    RETRYABLE_REJECTION = "retryable_rejection"
+    PERMANENT_REJECTION = "permanent_rejection"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class ApprovedSMSTemplate:
+    provider_template_id: str
+    variables: tuple[tuple[str, str], ...] = field(repr=False)
+
+
+@dataclass(frozen=True)
+class SMSMessage:
+    delivery_id: UUID
+    destination: str = field(repr=False)
+    template: str
+    locale: str
+    text: str | None = field(default=None, repr=False)
+    approved_template: ApprovedSMSTemplate | None = field(default=None, repr=False)
+
+    def __post_init__(self):
+        if (self.text is None) == (self.approved_template is None):
+            raise ValueError("SMS requires exactly one delivery format.")
+
+
+@dataclass(frozen=True)
+class EmailMessage:
+    delivery_id: UUID
+    destination: str = field(repr=False)
+    template: str
+    locale: str
+    subject: str = field(repr=False)
+    text: str = field(repr=False)
+    html: str = field(repr=False)
+
+
+class SMSProvider(Protocol):
+    supports_idempotency: bool
+    idempotency_window: timedelta | None
+
+    def send(self, message: SMSMessage) -> DeliveryOutcome:
+        """Send once. If supported, use delivery_id as the stable idempotency key."""
+        ...
+
+
+class EmailProvider(Protocol):
+    supports_idempotency: bool
+    idempotency_window: timedelta | None
+
+    def send(self, message: EmailMessage) -> DeliveryOutcome:
+        """Send once and classify provider acceptance without exposing provider errors."""
+        ...
+
+
+@dataclass(frozen=True)
+class OtpMessageContext:
+    code: str = field(repr=False)
+    expiration_minutes: int
+    app_name: str = "ServiceFlow"
+
+
+@dataclass(frozen=True)
+class NoticeMessageContext:
+    app_name: str = "ServiceFlow"
+
+
+class GuardDecision(StrEnum):
+    SEND = "send"
+    DEFER = "defer"
+    CANCEL = "cancel"
+
+
+@dataclass(frozen=True)
+class DeliveryGuardRequest:
+    delivery_id: UUID
+    guard_ref: UUID
+    channel: str
+    expires_at: datetime
+    recipient: str = field(repr=False)

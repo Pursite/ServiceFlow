@@ -1,0 +1,156 @@
+import hmac
+import logging
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from .adapters import local_route
+from .contracts import NoticeMessageContext, OtpMessageContext
+from .crypto import (
+    FORMAT_VERSION,
+    DeliveryKeyUnavailable,
+    encrypt_payload,
+    request_fingerprint,
+    transport_payload,
+)
+from .models import Channel, Locale, NotificationDedupe, NotificationDelivery
+from .rendering import EmailTemplate, render_email, render_sms
+
+
+class NotificationDedupeConflict(Exception):
+    def __init__(self):
+        super().__init__("This notification dedupe key is already bound to a different request.")
+
+
+def _build_message(delivery, recipient, context):
+    common = {
+        "delivery_id": delivery.id,
+        "destination": recipient,
+        "template": delivery.template,
+        "locale": delivery.locale,
+        "app_name": context.app_name,
+    }
+    if delivery.channel == Channel.EMAIL and delivery.template == EmailTemplate.SECURITY_NOTICE:
+        if not isinstance(context, NoticeMessageContext):
+            raise ValueError("Security notice requires its typed context.")
+        return render_email(**common)
+    if not isinstance(context, OtpMessageContext):
+        raise ValueError("OTP notification requires its typed context.")
+    common.update(code=context.code, expiration_minutes=context.expiration_minutes)
+    if delivery.channel == Channel.SMS:
+        return render_sms(**common)
+    return render_email(**common)
+
+
+def _verify_dedupe(existing, delivery, payload, explicit_id):
+    try:
+        digest = request_fingerprint(
+            delivery,
+            payload,
+            keys=settings.NOTIFICATIONS_DEDUPE_KEYS,
+            key_id=existing.key_id,
+            version=existing.fingerprint_version,
+        )
+    except DeliveryKeyUnavailable:
+        logging.getLogger("serviceflow.notifications.dedupe_key_unavailable").warning(
+            "A notification fingerprint key is unavailable."
+        )
+        raise
+    if (explicit_id and delivery.id != existing.delivery_id) or not hmac.compare_digest(
+        digest, existing.digest
+    ):
+        raise NotificationDedupeConflict()
+    return existing.delivery_id
+
+
+def enqueue_notification(
+    *,
+    channel,
+    template,
+    locale,
+    recipient,
+    context,
+    expires_at,
+    correlation_id=None,
+    dedupe_key=None,
+    guard_ref=None,
+    delivery_id=None,
+) -> UUID:
+    """Persist a sealed notification in the caller's transaction. The dispatcher sends it later."""
+    if channel not in Channel.values or locale not in (Locale.ENGLISH, Locale.PERSIAN):
+        raise ValueError("Unsupported notification channel or locale.")
+    if any(
+        value is not None and not isinstance(value, UUID)
+        for value in (correlation_id, dedupe_key, guard_ref, delivery_id)
+    ):
+        raise ValueError("Notification references must be UUIDs.")
+    if not isinstance(context, (OtpMessageContext, NoticeMessageContext)):
+        raise ValueError("A typed notification context is required.")
+    if isinstance(context, OtpMessageContext) and guard_ref is None:
+        raise ValueError("OTP notifications require a guard reference.")
+    if isinstance(context, NoticeMessageContext) and guard_ref is not None:
+        raise ValueError("Security notices are not OTP challenges.")
+    now = timezone.now()
+    if not isinstance(expires_at, datetime) or timezone.is_naive(expires_at):
+        raise ValueError("Notification expiry must include a timezone.")
+    maximum = timedelta(minutes=5) if guard_ref is not None else timedelta(hours=1)
+    if expires_at > now + maximum:
+        raise ValueError("Notification expiry is outside the allowed lifetime.")
+
+    delivery = NotificationDelivery(
+        id=delivery_id or uuid4(),
+        channel=channel,
+        template=template,
+        locale=locale,
+        correlation_id=correlation_id,
+        guard_ref=guard_ref,
+        provider_route=local_route(channel),
+        created_at=now,
+        expires_at=expires_at,
+        next_attempt_at=now,
+    )
+    payload = transport_payload(_build_message(delivery, recipient, context))
+    with transaction.atomic():
+        if dedupe_key is not None:
+            existing = NotificationDedupe.objects.filter(pk=dedupe_key).first()
+            if existing is not None:
+                return _verify_dedupe(existing, delivery, payload, delivery_id is not None)
+        if expires_at <= now:
+            raise ValueError("Notification has already expired.")
+        if dedupe_key is not None:
+            key_id = settings.NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID
+            digest = request_fingerprint(
+                delivery,
+                payload,
+                keys=settings.NOTIFICATIONS_DEDUPE_KEYS,
+                key_id=key_id,
+            )
+            try:
+                with transaction.atomic():
+                    NotificationDedupe.objects.create(
+                        key=dedupe_key,
+                        delivery_id=delivery.id,
+                        fingerprint_version=FORMAT_VERSION,
+                        key_id=key_id,
+                        digest=digest,
+                    )
+            except IntegrityError:
+                existing = NotificationDedupe.objects.filter(pk=dedupe_key).first()
+                if existing is None:
+                    raise
+                return _verify_dedupe(existing, delivery, payload, delivery_id is not None)
+        envelope = encrypt_payload(
+            delivery,
+            payload,
+            keys=settings.AUTH_DELIVERY_KEYS,
+            key_id=settings.AUTH_DELIVERY_ACTIVE_KEY_ID,
+        )
+        delivery.envelope_version = envelope.version
+        delivery.key_id = envelope.key_id
+        delivery.nonce = envelope.nonce
+        delivery.ciphertext = envelope.ciphertext
+        delivery.save(force_insert=True)
+    return delivery.id

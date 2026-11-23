@@ -8,9 +8,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import environ
+from apps.notifications.provider_settings import load_email_settings, load_sms_settings
+from apps.notifications.tasks import QUEUE as NOTIFICATION_QUEUE
+from apps.notifications.tasks import TASK_NAME as NOTIFICATION_TASK
 from django.core.exceptions import ImproperlyConfigured
 
-from .delivery_settings import load_email_settings, load_sms_settings
 from .local_env import read_local_env
 from .redis_clients import configured_redis, parse_redis_endpoint
 
@@ -58,8 +60,8 @@ def decode_key(value, setting_name):
     return key
 
 
-def keyring(name, active_name):
-    raw = required(name) if PRODUCTION else env.str(name, default="")
+def keyring(name, active_name, *, require_in_production=True):
+    raw = required(name) if PRODUCTION and require_in_production else env.str(name, default="")
     active_id = env.str(active_name, default="")
     if not raw and not active_id:
         return {}, ""
@@ -132,6 +134,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "apps.accounts.apps.AccountsConfig",
+    "apps.notifications.apps.NotificationsConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 
@@ -217,6 +220,11 @@ OTP_HMAC_KEYS, OTP_HMAC_ACTIVE_KEY_ID = keyring("OTP_HMAC_KEYS", "OTP_HMAC_ACTIV
 AUTH_DELIVERY_KEYS, AUTH_DELIVERY_ACTIVE_KEY_ID = keyring(
     "AUTH_DELIVERY_KEYS", "AUTH_DELIVERY_ACTIVE_KEY_ID"
 )
+NOTIFICATIONS_DEDUPE_KEYS, NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID = keyring(
+    "NOTIFICATIONS_DEDUPE_KEYS", "NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID", require_in_production=False
+)
+NOTIFICATIONS_DISPATCH_ENABLED = env.bool("NOTIFICATIONS_DISPATCH_ENABLED", default=False)
+
 rate_limit_key = (
     required("RATE_LIMIT_HMAC_KEY") if PRODUCTION else env.str("RATE_LIMIT_HMAC_KEY", default="")
 )
@@ -236,6 +244,16 @@ if set(OTP_HMAC_KEYS.values()) & set(AUTH_DELIVERY_KEYS.values()) or RATE_LIMIT_
     *AUTH_DELIVERY_KEYS.values(),
 }:
     raise ImproperlyConfigured("OTP, delivery, and rate-limit keys must be distinct.")
+
+if set(NOTIFICATIONS_DEDUPE_KEYS.values()) & {
+    *OTP_HMAC_KEYS.values(),
+    *AUTH_DELIVERY_KEYS.values(),
+    RATE_LIMIT_HMAC_KEY,
+    PHONE_OWNERSHIP_HMAC_KEY,
+}:
+    raise ImproperlyConfigured(
+        "Notification dedupe keys must be distinct from other security keys."
+    )
 
 email = load_email_settings(env, mode=mode, project_root=PROJECT_ROOT)
 EMAIL_ENABLED = email.enabled
@@ -307,6 +325,7 @@ CELERY_TASK_ALWAYS_EAGER = eager
 CELERY_TASK_EAGER_PROPAGATES = eager_propagates
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
+CELERY_TASK_ROUTES = {NOTIFICATION_TASK: {"queue": NOTIFICATION_QUEUE}}
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_SOFT_TIME_LIMIT = 12

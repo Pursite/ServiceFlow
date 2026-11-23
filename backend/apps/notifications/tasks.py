@@ -1,0 +1,28 @@
+from uuid import UUID
+
+TASK_NAME = "notifications.deliver"
+QUEUE = "notifications"
+
+
+def register_delivery_task(app, check_guard):
+    """Wire one guard at project setup without importing Accounts into Notifications."""
+
+    @app.task(name=TASK_NAME, ignore_result=True, shared=False)
+    def deliver_notification(delivery_id):
+        from django.conf import settings
+
+        from .worker import process_delivery
+
+        if not settings.NOTIFICATIONS_DISPATCH_ENABLED:
+            return
+        try:
+            identifier = UUID(delivery_id)
+        except(
+                ValueError,
+                TypeError,
+                AttributeError
+        ):
+            return
+        process_delivery(identifier, check_guard=check_guard)
+
+    return deliver_notification
