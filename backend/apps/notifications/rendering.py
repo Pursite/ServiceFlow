@@ -17,6 +17,7 @@ class SMSTemplate(StrEnum):
     CHANGE_PHONE = "change_phone"
     SET_PASSWORD = "set_password"
     REAUTH_PHONE = "reauth_phone"
+    PASSWORD_RESET = "password_reset"
 
 
 class EmailTemplate(StrEnum):
@@ -24,16 +25,19 @@ class EmailTemplate(StrEnum):
     RECLAIM_EMAIL = "reclaim_email"
     CHANGE_EMAIL = "change_email"
     SECURITY_NOTICE = "security_notice"
+    PASSWORD_RESET = "password_reset"
 
 
 EMAIL_SUBJECTS = {
     "en": {
+        EmailTemplate.PASSWORD_RESET: "Reset your password",
         EmailTemplate.CONFIRM_EMAIL: "Confirm your email address",
         EmailTemplate.RECLAIM_EMAIL: "Reclaim your email address",
         EmailTemplate.CHANGE_EMAIL: "Verify your new email address",
         EmailTemplate.SECURITY_NOTICE: "Account security notice",
     },
     "fa": {
+        EmailTemplate.PASSWORD_RESET: "بازنشانی گذرواژه",
         EmailTemplate.CONFIRM_EMAIL: "نشانی ایمیل خود را تأیید کنید",
         EmailTemplate.RECLAIM_EMAIL: "نشانی ایمیل خود را بازیابی کنید",
         EmailTemplate.CHANGE_EMAIL: "نشانی ایمیل جدید را تأیید کنید",

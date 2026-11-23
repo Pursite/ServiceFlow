@@ -22,6 +22,7 @@ if difference ~= 0 then
     if challenge.attempts >= 5 then
         challenge.state = "exhausted"
         challenge.digest = nil
+        redis.call("DEL", KEYS[4])
     end
     redis.call("SET", KEYS[3], cjson.encode(challenge), "KEEPTTL")
     return "invalid"

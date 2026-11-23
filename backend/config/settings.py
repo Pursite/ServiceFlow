@@ -137,6 +137,8 @@ INSTALLED_APPS = [
     "apps.notifications.apps.NotificationsConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
+CSRF_FAILURE_VIEW = "apps.accounts.api.exceptions.csrf_failure"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

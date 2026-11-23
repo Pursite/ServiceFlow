@@ -15,6 +15,10 @@ if challenge.state ~= "pending" or redis.call("GET", KEYS[3]) ~= challenge.id th
     return "invalid"
 end
 
+if challenge.predecessor and redis.call("GET", KEYS[4]) ~= challenge.predecessor then
+    return "invalid"
+end
+
 -- The active pointer is authoritative and is written after the challenge is complete.
 challenge.state = "active"
 redis.call("SET", KEYS[2], cjson.encode(challenge), "KEEPTTL")
