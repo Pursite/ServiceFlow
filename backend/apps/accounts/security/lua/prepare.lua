@@ -5,6 +5,15 @@ if redis.call("GET", KEYS[2]) ~= "admitted:issue:" .. ARGV[2] then
 end
 if redis.call("EXISTS", KEYS[3]) ~= 0 then return {"unavailable"} end
 local challenge = cjson.decode(ARGV[3])
+if KEYS[6] then
+    local raw_previous = redis.call("GET", KEYS[6])
+    if not raw_previous then return {"resend_unavailable"} end
+    local previous = cjson.decode(raw_previous)
+    if previous.state ~= "active" or previous.binding ~= challenge.binding
+        or redis.call("GET", KEYS[7]) ~= previous.id then
+        return {"resend_unavailable"}
+    end
+end
 local ttl = tonumber(ARGV[4])
 local timestamp = redis.call("TIME")
 local now = tonumber(timestamp[1]) * 1000 + math.floor(tonumber(timestamp[2]) / 1000)

@@ -59,12 +59,16 @@ from the same OTP.
 
 ## Notifications and migration
 
-Notifications will own the transport adapters, rendering, encrypted outbox,
-dispatcher, worker claims, and provider attempts. Accounts will own issuance,
-eligibility, verification, and all account effects. Celery composition will pass
+Notifications owns transport adapters, rendering, encrypted outbox,
+dispatcher, worker claims, and provider attempts. Accounts owns issuance,
+eligibility, verification, and all account effects. Celery composition passes
 one Accounts guard to the Notifications delivery task for guarded messages.
+The dedupe HMAC keyring is independent of the envelope keyring. Dedupe records
+outlive transport cleanup so a key cannot silently accept modified content.
+Missing envelope keys defer, while malformed or unauthentic ciphertext is
+scrubbed from the terminal row.
 
-The owner reviews and generates the Accounts schema expansion. The existing
-initial migration stays intact. A later Notifications migration will preserve
+The existing Accounts migrations stay intact. After owner authorization,
+a Notifications schema migration and forward history import will preserve
 historical delivery UUIDs and known timestamps without importing active OTPs or
 encrypted legacy payloads. Legacy schema retirement has its own approval gate.

@@ -62,10 +62,10 @@ ServiceFlow/
 
 **Status: Accounts foundation**
 
-The repository includes PostgreSQL models and the initial migration, Django
-security settings, a Celery bootstrap, local delivery adapters, and message
-templates. The public authentication API, outbox dispatcher, delivery tasks,
-and real provider configuration are future work.
+The repository includes the Accounts foundation and the Notifications outbox
+implementation. The Notifications schema is subject to owner review and
+application. Public authentication APIs and real provider integrations are
+future work.
 
 ## Native development on Ubuntu
 
@@ -95,17 +95,20 @@ and real provider configuration are future work.
 
    ```sh
    python backend/manage.py runserver
-   PYTHONPATH=backend celery -A config.celery:app worker --loglevel WARNING
+   PYTHONPATH=backend celery -A config.celery:app worker -Q notifications --loglevel WARNING
    ```
 
-   The dispatcher command will be `python backend/manage.py dispatch_auth_deliveries`
-   once implemented. The worker bootstrap can connect to the broker at this
-   checkpoint. Authentication deliveries become available when the dispatcher
-   and tasks are implemented.
+   After the Notifications schema is approved and applied, configure both
+   notification keyrings, turn on `NOTIFICATIONS_DISPATCH_ENABLED`, and run
+   `python backend/manage.py dispatch_notifications` in a third terminal.
+   Add `--once` to run one polling iteration. Keep the dispatcher off while
+   migrations or integration verification are pending.
 6. For local email capture, create a private directory with
    `install -d -m 700 .local/mail` and start the worker with `umask 077`.
    Inspect synthetic mail in `.local/mail/` and remove it when finished.
-   Development SMS uses the fake adapter.
+   Development SMS uses the in-process fake adapter. Inspect the safe delivery
+   outcome and attempt count in PostgreSQL. The daemon records no raw SMS message
+   or OTP. Tests can inspect the fake adapter's messages in their own process.
 
 Redis service operations use Ubuntu's service manager. Inspect with
 `systemctl status redis-server` and `redis-cli -h 127.0.0.1 -p 6379 PING`.
@@ -131,6 +134,26 @@ Security. The new models and recovery procedure are documented in the
 To run the Redis script tests, use
 `SERVICEFLOW_ENV=test python -m pytest -m redis`. They start disposable native
 Redis processes on private Unix sockets and do not connect to the system broker.
+
+## Notifications verification
+
+Run the database-free suite and the isolated Redis tests before schema approval:
+
+```sh
+SERVICEFLOW_ENV=test python -m pytest -m 'not postgresql'
+```
+
+The full suite requires approved Accounts and Notifications migrations on
+dedicated test databases. The committed worker and concurrency tests require
+`serviceflow_test_notifications`. The Accounts Security commit/restart tests
+require `serviceflow_test_security`. Use each database's matching limited role
+and isolated Redis processes. See the
+[architecture and schema gates](docs/architecture/accounts.md#notifications-outbox)
+before applying or running schema-dependent tests.
+
+Check the broker through its own loopback endpoint with
+`redis-cli -h 127.0.0.1 -p 6379 -n 14 PING`. Check Security separately at its
+configured endpoint, normally port 6381. These checks verify connectivity only.
 
 ## Security
 

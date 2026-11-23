@@ -6,10 +6,11 @@ will use one Django user model, PostgreSQL-backed sessions, explicit CSRF
 protection on anonymous state-changing routes, and a PostgreSQL outbox for
 Celery delivery. Redis is the broker.
 
-The foundation supplies settings, the initial migration, provider interfaces,
-synthetic delivery adapters, and message rendering. The outbox dispatcher,
-worker tasks, encrypted payload implementation, OTP redemption, authentication
-API, and session assurance enforcement follow the owner’s schema confirmation.
+The foundation supplies settings and the original Accounts migrations.
+Notifications owns transport, bilingual rendering, encrypted outbox,
+dispatcher and worker. Notifications schema approval and database integration
+verification are pending. The public authentication API and session assurance
+remain a later checkpoint.
 The admin user view is read-only for active superusers. Staff provisioning will
 use Django's management command after schema approval.
 
@@ -139,6 +140,74 @@ against the SMS spend cap.
   account's profile or verified phone. Trusted identity changes and password
   operations require the approved session assurance and dedicated proof.
 
+## Notifications outbox
+
+`enqueue_notification` writes the sealed delivery using the current PostgreSQL
+transaction. The dispatcher leases committed due rows with SKIP LOCKED and
+publishes only the delivery UUID to the dedicated broker. The worker claims the
+row, authenticates the envelope, checks any Accounts guard, and commits a
+provider-attempt start before I/O. PostgreSQL rows and leases remain the
+durability mechanism during worker or broker outages.
+
+Optional UUID dedupe keys are bound to a versioned HMAC of the canonical
+recipient, exact rendered message, route, locale, references and deadline.
+`NotificationDedupe` survives delivery cleanup. A mismatch raises a safe
+conflict. The fingerprint keyring is separate from the AES-GCM envelope keyring.
+During rotation, keep old keys referenced by dedupe records available for
+verification. A missing fingerprint key rejects the replay safely.
+
+A missing envelope key defers with a rate-limited operational alert and leaves
+ciphertext intact until expiry. A malformed or unauthentic envelope is terminal
+and scrubbed. Neither creates a provider attempt. Accepted, failed, unknown,
+cancelled, and expired deliveries all scrub their encrypted payloads. Safe
+terminal transport metadata is retained for 24 hours. Legacy and dedupe history
+are excluded from automatic deletion.
+
+Provider attempts record a durable start. A pre-start lease can be reclaimed.
+A post-start timeout is uncertain, and a non-idempotent route must not retry
+that submission. Definite transient rejections can retry with jitter for at
+most three attempts. An uncertain send can retry only with the same payload,
+route, delivery UUID, and an unexpired provider idempotency guarantee.
+
+The internal Accounts handoff requires a committed rate permit and the
+caller's identity transaction. Redis preparation binds to the notification
+UUID before the encrypted outbox insert. Activation happens after commit or
+through the worker guard. The guard rechecks the current epoch, canonical
+destination, ownership revision, and relevant user and reservation state.
+It defers on Security unavailability and cancels an obsolete challenge.
+Resends require a still-active predecessor with identical context, same
+authorization deadline, and a new code and delivery UUID. A rolled-back
+delivery cannot be activated through the worker.
+
+### Schema review and historical import
+
+The owner reviews generation of `notifications/0001_initial.py` for
+`NotificationDelivery`, `NotificationDedupe`, and `DeliveryAttempt`, then
+reviews the separately authorized forward data migration
+`notifications/0002_import_legacy_delivery_history.py`. Both migration files
+are ready for source review. Application requires separate authorization.
+Preserve Accounts migrations byte for byte. The import migration depends on
+Notifications 0001 and Accounts
+`0002_phoneownershiprevision_securityadmission_and_more`.
+
+Use historical models and a PostgreSQL SHARE lock on the legacy delivery
+table during the approved import. Only read allowlisted metadata columns.
+Preserve UUIDs, original creation/expiry timestamps, meaningful channel and
+template identifiers, and the old challenge UUID as an opaque correlation
+where present. Unknown historical locale is `und`, valid only on a terminal
+legacy row. Map queued/claimed deliveries without any attempts to cancelled.
+Map nonterminal rows with a possible submission to unknown. Keep known
+terminal states. Record historical attempt counts separately and create an
+attempt entry only for a known start. Leave unknown completion timestamps
+blank. Import without ciphertext, guard, or leases. A repeated matching row
+is a no-op. Abort on collisions or reconciliation errors. Keep original
+detached history and all legacy tables until a separate retirement review.
+
+The configured test database currently needs separately authorized Accounts
+0002 before Notifications integration testing. Inspect live migration state
+for each target and obtain explicit apply approval. The test runner checks
+for the required schema and never creates, migrates, or drops a database.
+
 ## Native PostgreSQL and Redis
 
 Use the installed Ubuntu services and keep both on loopback. The current
@@ -225,6 +294,6 @@ email and phone constraints, OTP and delivery state constraints, proof and
 rate-limit bounds, audit relationships, and concurrent verified-phone claims.
 Delivery tests forbid network connections and cover Persian and English
 messages, multipart email, safe local capture, and provider failure
-classification. Tests for HTTP authentication and outbox execution will be
-added when those components exist. Broker connectivity can be checked with
+classification. Notification integration tests require their separately reviewed schema.
+Tests for HTTP authentication will be added with the public API. Broker connectivity can be checked with
 Redis `PING` and the configured Celery transport.

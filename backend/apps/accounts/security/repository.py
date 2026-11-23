@@ -28,6 +28,11 @@ class RateLimited(Exception):
         super().__init__("The security operation is rate limited.")
 
 
+class ResendUnavailable(Exception):
+    def __init__(self):
+        super().__init__("The previous OTP challenge is no longer eligible for resend.")
+
+
 class Operation(StrEnum):
     ISSUE = "issue"
     VERIFY = "verify"
@@ -221,6 +226,7 @@ class SecurityRepository:
         fingerprint,
         key_id,
         ttl_seconds,
+        resend_of=None,
     ):
         _require_digest(digest)
         _require_digest(fingerprint)
@@ -245,17 +251,27 @@ class SecurityRepository:
                 "state": "pending",
             }
         )
+        keys = [
+            self.ready_key,
+            self._key(epoch, "permit", permit.id.hex),
+            self._key(epoch, "challenge", challenge_id.hex),
+            self._key(epoch, "pending", context.scope),
+            self._key(epoch, "recent-code", context.scope),
+        ]
+        if resend_of is not None:
+            keys.extend(
+                [
+                    self._key(epoch, "challenge", resend_of.hex),
+                    self._key(epoch, "active", context.scope),
+                ]
+            )
         result = self._call(
             "prepare",
-            [
-                self.ready_key,
-                self._key(epoch, "permit", permit.id.hex),
-                self._key(epoch, "challenge", challenge_id.hex),
-                self._key(epoch, "pending", context.scope),
-                self._key(epoch, "recent-code", context.scope),
-            ],
+            keys,
             [epoch.marker, context.scope, payload, ttl_seconds * 1000],
         )
+        if result[0] == "resend_unavailable":
+            raise ResendUnavailable()
         return result[1] if result[0] == "prepared" else None
 
     def challenge_context(self, epoch, challenge_id):
