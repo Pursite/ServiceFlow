@@ -25,16 +25,15 @@ The platform is designed for barbershops, beauty salons, massage studios, and ot
 - PostgreSQL
 - Redis and Celery for authentication delivery
 
-### Frontend
-- React
-- Vite
+### Planned frontend
+- React and Vite
 
 ### Development
 - Native PostgreSQL and Redis on Ubuntu
 - Git and GitHub
 - Pytest
 - Ruff
-- GitHub Actions (planned)
+- GitHub Actions ([CI and release preparation](docs/engineering/ci-cd.md))
 
 ## Architecture
 
@@ -50,10 +49,13 @@ Multi-tenancy will initially use a shared PostgreSQL database and shared schema.
 ServiceFlow/
 ├── backend/
 │   ├── apps/
-│   │   └── accounts/
+│   │   ├── accounts/
+│   │   ├── common/
+│   │   └── notifications/
 │   ├── config/
 │   └── manage.py
-├── frontend/
+├── .github/
+├── scripts/ci/
 ├── docs/
 └── README.md
 ```
@@ -71,8 +73,8 @@ integrations remain outside this checkpoint.
 
 ## Native development on Ubuntu
 
-1. Use Python 3.14.10 in `.venv` and install the pinned packages with
-   `python -m pip install -r requirements-dev.txt`. The project uses Django
+1. Use Python 3.14 in `.venv` and install the pinned packages with
+   `python -m pip --isolated install --require-hashes --only-binary=:all: -r requirements-dev.txt`. The project uses Django
    5.2.19.
 2. Use native PostgreSQL and Redis. If servers are absent, an administrator can
    provision `postgresql` and `redis-server` using Ubuntu packages. Prefer the
@@ -89,7 +91,7 @@ integrations remain outside this checkpoint.
    `redis://127.0.0.1:6379/14` for the development broker.
 4. With the verified development settings, apply the reviewed migration
    with `python backend/manage.py migrate` once authorized. Provision the
-   test schema separately with `SERVICEFLOW_ENV=test python backend/manage.py migrate`.
+   test schema separately on the owner-approved test target.
    The pytest runner assumes both database provisioning and test migrations
    are handled explicitly. See the [native service and test instructions](docs/architecture/accounts.md#native-postgresql-and-redis).
 5. Start Django and the worker in separate terminals with the virtual
@@ -180,10 +182,17 @@ Secrets and credentials must never be committed to version control.
 - [Accounts API reference](docs/api/accounts.md)
 - [ADR 0006 Redis OTP and Notifications](docs/adr/0006-redis-otp-and-notifications.md)
 - [ADR 0007 Sessions and recovery](docs/adr/0007-accounts-session-assurance-and-recovery.md)
+- [Native development and test setup](docs/engineering/development.md)
+- [CI and repository controls](docs/engineering/ci-cd.md)
+- [Release candidate guide](docs/engineering/release.md)
+- [Contribution guide](CONTRIBUTING.md) and [Security policy](SECURITY.md)
 
 ## License
 
-No license has been selected yet.
+ServiceFlow is licensed under the [MIT License](LICENSE), copyright 2026
+Pursite. MIT permits copying, modification, redistribution and commercial use
+subject to preserving the required notices. See [Contributors](CONTRIBUTORS.md)
+for project authorship.
 
 ### PyCharm setup
 

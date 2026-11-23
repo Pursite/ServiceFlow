@@ -262,7 +262,8 @@ Review the listening addresses with `ss -ltn` after any service change.
 ## Schema and tests
 
 Review the migration and models first. Only an authorized operator applies
-schema. Keep development and test migrations separate and verify that both
+schema. See the [developer test targets](../engineering/development.md#postgresql-integration-and-schema-ownership) and
+[CI provisioning](../engineering/ci-cd.md#isolation-and-troubleshooting). Keep development and test migrations separate and verify that both
 Django settings and the live PostgreSQL connection point to the intended role
 and database.
 
@@ -272,10 +273,8 @@ From the repository root, with the virtual environment active:
 python backend/manage.py check
 python backend/manage.py makemigrations --check --dry-run
 python backend/manage.py migrate --plan
-python backend/manage.py migrate
 SERVICEFLOW_ENV=test python backend/manage.py migrate --plan
-SERVICEFLOW_ENV=test python backend/manage.py migrate
-SERVICEFLOW_ENV=test python -m pytest
+SERVICEFLOW_ENV=test python -m pytest -m 'not postgresql'
 ruff check .
 ruff format --check .
 ```
