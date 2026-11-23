@@ -60,12 +60,14 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Accounts foundation**
+**Status: Accounts API and Notifications outbox**
 
-The repository includes the Accounts foundation and the Notifications outbox
-implementation. The Notifications schema is subject to owner review and
-application. Public authentication APIs and real provider integrations are
-future work.
+Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
+OTP, and the PostgreSQL Notifications outbox. Email registration is anonymous
+until verification. See the [Accounts API contract](docs/api/accounts.md).
+Accounts migration 0003 requires owner review and application on each target
+before running recovery or the PostgreSQL integration suite. Real provider
+integrations remain outside this checkpoint.
 
 ## Native development on Ubuntu
 
@@ -132,10 +134,10 @@ Security. The new models and recovery procedure are documented in the
 [Accounts architecture](docs/architecture/accounts.md).
 
 To run the Redis script tests, use
-`SERVICEFLOW_ENV=test python -m pytest -m redis`. They start disposable native
+`SERVICEFLOW_ENV=test python -m pytest -m 'redis and not postgresql'`. They start disposable native
 Redis processes on private Unix sockets and do not connect to the system broker.
 
-## Notifications verification
+## Accounts and Notifications verification
 
 Run the database-free suite and the isolated Redis tests before schema approval:
 
@@ -159,14 +161,34 @@ configured endpoint, normally port 6381. These checks verify connectivity only.
 
 Security is a core project requirement.
 
-The application will use secure session management, CSRF protection, validated user input, OTP rate limiting, database constraints, and environment-based configuration.
+The Accounts API uses database-backed sessions, explicit CSRF on unsafe
+requests, request validation, Redis-backed OTP and durable rate limits, and
+PostgreSQL identity constraints. Public email login requires verification.
+Username login serves Django Admin staff. Phone-first accounts can remain
+passwordless. Password recovery and contact changes require trusted proof.
+
+Start at `/api/v1/auth/csrf/` and fetch the OpenAPI document at
+`/api/v1/schema/`. For registration, phone login, resend, identity changes,
+passwords, and session handling, follow the
+[Accounts API reference](docs/api/accounts.md).
 
 Secrets and credentials must never be committed to version control.
 
 ## Documentation
 
-Architecture decisions, API contracts, database diagrams, and development instructions will be maintained in the `docs/` directory.
+- [Accounts and Notifications architecture](docs/architecture/accounts.md)
+- [Accounts API reference](docs/api/accounts.md)
+- [ADR 0006 Redis OTP and Notifications](docs/adr/0006-redis-otp-and-notifications.md)
+- [ADR 0007 Sessions and recovery](docs/adr/0007-accounts-session-assurance-and-recovery.md)
 
 ## License
 
 No license has been selected yet.
+
+### PyCharm setup
+
+Select `.venv/bin/python` and mark `backend/` as **Sources Root**. In the
+Django run configuration point to `backend/manage.py` and `config.settings`.
+Run pytest from the repository root with `SERVICEFLOW_ENV=test`. Pytest
+already configures the backend source path. Use port 8001 if port 8000 is
+occupied locally.

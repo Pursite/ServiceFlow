@@ -6,13 +6,16 @@ will use one Django user model, PostgreSQL-backed sessions, explicit CSRF
 protection on anonymous state-changing routes, and a PostgreSQL outbox for
 Celery delivery. Redis is the broker.
 
-The foundation supplies settings and the original Accounts migrations.
 Notifications owns transport, bilingual rendering, encrypted outbox,
-dispatcher and worker. Notifications schema approval and database integration
-verification are pending. The public authentication API and session assurance
-remain a later checkpoint.
-The admin user view is read-only for active superusers. Staff provisioning will
-use Django's management command after schema approval.
+dispatcher, and worker. Accounts services own eligibility and mutations.
+The public API enforces CSRF on every unsafe route and verifies a full public
+assurance marker on protected routes. The admin user view is read-only for
+active superusers. Staff are provisioned through Django's management command.
+
+See the [API contract](../api/accounts.md) and [ADR 0007](../adr/0007-accounts-session-assurance-and-recovery.md)
+for anonymous registration, reclaim, and trusted-contact password recovery.
+Accounts migration 0003 expands receipt purposes without changing legacy SQL
+OTP constraints. Its application is separately approved per database.
 
 ## Redis Security schema review
 
@@ -20,11 +23,10 @@ The superuser command now provisions staff by username and password. It does
 not request an email. Public account provisioning follows the existing verified
 identity and password rules.
 
-The Redis-first runtime is disabled by default. The owner must review and
-generate the forward Accounts migration, then separately apply it to the
-development and isolated test databases. The existing schema inventory below
-describes the original published migration. These four source models are
-additions to that schema:
+The Redis-first runtime is disabled by default. Migration 0002 adds the
+four runtime models below. Migration 0003 widens only the receipt purpose
+constraint for email and phone recovery. Inspect each database's migration
+history and obtain separate owner approval for schema application.
 
 | Model | Fields and constraints |
 | --- | --- |
@@ -75,14 +77,13 @@ application clock with timezone support.
 | `AuthenticationDelivery` | Unique nullable challenge through one-to-one mapping. Checks: `accounts_delivery_kind_ck` pairs OTP with its challenge and validates the channel; `accounts_delivery_lifecycle_ck` requires live ciphertext or a scrubbed terminal outcome; `accounts_delivery_lease_ck` pairs lease timestamps and claim tokens with the permitted phases; `accounts_delivery_send_ck` constrains send-started state, route, and attempt count; `accounts_delivery_idempotency_ck` requires a bounded guarantee when the route is idempotent; `accounts_delivery_timestamps_ck` checks expiry and finish order. Indexes: partial `acct_delivery_due_idx`, partial `acct_delivery_lease_idx`, `acct_delivery_expiry_idx`. |
 | `SecurityAuditEvent` | Index: `acct_audit_created_idx`. Record only safe event codes and identifiers. |
 
-The manager and future Accounts services own semantic validation beyond the
+The manager and Accounts services own semantic validation beyond the
 SQL checks. This includes email IDNA normalization, phone parsing, password
 validation, matching delivery and challenge channels, expiry against the
 current clock, valid state transitions, and proving control of an identifier.
 Profile completeness uses trimmed names and a verified phone. Administrative
 enablement remains independent. The Django session auth hash includes the
-account security version and retirement state. Public session assurance will
-be enforced when the Accounts API is implemented.
+account security version and retirement state. Public endpoints enforce full session assurance through explicit API permissions.
 
 ## Local configuration and providers
 
@@ -176,19 +177,18 @@ through the worker guard. The guard rechecks the current epoch, canonical
 destination, ownership revision, and relevant user and reservation state.
 It defers on Security unavailability and cancels an obsolete challenge.
 Resends require a still-active predecessor with identical context, same
-authorization deadline, and a new code and delivery UUID. A rolled-back
+authorization deadline, and a new code and delivery UUID. Activation also
+requires the predecessor to remain current and eligible. Anonymous flows
+can reissue expired codes while authorized. A rolled-back
 delivery cannot be activated through the worker.
 
 ### Schema review and historical import
 
-The owner reviews generation of `notifications/0001_initial.py` for
-`NotificationDelivery`, `NotificationDedupe`, and `DeliveryAttempt`, then
-reviews the separately authorized forward data migration
-`notifications/0002_import_legacy_delivery_history.py`. Both migration files
-are ready for source review. Application requires separate authorization.
-Preserve Accounts migrations byte for byte. The import migration depends on
-Notifications 0001 and Accounts
+Notifications 0001 defines `NotificationDelivery`, `NotificationDedupe`,
+and `DeliveryAttempt`. Notifications 0002 imports terminal legacy history
+and depends on Notifications 0001 and Accounts
 `0002_phoneownershiprevision_securityadmission_and_more`.
+Preserve historical migrations byte for byte.
 
 Use historical models and a PostgreSQL SHARE lock on the legacy delivery
 table during the approved import. Only read allowlisted metadata columns.
@@ -203,10 +203,9 @@ blank. Import without ciphertext, guard, or leases. A repeated matching row
 is a no-op. Abort on collisions or reconciliation errors. Keep original
 detached history and all legacy tables until a separate retirement review.
 
-The configured test database currently needs separately authorized Accounts
-0002 before Notifications integration testing. Inspect live migration state
-for each target and obtain explicit apply approval. The test runner checks
-for the required schema and never creates, migrates, or drops a database.
+The test harness checks each target's migration history and limited role.
+It never creates, migrates, flushes, or drops a database. The current graph
+requires Accounts 0003 and Notifications 0002 before the integration suite runs.
 
 ## Native PostgreSQL and Redis
 
@@ -295,5 +294,46 @@ rate-limit bounds, audit relationships, and concurrent verified-phone claims.
 Delivery tests forbid network connections and cover Persian and English
 messages, multipart email, safe local capture, and provider failure
 classification. Notification integration tests require their separately reviewed schema.
-Tests for HTTP authentication will be added with the public API. Broker connectivity can be checked with
-Redis `PING` and the configured Celery transport.
+Database-free HTTP checks exercise CSRF and request validation. Integration tests for committed API
+flows require the reviewed schema on the isolated Security test target. Broker connectivity can be
+checked with Redis `PING` and the configured Celery transport.
+
+### Public API operations
+
+Use the existing Security and dispatch flags only with separately provisioned
+native Redis Security and Celery Broker instances. Keep ordinary cache failure
+out of the authentication path. At ingress, rate-limit CSRF and session reads
+to 60 requests per minute per client address and profile writes to 30 per
+minute per session. The application uses the peer address and never trusts a
+client-supplied forwarded address. Run
+`python backend/manage.py prune_expired_email_reservations --limit 100`
+for bounded housekeeping once the target schema is approved.
+
+### Authentication and consistency
+
+The custom Django backend restricts username authentication to active,
+non-retired staff. Public email login requires verified ownership and a
+usable password. Public permissions also require the full assurance marker
+created by the Accounts session service. Django validates its session hash
+against the password, security version, and retirement state. An
+administrative status change should advance the security version when a
+previously issued session must remain revoked after re-enable.
+
+Anonymous flow writes lock the database session row, merge updates for
+distinct purposes, and reject stale writes for the same purpose. The session
+row and the outbox commit independently. If flow persistence fails after
+queueing, the initiating browser cannot use that challenge and may need to
+restart or reclaim. Public initiation checks provider and key configuration
+before looking up the account to avoid an availability-based existence signal.
+
+PostgreSQL locks email ownership or phone revisions before final checks.
+Redis atomically consumes the code. The database commits the receipt alongside
+the user mutation. A failure after Redis consumption burns the code. An
+ambiguous SQL commit cannot establish a session. Separate recovery purposes
+bind each reset to its channel and verified identity; contact changes also
+require a session-bound, purpose-bound one-time proof.
+
+The application enforces durable limits on password, OTP, and sensitive
+actions. Bootstrap/session read limits and profile-write limits are ingress
+deployment requirements. Raw passwords, OTPs, session values, CSRF tokens,
+and notification payloads should be excluded from request and error collection.
