@@ -27,7 +27,10 @@ dev = [
 DJANGO_SETTINGS_MODULE = "config.settings"
 pythonpath = ["backend"]
 testpaths = ["backend/tests"]
-markers = ["postgresql: integration tests against the pre-migrated native test database"]
+markers = [
+    "postgresql: integration tests against the pre-migrated native test database",
+    "redis: integration tests against a disposable isolated native Redis process",
+]
 
 [tool.ruff]
 target-version = "py314"

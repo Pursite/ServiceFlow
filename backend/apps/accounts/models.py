@@ -17,6 +17,9 @@ KEY_ID_LENGTH = 32
 
 
 class User(AbstractUser):
+    USERNAME_FIELD = "username"
+    REQUIRED_FIELDS = []
+
     email = models.EmailField(null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     email_confirmation_expires_at = models.DateTimeField(null=True, blank=True)
@@ -552,3 +555,80 @@ class SecurityAuditEvent(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["created_at"], name="acct_audit_created_idx")]
+
+
+class SecurityRuntimeState(models.Model):
+    """Durable fence for one ready Security Redis epoch."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    epoch = models.UUIDField(null=True, editable=False)
+    redis_run_id = models.CharField(max_length=40, blank=True, editable=False)
+    activated_at = models.DateTimeField(null=True, editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="accounts_security_singleton_ck"),
+            models.CheckConstraint(
+                condition=(
+                    Q(epoch__isnull=True, redis_run_id="", activated_at__isnull=True)
+                    | (
+                        Q(epoch__isnull=False, activated_at__isnull=False)
+                        & Q(redis_run_id__regex=r"^[0-9a-f]{40}$")
+                    )
+                ),
+                name="accounts_security_epoch_state_ck",
+            ),
+        ]
+
+
+class SecurityAdmission(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    epoch = models.UUIDField(editable=False)
+    operation = models.CharField(max_length=16)
+    admitted_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    dimensions = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(operation__in=("issue", "verify", "password")),
+                name="accounts_admission_operation_ck",
+            ),
+            models.CheckConstraint(
+                condition=Q(expires_at__gt=F("admitted_at")),
+                name="accounts_admission_window_ck",
+            ),
+        ]
+        indexes = [models.Index(fields=["expires_at"], name="acct_admission_expiry_idx")]
+
+
+class OtpRedemptionReceipt(models.Model):
+    challenge_id = models.UUIDField(primary_key=True, editable=False)
+    purpose = models.CharField(max_length=24, choices=ChallengePurpose)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    recorded_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(purpose__in=ChallengePurpose.values),
+                name="accounts_receipt_purpose_ck",
+            ),
+        ]
+        indexes = [models.Index(fields=["recorded_at"], name="acct_receipt_recorded_idx")]
+
+
+class PhoneOwnershipRevision(models.Model):
+    phone_digest = models.CharField(max_length=DIGEST_LENGTH, primary_key=True, editable=False)
+    revision = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(phone_digest__regex=DIGEST_PATTERN, revision__gte=1),
+                name="accounts_phone_revision_ck",
+            ),
+        ]

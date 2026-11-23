@@ -113,6 +113,25 @@ An administrator can use `sudo systemctl start redis-server`,
 `sudo systemctl stop redis-server`, or `sudo systemctl restart redis-server`
 when authorized. On shared hosts, coordinate restarts with other users of Redis.
 
+## Redis workloads
+
+The existing Celery broker uses the native loopback service on port 6379.
+Redis Security and the optional cache use separate native instances. The
+example configuration proposes ports 6381 and 6382 respectively. Redis Security
+requires loopback, a memory cap, and `noeviction`, with AOF and snapshots
+disabled. Leave the system Redis service unchanged. The optional cache may use
+`allkeys-lru` and is disabled when its URL is absent.
+
+Keep `ACCOUNTS_REDIS_SECURITY_ENABLED=false` until the owner reviews and applies
+the Accounts schema expansion and the integration gates pass. Configure the
+independent phone ownership HMAC key and the existing keyrings before enabling
+Security. The new models and recovery procedure are documented in the
+[Accounts architecture](docs/architecture/accounts.md).
+
+To run the Redis script tests, use
+`SERVICEFLOW_ENV=test python -m pytest -m redis`. They start disposable native
+Redis processes on private Unix sockets and do not connect to the system broker.
+
 ## Security
 
 Security is a core project requirement.

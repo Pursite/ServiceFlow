@@ -13,6 +13,30 @@ API, and session assurance enforcement follow the owner’s schema confirmation.
 The admin user view is read-only for active superusers. Staff provisioning will
 use Django's management command after schema approval.
 
+## Redis Security schema review
+
+The superuser command now provisions staff by username and password. It does
+not request an email. Public account provisioning follows the existing verified
+identity and password rules.
+
+The Redis-first runtime is disabled by default. The owner must review and
+generate the forward Accounts migration, then separately apply it to the
+development and isolated test databases. The existing schema inventory below
+describes the original published migration. These four source models are
+additions to that schema:
+
+| Model | Fields and constraints |
+| --- | --- |
+| `SecurityRuntimeState` | `id` is a positive small integer PK with default 1. `epoch` is a nullable UUID, `redis_run_id` is a 40-character field, and `activated_at` is a nullable timestamp. `accounts_security_singleton_ck` permits only one row. `accounts_security_epoch_state_ck` requires all readiness fields to be absent or a full valid epoch, run ID, and timestamp. |
+| `SecurityAdmission` | UUID PK `id`, UUID `epoch`, `operation` (max 16), `admitted_at`, `expires_at`, and JSON `dimensions` containing keyed identifiers. `accounts_admission_operation_ck` limits operation types and `accounts_admission_window_ck` enforces timestamp order. `acct_admission_expiry_idx` supports replay and pruning. |
+| `OtpRedemptionReceipt` | UUID PK `challenge_id`, `purpose` (max 24), optional `user` FK with SET NULL, and `recorded_at` defaulting to now. `accounts_receipt_purpose_ck` limits purpose and `acct_receipt_recorded_idx` supports retention. There is no FK to Redis. |
+| `PhoneOwnershipRevision` | `phone_digest` is a 64-character PK and `revision` is a positive bigint defaulting to 1. `accounts_phone_revision_ck` enforces digest format and a positive stored revision. A missing row represents snapshot revision zero. |
+
+See [ADR 0006](../adr/0006-redis-otp-and-notifications.md) for the restart protocol
+and cross-store boundaries. Isolated Redis script tests need no PostgreSQL
+schema expansion. Real journal recovery and receipt tests require the reviewed
+schema on the dedicated test database.
+
 ## Schema inventory
 
 The inventory below names application fields. Django adds ordinary indexes for
@@ -93,22 +117,21 @@ segment, compared with 160 and 153 for GSM-7. Confirm the real provider's
 counting and billing before launch. Review longer translations and branding
 against the SMS spend cap.
 
-## Delivery and identity invariants for the next checkpoint
+## Original delivery foundation and planned public identity rules
 
-- Queue encrypted payloads and challenge writes together in PostgreSQL. Only a
-  delivery UUID can be published to Redis. Dedicated Celery tasks perform one
-  provider call through a delivery adapter. HTTP handlers perform no provider
-  calls or broker publication. A queue receipt acknowledges durable acceptance.
+- The initial migration has a PostgreSQL challenge table. The upcoming runtime
+  instead prepares OTPs in Redis and activates them after a committed encrypted
+  Notifications outbox row. Celery receives a delivery UUID only. Queue
+  acceptance does not imply provider acceptance.
 - Persist send-started before calling a provider, with a current claim token.
   An expired pre-send claim is safe to recover. A send-started lease expiry is
   uncertain. Retry only with positive evidence of pre-acceptance failure or a
   verified provider idempotency guarantee. Ordinary SMTP provides no such
   guarantee. Persist the provider route and guarantee deadline before sending.
   Scrub delivery payloads on terminal outcomes. Expired OTPs do not send.
-- Authenticated identity resends can keep an encrypted destination for the
-  challenge's bounded resend window. The destination record contains no OTP.
-  Clear it on successful consumption, supersession, cancellation, or expiration
-  of the resend deadline. Preserve the original proof scope across resends.
+- Authenticated identity resends preserve the original proof scope and deadline.
+  Where needed the caller resubmits the destination and proves it matches the
+  keyed binding. The live Redis challenge stores no raw destination.
 - Initial email signup creates a provisional account with a 24-hour reservation.
   Correct unverified email/password login allows only restricted onboarding.
   Phone-first signup creates an account after verified OTP. Account reclaim

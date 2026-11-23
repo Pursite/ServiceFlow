@@ -3,14 +3,16 @@ import binascii
 import json
 import os
 import re
+import ssl
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
 from .delivery_settings import load_email_settings, load_sms_settings
 from .local_env import read_local_env
+from .redis_clients import configured_redis, parse_redis_endpoint
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BASE_DIR.parent
@@ -219,6 +221,16 @@ rate_limit_key = (
     required("RATE_LIMIT_HMAC_KEY") if PRODUCTION else env.str("RATE_LIMIT_HMAC_KEY", default="")
 )
 RATE_LIMIT_HMAC_KEY = decode_key(rate_limit_key, "RATE_LIMIT_HMAC_KEY") if rate_limit_key else None
+phone_index_key = env.str("PHONE_OWNERSHIP_HMAC_KEY", default="")
+PHONE_OWNERSHIP_HMAC_KEY = (
+    decode_key(phone_index_key, "PHONE_OWNERSHIP_HMAC_KEY") if phone_index_key else None
+)
+if PHONE_OWNERSHIP_HMAC_KEY is not None and PHONE_OWNERSHIP_HMAC_KEY in {
+    *OTP_HMAC_KEYS.values(),
+    *AUTH_DELIVERY_KEYS.values(),
+    RATE_LIMIT_HMAC_KEY,
+}:
+    raise ImproperlyConfigured("The phone ownership key must be distinct.")
 if set(OTP_HMAC_KEYS.values()) & set(AUTH_DELIVERY_KEYS.values()) or RATE_LIMIT_HMAC_KEY in {
     *OTP_HMAC_KEYS.values(),
     *AUTH_DELIVERY_KEYS.values(),
@@ -251,20 +263,42 @@ CELERY_BROKER_URL = env.str(
     "CELERY_BROKER_URL",
     default="" if PRODUCTION or TESTING else "redis://127.0.0.1:6379/14",
 )
-if CELERY_BROKER_URL or not TESTING:
-    broker = urlsplit(CELERY_BROKER_URL)
-    if broker.scheme not in {"redis", "rediss"} or not broker.hostname:
-        raise ImproperlyConfigured("CELERY_BROKER_URL must identify a Redis broker.")
-    if not PRODUCTION and broker.hostname not in LOOPBACK_HOSTS:
-        raise ImproperlyConfigured("Local Celery settings require a loopback Redis broker.")
-if PRODUCTION:
-    if (
-        broker.scheme != "rediss"
-        or not broker.hostname
-        or not broker.password
-        or parse_qs(broker.query).get("ssl_cert_reqs") != ["required"]
-    ):
-        raise ImproperlyConfigured("Production requires an authenticated Redis broker with TLS.")
+REDIS_SECURITY = configured_redis(
+    env,
+    "REDIS_SECURITY",
+    default_url="" if PRODUCTION or TESTING else "redis://127.0.0.1:6381/0",
+    production=PRODUCTION,
+)
+REDIS_CACHE = configured_redis(env, "REDIS_CACHE", production=PRODUCTION)
+redis_endpoints = [
+    parse_redis_endpoint(name, url, production=PRODUCTION)
+    for name, url in (
+        ("CELERY_BROKER_URL", CELERY_BROKER_URL),
+        ("REDIS_SECURITY_URL", REDIS_SECURITY.url),
+        ("REDIS_CACHE_URL", REDIS_CACHE.url),
+    )
+    if url
+]
+if len(set(redis_endpoints)) != len(redis_endpoints):
+    raise ImproperlyConfigured("Security, cache, and broker require separate Redis endpoints.")
+if not TESTING and not CELERY_BROKER_URL:
+    raise ImproperlyConfigured("CELERY_BROKER_URL is required outside tests.")
+if CELERY_BROKER_URL.startswith("rediss:"):
+    CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": ssl.CERT_REQUIRED, "ssl_check_hostname": True}
+ACCOUNTS_REDIS_SECURITY_ENABLED = env.bool("ACCOUNTS_REDIS_SECURITY_ENABLED", default=False)
+if ACCOUNTS_REDIS_SECURITY_ENABLED and not (
+    REDIS_SECURITY.url
+    and OTP_HMAC_KEYS
+    and AUTH_DELIVERY_KEYS
+    and RATE_LIMIT_HMAC_KEY
+    and PHONE_OWNERSHIP_HMAC_KEY
+):
+    raise ImproperlyConfigured("Accounts Security requires an endpoint and all security keys.")
+
+CELERY_BROKER_CONNECTION_TIMEOUT = env.float("CELERY_BROKER_CONNECT_TIMEOUT", default=5)
+broker_socket_timeout = env.float("CELERY_BROKER_SOCKET_TIMEOUT", default=5)
+if not (0 < CELERY_BROKER_CONNECTION_TIMEOUT <= 30 and 0 < broker_socket_timeout <= 30):
+    raise ImproperlyConfigured("Celery broker timeouts are out of range.")
 eager = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 eager_propagates = env.bool("CELERY_TASK_EAGER_PROPAGATES", default=False)
 if not TESTING and (eager or eager_propagates):
@@ -280,7 +314,11 @@ CELERY_TASK_TIME_LIMIT = 15
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
-CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 60, "socket_timeout": 5}
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "visibility_timeout": 60,
+    "socket_connect_timeout": CELERY_BROKER_CONNECTION_TIMEOUT,
+    "socket_timeout": broker_socket_timeout,
+}
 
 LOGGING = {
     "version": 1,

@@ -1,7 +1,17 @@
+from contextlib import closing, contextmanager
+from shutil import which
+from subprocess import DEVNULL, Popen, TimeoutExpired
+from time import monotonic, sleep
+
 import pytest
+from apps.accounts.security.repository import SecurityRepository
 from django.conf import settings
 from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
+from redis import Redis
+from redis.backoff import NoBackoff
+from redis.exceptions import RedisError
+from redis.retry import Retry
 
 
 @pytest.fixture(scope="session")
@@ -43,3 +53,68 @@ def serviceflow_db(django_db_setup, django_db_blocker):
             yield
         finally:
             transaction.set_rollback(True)
+
+
+@contextmanager
+def _native_redis(socket_path):
+    binary = which("redis-server")
+    if binary is None:
+        pytest.skip("Native redis-server is required for Security script tests.")
+    with (
+        Popen(
+            [
+                binary,
+                "--port",
+                "0",
+                "--unixsocket",
+                str(socket_path),
+                "--unixsocketperm",
+                "700",
+                "--save",
+                "",
+                "--appendonly",
+                "no",
+                "--maxmemory",
+                "16mb",
+                "--maxmemory-policy",
+                "noeviction",
+            ],
+            stdout=DEVNULL,
+            stderr=DEVNULL,
+        ) as server,
+        closing(
+            Redis(
+                unix_socket_path=str(socket_path),
+                retry=Retry(NoBackoff(), 0),
+                socket_connect_timeout=0.25,
+                socket_timeout=0.25,
+                decode_responses=True,
+            )
+        ) as client,
+    ):
+        try:
+            deadline = monotonic() + 4
+            while monotonic() < deadline and server.poll() is None:
+                try:
+                    if client.ping():
+                        break
+                except RedisError:
+                    sleep(0.02)
+            else:
+                pytest.fail("The isolated Redis process did not start.")
+            yield SecurityRepository(client)
+        finally:
+            if server.poll() is None:
+                server.terminate()
+                try:
+                    server.wait(timeout=4)
+                except TimeoutExpired:
+                    server.kill()
+                    server.wait(timeout=4)
+
+
+@pytest.fixture
+def isolated_redis(tmp_path_factory):
+    """Return a context factory that can restart a dedicated disposable Redis."""
+    path = tmp_path_factory.mktemp("security") / "redis.sock"
+    return lambda: _native_redis(path)

@@ -62,7 +62,7 @@ def test_manager_requires_password_for_pending_email():
 
 
 def test_superuser_requires_a_password():
-    with pytest.raises(ValueError, match="username and password"):
+    with pytest.raises(ValidationError, match="username and password"):
         User.objects._build_superuser("staff")
 
 

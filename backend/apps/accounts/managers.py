@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from django.contrib.auth.models import UserManager as DjangoUserManager
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from .identity import normalize_email_address, normalize_phone_number
@@ -23,7 +24,7 @@ class UserManager(DjangoUserManager):
             user.set_unusable_password()
         else:
             if not 15 <= len(password) <= 128:
-                raise ValueError("Password length must be between 15 and 128 characters.")
+                raise ValidationError("Password length must be between 15 and 128 characters.")
             validate_password(password, user)
             user.set_password(password)
         return user
@@ -83,7 +84,7 @@ class UserManager(DjangoUserManager):
 
     def _build_superuser(self, username, email=None, password=None, **extra_fields):
         if not username or not password:
-            raise ValueError("Superuser provisioning requires a username and password.")
+            raise ValidationError("Superuser provisioning requires a username and password.")
         if email is not None or any(
             key in extra_fields
             for key in (
