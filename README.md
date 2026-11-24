@@ -74,8 +74,9 @@ integrations remain outside this checkpoint.
 ## Native development on Ubuntu
 
 Use the [native service guide](docs/engineering/native-services.md) to
-provision PostgreSQL `16/serviceflow` on port 5433 and independently managed
-Redis workloads. Follow the [development guide](docs/engineering/development.md)
+provision PostgreSQL `16/serviceflow` on port 5433 with database `serviceflow`
+and role `armin`, plus independently managed Redis Broker and Security
+services. Follow the [development guide](docs/engineering/development.md)
 for the Python 3.14 environment, credentials, migration approvals, worker
 and dispatcher, synthetic email capture, and isolated tests.
 
@@ -147,5 +148,5 @@ for project authorship.
 Select `.venv/bin/python` and mark `backend/` as **Sources Root**. In the
 Django run configuration point to `backend/manage.py` and `config.settings`.
 Run pytest from the repository root with `SERVICEFLOW_ENV=test`. Pytest
-already configures the backend source path. Use port 8001 if port 8000 is
-occupied locally.
+already configures the backend source path. Set the Django run configuration
+to `127.0.0.1:8001` to match the examples.

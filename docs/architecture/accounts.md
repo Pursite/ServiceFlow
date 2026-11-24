@@ -2,7 +2,7 @@
 
 Accounts is a global domain in the modular monolith. Future business domains
 will own tenant membership and enforce tenant-scoped access. Authentication
-will use one Django user model, PostgreSQL-backed sessions, explicit CSRF
+uses one Django user model, PostgreSQL-backed sessions, explicit CSRF
 protection on anonymous state-changing routes, and a PostgreSQL outbox for
 Celery delivery. Redis is the broker.
 
@@ -219,12 +219,12 @@ security version under lock before rejecting reuse or saving. See the
 
 ## Native PostgreSQL and Redis
 
-The [native service guide](../engineering/native-services.md) defines
-`16/serviceflow` on loopback 5433 and independent Broker, Security, and
-optional Cache instances. Security starts empty and recovers its epoch
-from the PostgreSQL journal. The Broker uses AOF and can restart independently
-of Security. Apply the authentication and ACL acceptance checks before
-enabling the local workflow.
+The native setup uses `16/serviceflow` on loopback port 5433 and independent
+Redis Broker, Security and optional Cache instances. Security starts empty
+and recovers its epoch from the PostgreSQL journal. The packaged Broker can
+restart independently of Security. The dedicated Broker template uses AOF.
+Verify authentication and ACLs before enabling the local workflow.
+[Native service configuration](../engineering/native-services.md)
 
 ## Schema and tests
 

@@ -127,7 +127,8 @@ include only the current user's fields:
 - **Phone login:** Use a canonicalizable international number. New accounts
   are created after verification. An existing trusted phone signs in its
   current eligible owner. A profile is complete once both names and a verified
-  phone are present.
+  phone are present. `profile_complete` reports onboarding status and does
+  not change whether an administrator has enabled the account.
 - **Resend:** Use the newest challenge ID returned for the same flow, target,
   purpose, and browser session. An activated replacement supersedes the old
   code. A generic resend receipt may queue no replacement. The last delivered
@@ -259,3 +260,10 @@ JSON keys, and non-object bodies. OTP issue and resend use a 60-second
 per-purpose destination cooldown with a shared five-per-hour destination
 budget, independent session and address budgets, and five failed attempts
 per challenge. Local logout remains available during a Redis Security outage.
+
+Redis checks the HMAC-SHA256 digest, challenge binding and attempt budget and
+consumes the code atomically. PostgreSQL preserves rate admissions across
+Redis restarts and commits a unique redemption receipt with the account
+change. An epoch change invalidates old codes. Notifications persists the
+delivery payload encrypted and sends it only for an eligible challenge.
+[OTP lifecycle and recovery](../adr/0006-redis-otp-and-notifications.md)
