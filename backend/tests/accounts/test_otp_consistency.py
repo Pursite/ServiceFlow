@@ -116,12 +116,12 @@ def test_real_recovery_replays_sql_admissions(isolated_redis, disposable_securit
 
     binding = "c" * 64
     rule = RateLimit("destination", "d" * 64, 1, 3600, cooldown_seconds=60)
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         permit = recovery.admit(repository, Operation.PASSWORD, binding, [rule])
         repository.take_password_permit(permit)
         assert SecurityAdmission.objects.filter(pk=permit.id).exists()
 
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         epoch = recovery.recover_if_needed(repository)
         assert epoch.id != permit.epoch.id
         with pytest.raises(RateLimited):
@@ -145,7 +145,7 @@ def test_real_sql_failure_rolls_back_receipt_but_spends_code(
     def fail_operation(context, phone_locks):
         raise OperationalError("Synthetic failure after the SQL receipt insert.")
 
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         issue = recovery.admit(repository, Operation.ISSUE, context.scope, ())
         assert repository.prepare(
             issue,

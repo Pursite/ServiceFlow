@@ -33,7 +33,7 @@ def boot(repository, rows=()):
 
 @pytest.fixture
 def runtime(isolated_redis):
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         yield repository, boot(repository)
 
 
@@ -164,14 +164,14 @@ def test_rate_dimensions_and_password_permit_replay(runtime, context):
 
 def test_redis_restart_restores_rate_windows_without_old_challenge(isolated_redis, context):
     limit = RateLimit("destination", "d" * 64, 1, 3600, cooldown_seconds=60)
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         epoch = boot(repository)
         permit = allow(repository, epoch, Operation.ISSUE, context.scope, [limit])
         identifier, delivery, _ = prepare(repository, permit, context)
         assert repository.activate_committed(epoch, identifier, delivery, context)
         row = (permit.id.hex, permit.admitted_ms, permit.dimensions)
 
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         assert repository.probe()[1] is None
         with pytest.raises(SecurityUnavailable):
             repository.reserve(epoch, Operation.ISSUE, context.scope, [limit])
@@ -220,3 +220,53 @@ def test_interrupted_recovery_cannot_publish_ready_marker(runtime, context):
 
     recovered = boot(repository)
     assert repository.reserve(recovered, Operation.PASSWORD, context.scope, ())
+
+
+def test_security_acl_restart_and_outage_do_not_interrupt_broker(isolated_redis, context):
+    from redis import Redis
+    from redis.exceptions import AuthenticationError, NoPermissionError
+
+    with isolated_redis("broker") as broker:
+        broker_run_id = broker.probe()[0]
+        broker.client.set("broker-probe", "ready")
+        with isolated_redis("security") as security:
+            epoch = boot(security)
+            permit = allow(security, epoch, Operation.ISSUE, context.scope)
+            identifier, delivery, _ = prepare(security, permit, context)
+            assert security.activate_committed(epoch, identifier, delivery, context)
+            assert epoch.run_id != broker_run_id
+            with pytest.raises(NoPermissionError):
+                security.client.get("broker-probe")
+            with Redis(
+                unix_socket_path=security.client.connection_pool.connection_kwargs["path"]
+            ) as anonymous:
+                with pytest.raises(AuthenticationError):
+                    anonymous.ping()
+            broker_socket = broker.client.connection_pool.connection_kwargs
+            security_socket = security.client.connection_pool.connection_kwargs
+            assert broker_socket["path"] != security_socket["path"]
+            with Redis(
+                unix_socket_path=broker_socket["path"],
+                username="serviceflow",
+                password=security_socket["password"],
+            ) as wrong_instance:
+                with pytest.raises(AuthenticationError):
+                    wrong_instance.ping()
+            for client in (broker.client, security.client):
+                with pytest.raises(NoPermissionError):
+                    client.flushdb()
+        with pytest.raises(SecurityUnavailable):
+            security.probe()
+
+        assert broker.probe()[0] == broker_run_id
+        assert broker.client.get("broker-probe") == "ready"
+        with isolated_redis("security") as restarted:
+            replacement = boot(restarted)
+            assert replacement.run_id != epoch.run_id
+            assert not try_code(restarted, replacement, identifier, context)
+            fresh, fresh_delivery, _ = prepare(
+                restarted, allow(restarted, replacement, Operation.ISSUE, context.scope), context
+            )
+            assert restarted.activate_committed(replacement, fresh, fresh_delivery, context)
+            assert try_code(restarted, replacement, fresh, context)
+            assert not try_code(restarted, replacement, fresh, context)

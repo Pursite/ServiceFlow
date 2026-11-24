@@ -22,6 +22,7 @@ MESSAGES = {
     "invalid_flow": "Start a new verification flow.",
     "invalid_challenge": "Start a new verification challenge.",
     "invalid_proof": "Reauthenticate to continue.",
+    "password_reuse": "Choose a password different from your current password.",
     "weak_password": "Choose a stronger password.",
     "identity_conflict": "This contact could not be assigned.",
     "password_state_conflict": "This password operation is unavailable.",

@@ -1,4 +1,7 @@
+import secrets
 from contextlib import closing, contextmanager
+from hashlib import sha256
+from pathlib import Path
 from shutil import which
 from subprocess import DEVNULL, Popen, TimeoutExpired
 from time import monotonic, sleep
@@ -56,7 +59,7 @@ def serviceflow_db(django_db_setup, django_db_blocker):
 
 
 @contextmanager
-def _native_redis(socket_path):
+def _native_redis(socket_path, *, acl_file=None, password=None):
     binary = which("redis-server")
     if binary is None:
         pytest.skip("Native redis-server is required for Security script tests.")
@@ -66,6 +69,8 @@ def _native_redis(socket_path):
                 binary,
                 "--port",
                 "0",
+                "--dir",
+                str(socket_path.parent),
                 "--unixsocket",
                 str(socket_path),
                 "--unixsocketperm",
@@ -78,6 +83,7 @@ def _native_redis(socket_path):
                 "16mb",
                 "--maxmemory-policy",
                 "noeviction",
+                *(["--aclfile", str(acl_file)] if acl_file else []),
             ],
             stdout=DEVNULL,
             stderr=DEVNULL,
@@ -85,6 +91,8 @@ def _native_redis(socket_path):
         closing(
             Redis(
                 unix_socket_path=str(socket_path),
+                username="serviceflow" if acl_file else None,
+                password=password,
                 retry=Retry(NoBackoff(), 0),
                 socket_connect_timeout=0.25,
                 socket_timeout=0.25,
@@ -116,8 +124,25 @@ def _native_redis(socket_path):
 @pytest.fixture
 def isolated_redis(tmp_path_factory):
     """Return a context factory that can restart a dedicated disposable Redis."""
-    path = tmp_path_factory.mktemp("security") / "redis.sock"
-    return lambda: _native_redis(path)
+    directory = tmp_path_factory.mktemp("security")
+    profiles = Path(__file__).resolve().parents[2] / "scripts/dev/redis"
+
+    def start(profile=None):
+        if profile is None:
+            return _native_redis(directory / "redis.sock")
+        if profile not in {"broker", "security", "cache"}:
+            raise ValueError("Unknown ServiceFlow Redis profile.")
+        password = secrets.token_hex(32)
+        digest = sha256(password.encode()).hexdigest()
+        instance_dir = directory / profile
+        instance_dir.mkdir(mode=0o700, exist_ok=True)
+        path = instance_dir / "users.acl"
+        template = (profiles / f"{profile}.acl.in").read_text(encoding="utf-8")
+        path.write_text(template.replace("@PASSWORD_HASH@", f"#{digest}"), encoding="utf-8")
+        path.chmod(0o600)
+        return _native_redis(instance_dir / "redis.sock", acl_file=path, password=password)
+
+    return start
 
 
 @pytest.hookimpl(tryfirst=True)
