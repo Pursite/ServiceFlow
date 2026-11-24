@@ -6,45 +6,27 @@ Cache on 6382. Docker is used by hosted CI only. Fresh machines need Python
 3.14, the PostgreSQL 16 and `postgresql-common` packages, and Ubuntu's
 `redis-server` and `redis-tools` packages.
 
-## Host retirement review
+## Existing development topology
 
-Retirement is an administrator-approved change. Review the exact identities
-again immediately before any removal. Stop the affected operation if the
-inventory has changed or a resource serves an unapproved consumer.
+| Workload | Local endpoint | Unit | Starts at boot |
+| --- | --- | --- | --- |
+| PostgreSQL 16 | `127.0.0.1:5433` | `postgresql@16-serviceflow.service` | Yes |
+| Celery Broker | `127.0.0.1:6379` | `redis-server.service` | Yes |
+| Redis Security | `127.0.0.1:6381` | `serviceflow-redis@security.service` | Yes |
+| Optional Redis Cache | `127.0.0.1:6382` | `serviceflow-redis@cache.service` when provisioned | Optional |
 
-- Ubuntu PostgreSQL `16/main` was found on 5432 with data in
-  `/var/lib/postgresql/16/main`, configuration in `/etc/postgresql/16/main`,
-  and unit `postgresql@16-main.service`. With
-  `sudo -u postgres psql -X -p 5432 -d postgres` in a read-only transaction,
-  inspect `pg_database`, login roles and ownership, `pg_stat_activity`,
-  external tablespaces, WAL and configuration paths. Record the findings in
-  a redacted retirement manifest. Review the cluster log path as well.
-- The old repo-owned cluster was last configured on 5433 at
-  `.local/postgres/data`. Verify its resolved path, owner, running processes,
-  mounts, links and associated files before quarantining only `.local/postgres`.
-  Keep any former recovery path confined to its approved quarantine.
-- Verify the old `redis-server.service` on 6379 and its consumers. Inspect
-  `/var/lib/redis` and confirm the specific persistence files with their
-  ownership. Keep the packaged unit, config and state directory.
-- Verify the full IDs and Compose labels for `luxury-perfume-web-1`,
-  `luxury-perfume-celery-1`, `luxury-perfume-db-1`, `luxury-perfume-redis-1`,
-  `luxury-perfume-integration-integration-db-1` and
-  `luxury-perfume-integration-integration-redis-1`. Recheck consumers of the
-  `luxury-perfume_postgres_data` and `luxury-perfume_redis_data` volumes and
-  members of both Luxury Perfume networks. The separate `codex` Docker
-  resources and application source repositories are outside retirement.
+PostgreSQL uses database `serviceflow` with the `armin` database login and
+SCRAM-SHA-256. The packaged Broker and dedicated Security service have
+independent processes, ACL configuration, and state paths. Check the existing
+units and listeners before using the provisioning instructions. Keep any
+other PostgreSQL clusters and Redis consumers outside this setup.
 
-After explicit manifest approval, gracefully stop the verified app processes.
-For the named Docker stack, stop web and worker before database and Redis.
-Use `docker rm`, `docker volume rm`, and `docker network rm` only for the
-approved named entries after verifying stopped state, zero volume consumers,
-and empty networks. Use `sudo pg_ctlcluster 16 main stop` and verify it is down
-before the scoped `sudo pg_dropcluster 16 main`. The latter can remove
-external WAL, tablespace and log paths as well as data and config. Use
-`sudo systemctl disable --now redis-server.service` after checking dependents.
-Quarantine only the approved Redis artifacts. Reinspect exact private
-quarantine paths before final deletion after successful cutover. Avoid global
-prune, global flush, package purges, or deleting project repositories.
+```sh
+pg_lsclusters
+systemctl is-active postgresql@16-serviceflow.service redis-server.service serviceflow-redis@security.service
+systemctl is-enabled postgresql@16-serviceflow.service redis-server.service serviceflow-redis@security.service
+ss -lntH 'sport = :5433 or sport = :6379 or sport = :6381 or sport = :6382'
+```
 
 ## Provision PostgreSQL 16
 
@@ -54,10 +36,23 @@ create the cluster and install the scoped HBA before starting it.
 ```sh
 sudo pg_createcluster --port=5433 --datadir=/var/lib/postgresql/16/serviceflow \
   --start-conf=auto 16 serviceflow -- --auth-local=peer --auth-host=scram-sha-256
-sudo pg_conftool 16 serviceflow set listen_addresses 127.0.0.1
+sudoedit /etc/postgresql/16/serviceflow/postgresql.conf
+```
+
+Set the existing assignment in the editor to `listen_addresses = '127.0.0.1'`.
+PostgreSQL treats the address as a string. Validate the effective value
+before starting the cluster. If your local development role differs from the
+example, edit only the development database's HBA rule after installing it.
+Keep the dedicated test-role rules intact.
+
+```sh
+sudo -u postgres /usr/lib/postgresql/16/bin/postgres \
+  -D /var/lib/postgresql/16/serviceflow \
+  -c config_file=/etc/postgresql/16/serviceflow/postgresql.conf -C listen_addresses
 sudo install -o postgres -g postgres -m 0640 scripts/dev/postgres/pg_hba.conf \
   /etc/postgresql/16/serviceflow/pg_hba.conf
 sudo pg_ctlcluster 16 serviceflow start
+sudo systemctl enable postgresql@16-serviceflow.service
 pg_lsclusters
 pg_isready -h 127.0.0.1 -p 5433
 ```
@@ -66,18 +61,19 @@ Verify cluster identity and connect as the administrator with
 `sudo -u postgres psql -X -p 5433 -d postgres`. For a **fresh, verified**
 cluster create these login roles with independent passwords. Use `\password`
 in psql so passwords stay out of scripts, command arguments, and terminal
-output. Verify the server uses SCRAM password encryption before setting them.
+output. Confirm `SHOW password_encryption;` returns `scram-sha-256` before
+setting passwords.
 
 ```sql
-CREATE ROLE serviceflow LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE armin LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE serviceflow_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE serviceflow_test_security LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE serviceflow_test_notifications LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-\password serviceflow
+\password armin
 \password serviceflow_test
 \password serviceflow_test_security
 \password serviceflow_test_notifications
-CREATE DATABASE serviceflow OWNER serviceflow;
+CREATE DATABASE serviceflow OWNER armin;
 CREATE DATABASE serviceflow_test OWNER serviceflow_test;
 CREATE DATABASE serviceflow_test_security OWNER serviceflow_test_security;
 CREATE DATABASE serviceflow_test_notifications OWNER serviceflow_test_notifications;
@@ -85,35 +81,48 @@ REVOKE CONNECT, TEMPORARY ON DATABASE serviceflow, serviceflow_test,
   serviceflow_test_security, serviceflow_test_notifications FROM PUBLIC;
 ```
 
+Create the three test targets when running the corresponding isolated suites.
 Check each role owns only its own database and schema, can connect there, and
 cannot connect to the other databases. Verify the role privilege flags and
 the denial of `has_database_privilege` for test roles on `serviceflow`.
 [Review and approve migrations separately for all four targets](development.md#postgresql-integration-and-schema-ownership).
 
-## Provision Redis
+## Provision or verify Redis
 
-The checked-in templates under `scripts/dev/redis/` are for these local
-instances. Verify all unit names, service accounts, ports, and paths are free.
-Use independent passwords per instance. The ACL templates require each
-password's SHA-256 digest prefixed with `#`. Keep raw passwords only in the
-private environment and short-lived protected files while provisioning. Never
-paste passwords into command arguments or trace logs.
+Reuse an authenticated loopback-only packaged Broker when configured. It uses
+its packaged unit and state directory. Keep its existing persistence settings
+and check its consumers before making configuration changes. To provision a
+dedicated Broker on a fresh host, use the `broker` files below and enable
+`serviceflow-redis@broker.service` after verifying port 6379 is free from
+other listeners. The dedicated Broker template uses AOF. Run one Broker on
+6379.
+
+Use the checked-in `security` template for a fresh dedicated Security service.
+Verify the unit name, service account, port and paths before installing.
+Set `instances` below to the profiles you are provisioning, for example
+`instances='broker security'` for a fresh host with port 6379 available.
+Use independent passwords per instance. ACL templates require each password's
+SHA-256 digest prefixed with `#`. Keep raw passwords in private local
+configuration and protected scratch files during provisioning. Run these
+commands without shell tracing.
 
 ```sh
 umask 077
 redis_material=$(mktemp -d)
-for instance in broker security cache; do
+instances=security
+for instance in $instances; do
   openssl rand -hex 32 > "$redis_material/$instance.password"
   digest=$(tr -d '\n' < "$redis_material/$instance.password" | sha256sum | cut -d ' ' -f 1)
   sed "s/@PASSWORD_HASH@/#$digest/" "scripts/dev/redis/$instance.acl.in" > "$redis_material/$instance.acl"
 done
 
+sudo install -d -m 0755 /etc/sysusers.d
 sudo install -m 0644 scripts/dev/redis/serviceflow-redis.sysusers.conf \
   /etc/sysusers.d/serviceflow-redis.conf
 sudo systemd-sysusers /etc/sysusers.d/serviceflow-redis.conf
 sudo install -m 0644 scripts/dev/redis/serviceflow-redis@.service /etc/systemd/system/
 sudo install -d -m 0755 /etc/serviceflow/redis
-for instance in broker security cache; do
+for instance in $instances; do
   sudo install -o root -g "serviceflow-redis-$instance" -m 0640 \
     "scripts/dev/redis/$instance.conf" "/etc/serviceflow/redis/$instance.conf"
   sudo install -o root -g "serviceflow-redis-$instance" -m 0640 \
@@ -121,26 +130,32 @@ for instance in broker security cache; do
 done
 sudo systemd-analyze verify /etc/systemd/system/serviceflow-redis@.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now serviceflow-redis@broker.service serviceflow-redis@security.service
+sudo systemctl enable --now serviceflow-redis@security.service
 ```
 
 Set the broker and Security URLs in private `.env` as
 `redis://serviceflow:<instance-password>@127.0.0.1:6379/14` and
 `redis://serviceflow:<instance-password>@127.0.0.1:6381/0` respectively.
-Use only the password generated for that instance. Leave `REDIS_CACHE_URL`
-empty until Cache is needed. Remove the generated password and ACL copies
-from the private scratch directory after provisioning and updating `.env`.
-Start and stop Cache with `sudo systemctl start serviceflow-redis@cache.service`
-and `sudo systemctl stop serviceflow-redis@cache.service` for its smoke test.
+Use the configured password for each instance. Remove the generated password
+and ACL copies from private scratch storage after provisioning and updating
+`.env`. Leave `REDIS_CACHE_URL` empty until needed. To provision Cache, use
+the corresponding `cache` template on 6382. It uses eviction and keeps no
+persistent data. Security uses `noeviction` with both snapshots and AOF
+disabled. PostgreSQL journal recovery restores rate windows after a Security
+restart.
 
-Use `systemctl status serviceflow-redis@broker.service` and the analogous
-Security and Cache units. Use `sudo systemctl restart serviceflow-redis@security.service`
-only during an authorized test or maintenance window. Authenticate interactively
-with `redis-cli -h 127.0.0.1 -p 6379 --user serviceflow --askpass PING`.
-Check each host port independently. Compare `INFO server` run IDs and PIDs
-with unit status, and verify each state directory and persistence policy.
-Unauthenticated commands should receive `NOAUTH`. Application identities
-must be denied global flush and server administration.
+```sh
+redis-cli -h 127.0.0.1 -p 6379 --user serviceflow --askpass PING
+redis-cli -h 127.0.0.1 -p 6381 --user serviceflow --askpass PING
+systemctl show -p MainPID redis-server.service serviceflow-redis@security.service
+```
+
+Use `systemctl status` or `journalctl -u` with the corresponding unit to
+diagnose failures. Use `sudo systemctl start`, `stop` or `restart` on that
+unit during an approved maintenance window. Compare authenticated `INFO server`
+run IDs and PIDs across the two endpoints. Unauthenticated commands should
+receive `NOAUTH`. Application identities must be denied global flush and
+server administration.
 
 ## Authentication readiness and troubleshooting
 

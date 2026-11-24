@@ -22,7 +22,9 @@ Unix sockets. They leave native development Redis services alone.
 ## Start and exercise the API
 
 From the repository root, run Django and, when delivery is configured,
-start the worker and dispatcher in separate terminals.
+start the worker and dispatcher in separate terminals. PostgreSQL, Redis
+Broker and Redis Security start through their systemd units. The commands
+below start development processes separately.
 
 ```sh
 python backend/manage.py runserver 127.0.0.1:8001

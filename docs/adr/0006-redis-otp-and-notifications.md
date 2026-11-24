@@ -7,9 +7,9 @@ rate windows. A bounded PostgreSQL admission journal preserves rate limits
 across Redis restarts. The Cache and Celery Broker workloads use separate
 endpoints, connection settings, and failure policies.
 
-The existing models and migration remain the deployed foundation. The phase-two
-source defines four additional PostgreSQL models for owner review. The Redis
-runtime remains disabled while that schema is pending.
+Accounts 0002 adds the PostgreSQL models for the runtime epoch, admission
+journal, phone ownership revisions, and redemption receipts. Enable Redis
+Security only after the target schema and local configuration are verified.
 
 ## Security admission and recovery
 
@@ -42,10 +42,11 @@ Verify recovery time at the supported cap before enabling live traffic.
 
 ## OTP use and database effects
 
-Store only a keyed challenge digest, a keyed recent-code fingerprint, and safe
-bindings in Redis. The outbox receives the raw code only through authenticated
-encryption. The OTP challenge begins pending and activates only after the
-matching delivery commits. A new activation supersedes the previous challenge.
+Store the HMAC-SHA256 challenge digest and recent-code fingerprint in Redis
+alongside the scoped bindings, expiry and attempt state. The outbox persists
+the raw code only in an authenticated-encryption envelope. The OTP challenge
+begins pending and activates only after the matching delivery commits. A new
+activation supersedes the previous challenge.
 Redis checks scope, expiry, attempts, and bindings in the consume operation.
 
 After acknowledged Redis consumption, fence the epoch and open the PostgreSQL
@@ -68,7 +69,7 @@ outlive transport cleanup so a key cannot silently accept modified content.
 Missing envelope keys defer, while malformed or unauthentic ciphertext is
 scrubbed from the terminal row.
 
-The existing Accounts migrations stay intact. After owner authorization,
-a Notifications schema migration and forward history import will preserve
-historical delivery UUIDs and known timestamps without importing active OTPs or
-encrypted legacy payloads. Legacy schema retirement has its own approval gate.
+The existing Accounts migrations stay intact. Notifications 0002 preserves
+historical delivery UUIDs and known timestamps without importing active OTPs
+or encrypted legacy payloads. Legacy schema retirement has its own approval
+gate.

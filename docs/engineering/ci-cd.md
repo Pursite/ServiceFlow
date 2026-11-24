@@ -8,7 +8,7 @@ The merge gate is the `CI required` job.
 | Job | Purpose |
 | --- | --- |
 | Static and configuration | Install hash-locked dependencies with Python 3.14, run Ruff, compile/import checks, Django checks, OpenAPI, local links, action pin and workflow validation. |
-| Supply chain | Verify both application locks, audit dependencies, scan committed history and the tracked tree with redacted output. |
+| Supply chain | Verify runtime, development and CI locks, audit dependencies, scan committed history and the tracked tree with redacted output. |
 | Unit | Database-free validation, anonymous API and CSRF, configuration, adapters and rendering. |
 | Redis | Disposable Redis processes for OTP Lua, recovery, and Celery UUID-only transport. |
 | PostgreSQL | Constraints, rollback, legacy migration import, concurrency, backend auth and migration drift. |
@@ -71,11 +71,17 @@ then run `bash scripts/ci/check-locks.sh` and
 `python scripts/ci/check-repository.py --audit`. Retain the redacted secret
 scan and required CI gate.
 
-Dependabot PRs #5, #6, and #8 exhibited the shared missing-import failure.
-PR #7 is independent: `python-dateutil` 4.0.0 conflicts with Celery 5.7.0's
-exact 2.9.0.post0 constraint. Django updates remain on the selected 5.2 LTS
-line for this checkpoint. Require a successful hosted PR run with all five
-test lanes and Supply Chain before recommending merge.
+## Dependabot update policy
+
+Weekly pip and GitHub Actions checks remain enabled. Version policy excludes
+Django `>=5.3.0` while permitting 5.2 LTS patch updates, and excludes
+`python-dateutil >=4.0.0`. Celery 5.7.0 requires exactly
+`python-dateutil==2.9.0.post0`. Major version-update PRs for only
+`actions/checkout` and `actions/setup-python` are ignored. Continue reviewing
+compatible action updates and pinning them to full reviewed SHAs. Monitor
+Dependabot alerts and review explicit exceptions if a security fix requires
+crossing a version boundary. Dependency PRs require the same CI and review
+as other changes.
 
 ## Repository controls and maintainer checks
 
@@ -85,15 +91,21 @@ where supported. Review the dependency graph, Dependabot settings and
 security scanning features under the repository's Security settings.
 In-tree scanning does not require GitHub Advanced Security.
 
-Keep the repository private. The maintainer checks the latest PR revision,
-records review, requires successful checks, and merges through GitHub. Under
-the current repository plan this is an owner procedure. There is no active
-ruleset enforcement. If eligible, create a main-targeted branch ruleset
-under **Settings → Rules → Rulesets** and require PRs and the observed
-`CI required` check from GitHub Actions. Block force pushes and deletions.
-Require independent review after appointing another reviewer. Verify the
-maintainer's administrative recovery access before enabling enforcement.
-CODEOWNERS routes reviews and does not configure rulesets.
+Keep the repository private. Automatic deletion of merged head branches is
+set under **Settings → General → Pull Requests**. The maintainer checks the
+latest PR revision against current `main`, requires the successful
+`CI required` check and resolves review conversations before merging through
+GitHub. GitHub currently restricts rulesets and classic branch protection on
+this private repository's plan, so the maintainer enforces this procedure.
+
+If the repository becomes eligible, go to **Settings → Rules → Rulesets →
+New ruleset → New branch ruleset**. Target `main` and select **Active**.
+Require a pull request before merging and require conversation resolution.
+Leave required approval count at zero while there is a sole maintainer.
+Require the `CI required` check from GitHub Actions and require branches to
+be up to date before merging. Enable **Block force pushes** and **Restrict
+deletions**. Verify the maintainer's administrative recovery access before
+saving. CODEOWNERS routes reviews and does not configure enforcement.
 
 ## Delivery and deployment
 
