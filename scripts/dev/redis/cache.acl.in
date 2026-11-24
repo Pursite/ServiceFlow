@@ -1,0 +1,2 @@
+user default off
+user serviceflow on @PASSWORD_HASH@ ~* +auth +ping +echo +hello +info +select +get +set +del +exists +expire +pexpire +ttl +pttl

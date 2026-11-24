@@ -51,6 +51,32 @@ continues to use the [developer workflow](development.md).
   remediation with the owner. Only narrow reviewed synthetic matches may be
   suppressed by a future explicit policy change.
 
+## Supply Chain environment
+
+The [first main CI run](https://github.com/Pursite/ServiceFlow/actions/runs/45452697398)
+reached `check-repository.py` but failed importing `yaml`. The development
+environment installed PyYAML transitively, while the independent Supply Chain
+environment installed only the CI lock. The `ci` dependency group now
+declares PyYAML explicitly. `check-locks.sh` verifies all three locks.
+
+Regenerate `requirements-ci.txt` from the root using pinned `uv 0.13.9`:
+
+```sh
+uv pip compile --default-index https://pypi.org/simple --generate-hashes   --python-version "$(cat .python-version)" --only-binary :all:   --no-header --no-annotate --no-strip-extras --group ci -o requirements-ci.txt
+```
+
+Verify in a fresh Python 3.14 virtual environment with
+`python -m pip --isolated install --require-hashes --only-binary=:all: -r requirements-ci.txt`,
+then run `bash scripts/ci/check-locks.sh` and
+`python scripts/ci/check-repository.py --audit`. Retain the redacted secret
+scan and required CI gate.
+
+Dependabot PRs #5, #6, and #8 exhibited the shared missing-import failure.
+PR #7 is independent: `python-dateutil` 4.0.0 conflicts with Celery 5.7.0's
+exact 2.9.0.post0 constraint. Django updates remain on the selected 5.2 LTS
+line for this checkpoint. Require a successful hosted PR run with all five
+test lanes and Supply Chain before recommending merge.
+
 ## Repository controls and maintainer checks
 
 Use **Settings → Actions → General** to verify read-only default workflow

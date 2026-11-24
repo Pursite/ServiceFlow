@@ -73,71 +73,17 @@ integrations remain outside this checkpoint.
 
 ## Native development on Ubuntu
 
-1. Use Python 3.14 in `.venv` and install the pinned packages with
-   `python -m pip --isolated install --require-hashes --only-binary=:all: -r requirements-dev.txt`. The project uses Django
-   5.2.19.
-2. Use native PostgreSQL and Redis. If servers are absent, an administrator can
-   provision `postgresql` and `redis-server` using Ubuntu packages. Prefer the
-   installed PostgreSQL major. This environment uses a user-owned PostgreSQL 16
-   cluster on port 5433 and the native Redis 7 service. Confirm loopback
-   listeners with `ss -ltn`, PostgreSQL with
-   `pg_isready -h 127.0.0.1 -p 5433`, and Redis with
-   `redis-cli -h 127.0.0.1 -p 6379 PING`.
-3. For a new checkout, copy `.env.example` to `.env`, restrict it with
-   `chmod 600 .env`, and generate independent secrets. Keep existing secrets
-   when switching endpoints. Use `serviceflow` for development and
-   `serviceflow_test` for tests, each with its own role and password.
-   Set the database ports to the native PostgreSQL port and use
-   `redis://127.0.0.1:6379/14` for the development broker.
-4. With the verified development settings, apply the reviewed migration
-   with `python backend/manage.py migrate` once authorized. Provision the
-   test schema separately on the owner-approved test target.
-   The pytest runner assumes both database provisioning and test migrations
-   are handled explicitly. See the [native service and test instructions](docs/architecture/accounts.md#native-postgresql-and-redis).
-5. Start Django and the worker in separate terminals with the virtual
-   environment active, from the repository root:
+Use the [native service guide](docs/engineering/native-services.md) to
+provision PostgreSQL `16/serviceflow` on port 5433 and independently managed
+Redis workloads. Follow the [development guide](docs/engineering/development.md)
+for the Python 3.14 environment, credentials, migration approvals, worker
+and dispatcher, synthetic email capture, and isolated tests.
 
-   ```sh
-   python backend/manage.py runserver
-   PYTHONPATH=backend celery -A config.celery:app worker -Q notifications --loglevel WARNING
-   ```
-
-   After the Notifications schema is approved and applied, configure both
-   notification keyrings, turn on `NOTIFICATIONS_DISPATCH_ENABLED`, and run
-   `python backend/manage.py dispatch_notifications` in a third terminal.
-   Add `--once` to run one polling iteration. Keep the dispatcher off while
-   migrations or integration verification are pending.
-6. For local email capture, create a private directory with
-   `install -d -m 700 .local/mail` and start the worker with `umask 077`.
-   Inspect synthetic mail in `.local/mail/` and remove it when finished.
-   Development SMS uses the in-process fake adapter. Inspect the safe delivery
-   outcome and attempt count in PostgreSQL. The daemon records no raw SMS message
-   or OTP. Tests can inspect the fake adapter's messages in their own process.
-
-Redis service operations use Ubuntu's service manager. Inspect with
-`systemctl status redis-server` and `redis-cli -h 127.0.0.1 -p 6379 PING`.
-An administrator can use `sudo systemctl start redis-server`,
-`sudo systemctl stop redis-server`, or `sudo systemctl restart redis-server`
-when authorized. On shared hosts, coordinate restarts with other users of Redis.
-
-## Redis workloads
-
-The existing Celery broker uses the native loopback service on port 6379.
-Redis Security and the optional cache use separate native instances. The
-example configuration proposes ports 6381 and 6382 respectively. Redis Security
-requires loopback, a memory cap, and `noeviction`, with AOF and snapshots
-disabled. Leave the system Redis service unchanged. The optional cache may use
-`allkeys-lru` and is disabled when its URL is absent.
-
-Keep `ACCOUNTS_REDIS_SECURITY_ENABLED=false` until the owner reviews and applies
-the Accounts schema expansion and the integration gates pass. Configure the
-independent phone ownership HMAC key and the existing keyrings before enabling
-Security. The new models and recovery procedure are documented in the
-[Accounts architecture](docs/architecture/accounts.md).
-
-To run the Redis script tests, use
-`SERVICEFLOW_ENV=test python -m pytest -m 'redis and not postgresql'`. They start disposable native
-Redis processes on private Unix sockets and do not connect to the system broker.
+Start the ready development environment with
+`python backend/manage.py runserver 127.0.0.1:8001`. For a connection refusal
+on 5433, inspect the named cluster and run
+`pg_isready -h 127.0.0.1 -p 5433`. Use `showmigrations` once the intended
+database is reachable.
 
 ## Accounts and Notifications verification
 
@@ -155,9 +101,8 @@ and isolated Redis processes. See the
 [architecture and schema gates](docs/architecture/accounts.md#notifications-outbox)
 before applying or running schema-dependent tests.
 
-Check the broker through its own loopback endpoint with
-`redis-cli -h 127.0.0.1 -p 6379 -n 14 PING`. Check Security separately at its
-configured endpoint, normally port 6381. These checks verify connectivity only.
+Use authenticated, per-instance Redis probes from the
+[native service guide](docs/engineering/native-services.md) for connectivity.
 
 ## Security
 
@@ -168,6 +113,9 @@ requests, request validation, Redis-backed OTP and durable rate limits, and
 PostgreSQL identity constraints. Public email login requires verification.
 Username login serves Django Admin staff. Phone-first accounts can remain
 passwordless. Password recovery and contact changes require trusted proof.
+When a user chooses a new password, send the identical value as
+`confirm_password`. The profile's `has_usable_password` flag selects the
+Set Password or Change Password flow.
 
 Start at `/api/v1/auth/csrf/` and fetch the OpenAPI document at
 `/api/v1/schema/`. For registration, phone login, resend, identity changes,

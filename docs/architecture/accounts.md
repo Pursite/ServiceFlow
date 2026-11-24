@@ -207,57 +207,24 @@ The test harness checks each target's migration history and limited role.
 It never creates, migrates, flushes, or drops a database. The current graph
 requires Accounts 0003 and Notifications 0002 before the integration suite runs.
 
+## Password creation boundary
+
+Serializers compare exact password confirmation and drop it before passing
+the selected password into a service. A missing or mismatched confirmation
+never spends a proof or an OTP. Set Password validates strength before
+consuming its verified-phone proof under the same user row lock. Change
+Password authenticates a snapshot and rechecks the user, password hash, and
+security version under lock before rejecting reuse or saving. See the
+[password request contracts](../api/accounts.md#choosing-a-password).
+
 ## Native PostgreSQL and Redis
 
-Use the installed Ubuntu services and keep both on loopback. The current
-development targets on this host are PostgreSQL 16 at `127.0.0.1:5433`
-and Redis 7 at `127.0.0.1:6379`. The ServiceFlow PostgreSQL cluster uses the
-already installed server binaries. It is owned by the local Ubuntu user and
-lives under the ignored `.local/postgres/` directory. The existing system
-cluster on port 5432 remains independent. `.env.example` uses the usual system
-PostgreSQL port 5432. Use 5433 for both database ports with this local cluster.
-Redis database 14 separates the development broker's keys from other local
-workloads within the same service. Keep Redis in protected mode with a
-`noeviction` policy.
-
-For a newly provisioned host, an authorized PostgreSQL administrator can use
-`sudo -u postgres psql -X -p 5432 -d postgres` and inspect existing roles,
-databases, and ownership before provisioning. Run the following only for
-absent roles and databases. Enter the corresponding `.env` password at each
-`\password` prompt. Keep passwords out of SQL scripts, command arguments, and
-shell history.
-
-```sql
-CREATE ROLE serviceflow LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-\password serviceflow
-CREATE ROLE serviceflow_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-\password serviceflow_test
-CREATE DATABASE serviceflow OWNER serviceflow;
-CREATE DATABASE serviceflow_test OWNER serviceflow_test;
-REVOKE CONNECT, TEMPORARY ON DATABASE serviceflow FROM PUBLIC;
-REVOKE CONNECT, TEMPORARY ON DATABASE serviceflow_test FROM PUBLIC;
-```
-
-For the existing user-owned cluster on this host, run these commands from the
-repository root. The local Unix socket is in a private directory. Django uses
-TCP loopback and its dedicated password-authenticated roles.
-
-```sh
-pg_native_bin=/usr/lib/postgresql/16/bin
-"$pg_native_bin/pg_ctl" -D "$PWD/.local/postgres/data" status
-"$pg_native_bin/pg_ctl" -D "$PWD/.local/postgres/data" \
-  -l "$PWD/.local/postgres/server.log" \
-  -o "-h 127.0.0.1 -p 5433 -k $PWD/.local/postgres/socket" -w start
-pg_isready -h 127.0.0.1 -p 5433
-"$pg_native_bin/pg_ctl" -D "$PWD/.local/postgres/data" -m fast -w stop
-```
-
-For an administrator-provisioned system cluster, inspect it with
-`pg_lsclusters` and use its reported port. Inspect Redis with `systemctl status redis-server` and
-`redis-cli -h 127.0.0.1 -p 6379 PING`. Redis start, stop, and restart use
-`sudo systemctl start redis-server`, `sudo systemctl stop redis-server`,
-and `sudo systemctl restart redis-server` with administrator approval.
-Review the listening addresses with `ss -ltn` after any service change.
+The [native service guide](../engineering/native-services.md) defines
+`16/serviceflow` on loopback 5433 and independent Broker, Security, and
+optional Cache instances. Security starts empty and recovers its epoch
+from the PostgreSQL journal. The Broker uses AOF and can restart independently
+of Security. Apply the authentication and ACL acceptance checks before
+enabling the local workflow.
 
 ## Schema and tests
 

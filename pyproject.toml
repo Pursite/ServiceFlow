@@ -25,6 +25,13 @@ dev = [
     "ruff==0.17.6",
 ]
 
+[dependency-groups]
+ci = [
+    "uv==0.13.9",
+    "pip-audit==2.10.1",
+    "PyYAML==6.0.4",
+]
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 pythonpath = ["backend"]

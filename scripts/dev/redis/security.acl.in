@@ -1,0 +1,2 @@
+user default off
+user serviceflow on @PASSWORD_HASH@ ~serviceflow:security:v1:* +auth +ping +echo +hello +info +select +get +set +exists +del +pexpire +pttl +time +zadd +zcard +zcount +zrangebyscore +zremrangebyscore +zrevrange +zscore +multi +exec +discard +evalsha +script|load +script|exists

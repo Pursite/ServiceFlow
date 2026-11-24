@@ -1,0 +1,2 @@
+user default off
+user serviceflow on @PASSWORD_HASH@ ~* &* +@read +@write +@pubsub +@transaction -@dangerous +auth +ping +echo +hello +client|setname +info +time +select +eval +evalsha +script|load +script|exists -flushall -flushdb

@@ -27,6 +27,7 @@ const response = await fetch("/api/v1/auth/register/email/", {
   body: JSON.stringify({
     email: "person@example.com",
     password: "a-unique-generated-passphrase",
+    confirm_password: "a-unique-generated-passphrase",
     locale: "en",
   }),
 });
@@ -64,11 +65,11 @@ means `channel`, the matching contact, and `flow_id`. **OTP** means
 | GET `/auth/session/` | Any | No body | `200`, Session |
 | POST `/auth/logout/` | Any | `{}` | `204` |
 | POST `/auth/logout/all/` | Full | `{}` | `204` |
-| POST `/auth/register/email/` | Anonymous | `email`, `password`, optional `locale` | `202`, flow receipt |
+| POST `/auth/register/email/` | Anonymous | `email`, `password`, `confirm_password`, optional `locale` | `202`, flow receipt |
 | POST `/auth/email/verify/` | Anonymous | Email flow and OTP | `200`, Session |
 | POST `/auth/email/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
 | POST `/auth/email/reclaim/start/` | Anonymous | `email`, optional `locale` | `202`, flow receipt |
-| POST `/auth/email/reclaim/verify/` | Anonymous | Email flow, OTP, `new_password` | `200`, Session |
+| POST `/auth/email/reclaim/verify/` | Anonymous | Email flow, OTP, `new_password`, `confirm_password` | `200`, Session |
 | POST `/auth/email/reclaim/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
 | POST `/auth/login/email/` | Anonymous | `email`, `password` | `200`, Session |
 | POST `/auth/phone/start/` | Anonymous | `phone_number`, optional `locale` | `202`, flow receipt |
@@ -86,10 +87,10 @@ means `channel`, the matching contact, and `flow_id`. **OTP** means
 | POST `/accounts/me/reauth/phone/start/` | Full | `purpose`, optional `locale` | `202`, challenge receipt |
 | POST `/accounts/me/reauth/phone/verify/` | Full | `purpose` and OTP | `200`, proof receipt |
 | POST `/accounts/me/reauth/phone/resend/` | Full | `purpose` and resend | `202`, challenge receipt |
-| POST `/accounts/me/password/set/` | Full | `proof`, `new_password` | `204` |
-| POST `/accounts/me/password/change/` | Full | `current_password`, `new_password` | `204` |
+| POST `/accounts/me/password/set/` | Full | `proof`, `new_password`, `confirm_password` | `204` |
+| POST `/accounts/me/password/change/` | Full | `current_password`, `new_password`, `confirm_password` | `204` |
 | POST `/auth/password/recovery/start/` | Anonymous | `channel` and matching contact, optional `locale` | `202`, flow receipt |
-| POST `/auth/password/recovery/verify/` | Anonymous | Recovery flow, OTP, `new_password` | `204`, browser stays anonymous |
+| POST `/auth/password/recovery/verify/` | Anonymous | Recovery flow, OTP, `new_password`, `confirm_password` | `204`, browser stays anonymous |
 | POST `/auth/password/recovery/resend/` | Anonymous | Recovery flow and resend | `202`, flow receipt |
 
 A challenge receipt has `challenge_id` and `expires_in`. A flow receipt
@@ -154,15 +155,90 @@ include only the current user's fields:
   Serialize login, logout, and credential changes in the browser so competing
   responses cannot replace a newer cookie with a stale one.
 
+## Choosing a password
+
+Clients must send the exact chosen value twice, including any spaces. Email
+registration uses `password` and `confirm_password`. Reclaim, Set Password,
+Change Password, and recovery verification use `new_password` and
+`confirm_password`. Confirmation is write-only and is discarded before the
+service receives the request. A missing or mismatched confirmation leaves a
+reauthentication proof or OTP unspent. Email login and current-password
+reauthentication use their existing single credential.
+
+Use `GET /api/v1/accounts/me/` after login. A React client can display **Set
+Password** for `has_usable_password: false` and **Change Password** for
+`has_usable_password: true`. Forgot Password is the separate anonymous OTP
+flow. Use the CSRF bootstrap and session cookies for each unsafe request.
+
+**Set Password** requires verified-phone reauthentication with purpose
+`set_password`. Submit the one-time proof and both values to
+`/api/v1/accounts/me/password/set/`.
+
+```json
+{
+  "proof": "paste-the-issued-step-up-proof",
+  "new_password": "ExampleStrongPassword123!",
+  "confirm_password": "ExampleStrongPassword123!"
+}
+```
+
+**Change Password** requires a usable current password. Submit to
+`/api/v1/accounts/me/password/change/`.
+
+```json
+{
+  "current_password": "CurrentStrongPassword123!",
+  "new_password": "NewStrongPassword456!",
+  "confirm_password": "NewStrongPassword456!"
+}
+```
+
+Both return `204` with an empty body on success. Refresh the CSRF token
+after the current session rotates. Reusing the authenticated current password
+returns `400 password_reuse`.
+
+**Forgot Password** uses the existing start, resend, and verify routes.
+Start returns a flow receipt. An email verification example is:
+
+```json
+{
+  "channel": "email",
+  "email": "person@example.invalid",
+  "flow_id": "ff1cceb2-9195-4684-b5ff-61ef7d1b5c54",
+  "challenge_id": "1bd4ceab-0c19-4722-bf52-f586b4ad54dc",
+  "code": "123456",
+  "new_password": "NewStrongPassword789!",
+  "confirm_password": "NewStrongPassword789!"
+}
+```
+
+Verification returns `204` with an empty body, leaves the browser anonymous,
+and invalidates the account's earlier sessions. A verified email is the
+recovery channel whenever one exists. See the workflow rules above for SMS.
+
 ## Errors
 
 ```json
 {"error":{"code":"invalid_otp","message":"The code is invalid or expired."}}
 ```
 
+A mismatch is a field-level validation error:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Check the submitted fields.",
+    "fields": {
+      "confirm_password": [{"code": "password_mismatch", "message": "Check this field."}]
+    }
+  }
+}
+```
+
 - `400` covers input and credential errors, including `parse_error`, `validation_error`,
   `invalid_credentials`, `invalid_otp`, `invalid_flow`, `invalid_challenge`,
-  `invalid_proof`, and `weak_password`.
+  `invalid_proof`, `weak_password`, and `password_reuse`.
 - `403` covers `csrf_failed`, `authentication_required`, and `forbidden`.
   Cookie-session authentication uses DRF's 403 convention.
 - `409` covers safe conflicts including `identity_conflict`,

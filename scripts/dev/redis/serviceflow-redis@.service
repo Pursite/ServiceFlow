@@ -1,0 +1,22 @@
+[Unit]
+Description=ServiceFlow development Redis (%i)
+After=network.target
+
+[Service]
+Type=notify
+User=serviceflow-redis-%i
+Group=serviceflow-redis-%i
+ExecStart=/usr/bin/redis-server /etc/serviceflow/redis/%i.conf --supervised systemd --daemonize no
+StateDirectory=serviceflow-redis-%i
+StateDirectoryMode=0700
+RuntimeDirectory=serviceflow-redis-%i
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

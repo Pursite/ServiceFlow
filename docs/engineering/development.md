@@ -11,17 +11,13 @@ python -m pip --isolated install --require-hashes --only-binary=:all: -r require
 python -m pip check
 ```
 
-Provision only missing resources after reviewing
-[the native PostgreSQL and Redis instructions](../architecture/accounts.md#native-postgresql-and-redis).
-Copy `.env.example` to `.env` for a new setup, set mode 0600, and enter local
-credentials. Match the actual PostgreSQL port. The example uses 5432, while
-the original developer's user-owned PostgreSQL cluster uses 5433.
+Follow the [native service guide](native-services.md) for the managed
+PostgreSQL 16 cluster on 5433, Redis accounts and instances, private credentials,
+and port troubleshooting. Copy `.env.example` to a private mode-0600 `.env`
+for a fresh checkout and fill in the generated credentials.
 
-Use separate loopback Redis processes for broker, Security, and optional
-Cache. Common local ports are 6379, 6381, and 6382. Use `noeviction` for
-Security and preserve its distinct endpoint. Inspect each listener using
-`redis-cli -h 127.0.0.1 -p PORT PING`. Tests start private Unix-socket
-processes through pytest and leave native development services alone.
+Tests use the named PostgreSQL targets and start private Redis processes on
+Unix sockets. They leave native development Redis services alone.
 
 ## Start and exercise the API
 
