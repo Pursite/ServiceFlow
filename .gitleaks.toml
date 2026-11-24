@@ -1,0 +1,4 @@
+title = "ServiceFlow secret detection"
+
+[extend]
+useDefault = true

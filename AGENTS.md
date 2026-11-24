@@ -33,10 +33,8 @@ Without that authorization, leave changes unstaged and uncommitted. Do not chang
 branches, remotes, configuration, or history, and do not merge, rebase, reset,
 stash, or force-push.
 
-For the native PostgreSQL and Redis migration task, the owner explicitly
-authorized staging reviewed files, creating one initial commit on `main`,
-and pushing it normally to the existing `origin/main` after successful
-verification. This is task-specific authorization.
+Git authorization is scoped to the specific branch, files and operations
+approved by the owner. Keep the current task's review gates in force.
 
 ### Plan Mode
 
@@ -178,10 +176,9 @@ Do not implement booking, payments, business discovery, or staff scheduling unti
 
 ## Manual schema ownership
 
-The repository owner generates, reviews, and applies Django migrations unless
-they explicitly authorize a specific operation. During a model-review
-checkpoint, do not generate migrations, change databases, or run
-database-dependent tests. The native development services task explicitly
-authorizes applying the existing Accounts initial migration after reviewing the
-models, migration history, and destination database. Keep test schema and
-data isolated from development and production.
+The repository owner generates, reviews, and applies local Django migrations
+unless they explicitly authorize a specific operation. No database changes or
+database-dependent tests are permitted during a model-review checkpoint.
+GitHub Actions may apply migrations only to verified disposable CI PostgreSQL
+containers. Keep developer, isolated test, CI and production data separate.
+See the [CI guide](docs/engineering/ci-cd.md).

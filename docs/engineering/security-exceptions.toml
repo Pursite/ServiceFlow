@@ -1,0 +1,3 @@
+# Expiring exceptions require maintainer review. Use [[advisory]] records with
+# id, package, version, owner, reason, and an unquoted ISO date in expires.
+advisory = []

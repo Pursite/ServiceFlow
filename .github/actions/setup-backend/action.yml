@@ -1,0 +1,30 @@
+name: Set up ServiceFlow backend
+description: Install locked dependencies and configure isolated test defaults
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version-file: .python-version
+    - shell: bash
+      run: |
+        python -c 'import sys; assert sys.version_info[:2] == (3, 14); print(sys.version)'
+        python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r requirements-dev.txt
+        python -m pip check
+    - shell: bash
+      run: |
+        if [[ -e .env || -L .env ]]; then
+          echo "The CI checkout must not contain a local .env." >&2
+          exit 1
+        fi
+        django_key=$(openssl rand -hex 48)
+        placeholder=$(openssl rand -hex 32)
+        printf '::add-mask::%s\n' "$django_key" "$placeholder"
+        {
+          printf '%s\n' SERVICEFLOW_ENV=test DEBUG=false TEST_DB_NAME=serviceflow_test
+          printf '%s\n' TEST_DB_USER=serviceflow_test TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=1
+          printf 'TEST_DB_PASSWORD=%s\nSECRET_KEY=%s\n' "$placeholder" "$django_key"
+          printf '%s\n' ACCOUNTS_REDIS_SECURITY_ENABLED=false REDIS_CACHE_URL=
+          printf '%s\n' NOTIFICATIONS_DISPATCH_ENABLED=false CELERY_TASK_ALWAYS_EAGER=false
+          printf '%s\n' EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend SMS_PROVIDER=fake
+        } >> "$GITHUB_ENV"

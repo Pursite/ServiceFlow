@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "38 4 * * 2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  static:
+    name: Static and configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - run: |
+          python -m ruff check .
+          python -m ruff format --check .
+          python -m compileall -q backend scripts/ci
+          PYTHONPATH=backend DJANGO_SETTINGS_MODULE=config.settings python -c "import django; django.setup(); import apps.common.contacts, apps.accounts.api.urls, apps.notifications.worker"
+          python backend/manage.py check
+          python backend/manage.py spectacular --validate --fail-on-warn >/dev/null
+          python scripts/ci/check-repository.py
+      - run: |
+          bash scripts/ci/install-tool.sh actionlint
+          "$RUNNER_TEMP/ci-tools/actionlint" -color
+          for script in scripts/ci/*.sh; do bash -n "$script"; done
+
+  supply-chain:
+    name: Supply chain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+      - run: |
+          python -m pip --isolated install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r requirements-ci.txt
+          bash scripts/ci/check-locks.sh
+          python scripts/ci/check-repository.py --audit
+      - if: always() && !cancelled()
+        run: |
+          bash scripts/ci/install-tool.sh gitleaks
+          "$RUNNER_TEMP/ci-tools/gitleaks" git --redact=100 --no-banner --log-opts="HEAD" .
+          tracked=$(mktemp -d "$RUNNER_TEMP/tracked.XXXXXX")
+          git checkout-index --all --prefix="$tracked/"
+          "$RUNNER_TEMP/ci-tools/gitleaks" dir --redact=100 --no-banner "$tracked"
+
+  tests:
+    name: Tests (${{ matrix.lane }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [unit, redis, postgresql, security, notifications]
+    env:
+      TEST_LANE: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - name: Install Redis for disposable fixture processes
+        if: matrix.lane != 'unit'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends redis-server
+          redis-server --version
+      - name: Provision and migrate an isolated CI database
+        if: contains(fromJSON('["postgresql","security","notifications"]'), matrix.lane)
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: bash scripts/ci/provision-postgres.sh "$TEST_LANE"
+      - name: Check migration drift
+        if: matrix.lane == 'postgresql'
+        run: python backend/manage.py makemigrations --check --dry-run
+      - name: Run mandatory test lane
+        run: python scripts/ci/run-tests.py "$TEST_LANE"
+      - name: Report infrastructure-blocked lane
+        if: failure()
+        run: |
+          if [[ ! -s "$RUNNER_TEMP/serviceflow-test-counts.json" ]]; then
+            printf '### %s\nInfrastructure or setup failure before a test report. Required lane blocked.\n' \
+              "$TEST_LANE" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Remove the job-owned PostgreSQL container
+        if: always() && env.CI_POSTGRES_CONTAINER != ''
+        run: docker rm -f "$CI_POSTGRES_CONTAINER" >/dev/null
+
+  required:
+    name: CI required
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    needs: [static, supply-chain, tests]
+    if: always()
+    permissions: {}
+    env:
+      STATIC_RESULT: ${{ needs.static.result }}
+      SUPPLY_RESULT: ${{ needs.supply-chain.result }}
+      TEST_RESULT: ${{ needs.tests.result }}
+    steps:
+      - run: |
+          for result in "$STATIC_RESULT" "$SUPPLY_RESULT" "$TEST_RESULT"; do
+            if [[ "$result" != success ]]; then exit 1; fi
+          done
