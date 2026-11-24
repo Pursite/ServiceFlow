@@ -27,7 +27,7 @@ def otp_runtime(isolated_redis, settings, monkeypatch):
     settings.RATE_LIMIT_HMAC_KEY = b"r" * 32
     settings.OTP_HMAC_KEYS = {"otp": b"o" * 32}
     settings.OTP_HMAC_ACTIVE_KEY_ID = "otp"
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         run_id, _ = repository.probe()
         epoch = Epoch(uuid4(), run_id)
         repository.begin_rebuild(epoch)
@@ -188,7 +188,7 @@ def test_sql_rollback_leaves_no_sendable_otp(
     settings.AUTH_DELIVERY_ACTIVE_KEY_ID = "enc"
     settings.OTP_HMAC_KEYS = {"otp": b"o" * 32}
     settings.OTP_HMAC_ACTIVE_KEY_ID = "otp"
-    with isolated_redis() as repository:
+    with isolated_redis("security") as repository:
         monkeypatch.setattr(otp_delivery, "security_repository", lambda: repository)
         bound = context()
         permit = admit(repository, Operation.ISSUE, bound.scope, ())

@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 
 from ..identity import normalize_email_address, normalize_phone_number
@@ -53,6 +54,20 @@ def password():
     return Text(max_length=128, trim_whitespace=False, write_only=True)
 
 
+class ConfirmedPasswordInput(StrictInput):
+    confirm_password = password()
+    password_field = "new_password"
+
+    @sensitive_variables()
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs.pop("confirm_password") != attrs[self.password_field]:
+            raise serializers.ValidationError(
+                {"confirm_password": ["The passwords do not match."]}, code="password_mismatch"
+            )
+        return attrs
+
+
 def proof():
     return serializers.RegexField(r"\A[A-Za-z0-9_-]{43}\Z", trim_whitespace=False, write_only=True)
 
@@ -69,8 +84,9 @@ class EmailStartInput(LocalizedInput):
     email = Email()
 
 
-class EmailRegistrationInput(EmailStartInput):
+class EmailRegistrationInput(ConfirmedPasswordInput, EmailStartInput):
     password = password()
+    password_field = "password"
 
 
 class PhoneStartInput(LocalizedInput):
@@ -101,7 +117,7 @@ class EmailFlowResendInput(ResendInput):
     flow_id = serializers.UUIDField()
 
 
-class EmailReclaimVerifyInput(EmailFlowVerifyInput):
+class EmailReclaimVerifyInput(ConfirmedPasswordInput, EmailFlowVerifyInput):
     new_password = password()
 
 
@@ -182,12 +198,12 @@ class PhoneReauthResendInput(ResendInput):
     purpose = serializers.ChoiceField(choices=ProofPurpose.values)
 
 
-class PasswordSetInput(StrictInput):
+class PasswordSetInput(ConfirmedPasswordInput):
     proof = proof()
     new_password = password()
 
 
-class PasswordChangeInput(StrictInput):
+class PasswordChangeInput(ConfirmedPasswordInput):
     current_password = password()
     new_password = password()
 
@@ -208,7 +224,7 @@ class RecoveryStartInput(RecoveryContact, LocalizedInput):
     pass
 
 
-class RecoveryVerifyInput(RecoveryContact, VerifyInput):
+class RecoveryVerifyInput(ConfirmedPasswordInput, RecoveryContact, VerifyInput):
     flow_id = serializers.UUIDField()
     new_password = password()
 

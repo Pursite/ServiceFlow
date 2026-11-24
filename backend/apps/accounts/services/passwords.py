@@ -11,7 +11,6 @@ from .registration import strong_password
 
 @sensitive_variables()
 def _save_password(user, password, event):
-    strong_password(password, user)
     user.set_password(password)
     advance_security(user, ("password",))
     audit(user, event)
@@ -24,6 +23,7 @@ def set_first_password(request, proof, new_password):
         user = lock_actor(request.user)
         if user.has_usable_password():
             raise AccountError("password_state_conflict", 409)
+        strong_password(new_password, user)
         consume_proof(request, user, ProofPurpose.SET_PASSWORD, proof)
         _save_password(user, new_password, "password_set")
     refresh_session(request, user)
@@ -38,5 +38,10 @@ def change_password(request, current_password, new_password):
         raise AccountError("invalid_credentials")
     with transaction.atomic(durable=True):
         user = lock_actor(request.user)
+        if not user.has_usable_password():
+            raise AccountError("password_state_conflict", 409)
+        if new_password == current_password:
+            raise AccountError("password_reuse")
+        strong_password(new_password, user)
         _save_password(user, new_password, "password_changed")
     refresh_session(request, user)

@@ -197,10 +197,13 @@ def test_retry_backoff_and_maximum_attempts():
     assert row.state == State.FAILED and row.ciphertext is None
 
 
+@pytest.mark.parametrize("retry_delivery", [False, True])
 @pytest.mark.postgresql
 @pytest.mark.redis
 @pytest.mark.usefixtures("notifications_commit_db", "notification_keys")
-def test_native_worker_consumes_uuid_only_message(isolated_redis, monkeypatch, settings):
+def test_native_worker_consumes_uuid_only_message(
+    isolated_redis, monkeypatch, settings, retry_delivery
+):
     from time import monotonic, sleep
 
     from apps.notifications.management.commands import dispatch_notifications
@@ -213,33 +216,49 @@ def test_native_worker_consumes_uuid_only_message(isolated_redis, monkeypatch, s
     observed = []
     settings.NOTIFICATIONS_DISPATCH_ENABLED = True
 
+    if retry_delivery:
+        provider = ScriptedProvider([DeliveryOutcome.RETRYABLE_REJECTION, DeliveryOutcome.ACCEPTED])
+        deliver = worker.process_delivery
+
+        def process(identifier, *, check_guard):
+            return deliver(identifier, check_guard=check_guard, resolve_provider=lambda _: provider)
+
+        monkeypatch.setattr(worker, "process_delivery", process)
+
     def inspect_message(sender=None, body=None, **kwargs):
         if sender == TASK_NAME:
             observed.append(body[0])
 
-    with isolated_redis() as repository:
-        socket = repository.client.connection_pool.connection_kwargs["path"]
-        broker = f"redis+socket://{socket}"
+    with isolated_redis("broker") as repository:
+        connection = repository.client.connection_pool.connection_kwargs
+        broker = f"redis+socket://serviceflow:{connection['password']}@{connection['path']}?virtual_host=14"
         settings.CELERY_BROKER_URL = broker
         celery = Celery("notifications-test", broker=broker)
-        celery.conf.update(task_ignore_result=True, worker_prefetch_multiplier=1)
+        celery.conf.update(
+            task_ignore_result=True, worker_prefetch_multiplier=1, task_acks_late=True
+        )
         register_delivery_task(celery, Mock(return_value=GuardDecision.SEND))
         monkeypatch.setattr(dispatch_notifications, "app", celery)
         before_task_publish.connect(inspect_message, weak=False)
         try:
             with start_worker(celery, queues=[QUEUE], perform_ping_check=False):
-                dispatch_notifications.Command().handle(once=True)
-                deadline = monotonic() + 5
-                while monotonic() < deadline:
-                    if NotificationDelivery.objects.get(pk=identifier).state == State.ACCEPTED:
-                        break
-                    sleep(0.025)
-                else:
-                    pytest.fail("The isolated Celery worker did not finish delivery.")
+                states = (State.QUEUED, State.ACCEPTED) if retry_delivery else (State.ACCEPTED,)
+                for number, expected in enumerate(states, 1):
+                    dispatch_notifications.Command().handle(once=True)
+                    deadline = monotonic() + 5
+                    while monotonic() < deadline:
+                        row = NotificationDelivery.objects.get(pk=identifier)
+                        if row.state == expected and row.attempt_count == number:
+                            break
+                        sleep(0.025)
+                    else:
+                        pytest.fail("The isolated Celery worker did not finish delivery.")
+                    if expected == State.QUEUED:
+                        ready(identifier)
         finally:
             before_task_publish.disconnect(inspect_message)
             celery.close()
-    assert observed == [[str(identifier)]]
+    assert observed == [[str(identifier)]] * (2 if retry_delivery else 1)
 
 
 @pytest.mark.postgresql
@@ -286,29 +305,54 @@ def test_registered_task_crosses_disposable_broker_without_database(
     settings,
 ):
     from queue import Queue
+    from threading import Event
+    from time import monotonic, sleep
 
     from apps.notifications.tasks import QUEUE, TASK_NAME, register_delivery_task
     from celery import Celery
     from celery.contrib.testing.worker import start_worker
+    from redis import Redis
 
     delivered = Queue()
     guard = Mock()
+    release = Event()
     settings.NOTIFICATIONS_DISPATCH_ENABLED = True
-    monkeypatch.setattr(
-        worker, "process_delivery", lambda identifier, **kwargs: delivered.put(identifier)
-    )
+
+    def process(identifier, **kwargs):
+        delivered.put(identifier)
+        release.wait(5)
+
+    monkeypatch.setattr(worker, "process_delivery", process)
     identifier = uuid4()
-    with isolated_redis() as repository:
-        path = repository.client.connection_pool.connection_kwargs["path"]
-        with Celery("notification-broker-smoke", broker=f"redis+socket://{path}") as celery:
+    with isolated_redis("broker") as repository:
+        connection = repository.client.connection_pool.connection_kwargs
+        broker = f"redis+socket://serviceflow:{connection['password']}@{connection['path']}?virtual_host=14"
+        with Celery("notification-broker-smoke", broker=broker) as celery:
             celery.conf.update(
                 task_serializer="json",
                 accept_content=["json"],
                 task_ignore_result=True,
+                task_acks_late=True,
                 worker_prefetch_multiplier=1,
             )
             register_delivery_task(celery, guard)
             with start_worker(celery, queues=[QUEUE], perform_ping_check=False, shutdown_timeout=8):
-                celery.send_task(TASK_NAME, args=[str(identifier)], queue=QUEUE, retry=False)
-                assert delivered.get(timeout=5) == identifier
+                with Redis(
+                    unix_socket_path=connection["path"],
+                    username="serviceflow",
+                    password=connection["password"],
+                    db=14,
+                ) as broker_state:
+                    try:
+                        celery.send_task(
+                            TASK_NAME, args=[str(identifier)], queue=QUEUE, retry=False
+                        )
+                        assert delivered.get(timeout=5) == identifier
+                        assert broker_state.hlen("unacked") == 1
+                    finally:
+                        release.set()
+                    deadline = monotonic() + 5
+                    while broker_state.hlen("unacked") and monotonic() < deadline:
+                        sleep(0.025)
+                    assert broker_state.hlen("unacked") == 0
     guard.assert_not_called()
