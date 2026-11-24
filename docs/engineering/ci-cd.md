@@ -75,7 +75,7 @@ scan and required CI gate.
 
 Weekly pip and GitHub Actions checks remain enabled. Version policy excludes
 Django `>=5.3.0` while permitting 5.2 LTS patch updates, and excludes
-`python-dateutil >=4.0.0`. Celery 5.7.0 requires exactly
+`python-dateutil >=3.0.0`. Celery 5.7.0 requires exactly
 `python-dateutil==2.9.0.post0`. Major version-update PRs for only
 `actions/checkout` and `actions/setup-python` are ignored. Continue reviewing
 compatible action updates and pinning them to full reviewed SHAs. Monitor
