@@ -80,19 +80,17 @@ services. Follow the [development guide](docs/engineering/development.md)
 for the Python 3.14 environment, credentials, migration approvals, worker
 and dispatcher, synthetic email capture, and isolated tests.
 
-Start the ready development environment with
-`python backend/manage.py runserver 127.0.0.1:8001`. For a connection refusal
+Run `make help` to see the development commands. Use `make run` to start
+Django on `127.0.0.1:8001`. For a connection refusal
 on 5433, inspect the named cluster and run
 `pg_isready -h 127.0.0.1 -p 5433`. Use `showmigrations` once the intended
 database is reachable.
 
 ## Accounts and Notifications verification
 
-Run the database-free suite and the isolated Redis tests before schema approval:
-
-```sh
-SERVICEFLOW_ENV=test python -m pytest -m 'not postgresql'
-```
+Run `make check` for static checks and `make test` for the local unit and
+isolated Redis lanes. The [development tooling guide](docs/engineering/development.md#development-tooling)
+covers pre-commit setup and manual checks.
 
 The full suite requires approved Accounts and Notifications migrations on
 dedicated test databases. The committed worker and concurrency tests require

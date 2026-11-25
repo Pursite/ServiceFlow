@@ -1,6 +1,6 @@
 # Native development and test setup
 
-Use Ubuntu with Python 3.14, PostgreSQL, and Redis. The repository's
+Use Ubuntu with Python 3.14, GNU Make, PostgreSQL, and Redis. The repository's
 `.python-version` selects the Python 3.14 series. CI records the resulting
 patch version. Use Git and a repository checkout with no local `.env` tracked.
 
@@ -27,9 +27,9 @@ Broker and Redis Security start through their systemd units. The commands
 below start development processes separately.
 
 ```sh
-python backend/manage.py runserver 127.0.0.1:8001
-PYTHONPATH=backend celery -A config.celery:app worker -Q notifications --loglevel WARNING
-python backend/manage.py dispatch_notifications
+make run
+make worker
+make dispatcher
 ```
 
 Enable the Redis Security and Notifications dispatch flags only after schema
@@ -40,17 +40,42 @@ file email use `install -d -m 700 .local/mail` and start the worker with
 Use [the Accounts API guide](../api/accounts.md) to bootstrap CSRF, maintain
 cookies and exercise the session, OTP and recovery endpoints.
 
+## Development tooling
+
+The `Makefile` runs tools from `.venv` by default. Run it from the repository
+root or use `make -C /path/to/ServiceFlow`. Set `VENV` when using a different
+development virtual environment. `.editorconfig` gives editors the same
+Python indentation and line endings used by Ruff, plus tabs for Make recipes.
+
+Install the Git hook once, explicitly, from the activated virtual environment:
+
+```sh
+source .venv/bin/activate
+pre-commit install
+pre-commit run --all-files
+```
+
+Keep `.venv` active when committing so Git can find the locked tool commands.
+Once installed, the hook checks staged files. Use `make pre-commit` to check
+all tracked files without installing a hook. It checks Ruff, whitespace,
+final newlines, YAML and TOML syntax, conflict markers, files over 500 KiB,
+and private key blocks. These checks are read-only and run without PostgreSQL
+or Redis.
+
 ## Static checks and database-free tests
 
 ```sh
-ruff check .
-ruff format --check .
-python backend/manage.py check
-python backend/manage.py spectacular --validate --fail-on-warn >/dev/null
-python scripts/ci/check-repository.py
-SERVICEFLOW_ENV=test python scripts/ci/run-tests.py unit
-SERVICEFLOW_ENV=test python scripts/ci/run-tests.py redis
+make help
+make check
+make test
 ```
+
+`make check` combines lint, format validation, Django, OpenAPI, and repository
+checks. Run `make lint`, `make format-check`, or `make schema-check` separately
+when iterating. `make format` applies Ruff formatting. `make test` runs
+`make test-unit` and `make test-redis` with the CI test selections. The three
+PostgreSQL-backed jobs run separately in hosted CI or with approved local test
+databases. Report the exact lanes you ran in the PR template.
 
 Configure the local test environment before invoking Django. The isolated Redis
 lane requires the native `redis-server` executable. It does not use the local
@@ -80,7 +105,8 @@ require empty tables and perform targeted cleanup. Never use a development
 or production database for either suite.
 
 Review new migration sources and lock behavior before schema application.
-Check the destination, role, and `migrate --plan` separately for each target.
+Check the destination and role, then use `make migrate-plan` to inspect each
+target's migration plan.
 Only the authorized owner or operator applies local migrations. The tests
 never create, migrate, flush, or drop a database. CI has separate
 [ephemeral provisioning rules](ci-cd.md).
