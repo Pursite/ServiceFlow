@@ -11,6 +11,8 @@ LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 def parse_redis_endpoint(name, url, *, production):
+    if ";" in url or any(character.isspace() for character in url):
+        raise ImproperlyConfigured(f"{name} must be a single Redis URL with escaped credentials.")
     try:
         parsed = urlsplit(url)
         port = parsed.port
@@ -26,10 +28,17 @@ def parse_redis_endpoint(name, url, *, production):
     if not production and parsed.hostname not in LOOPBACK_HOSTS:
         raise ImproperlyConfigured(f"{name} must use a loopback address.")
     options = parse_qs(parsed.query, keep_blank_values=True)
-    if options and (parsed.scheme != "rediss" or options != {"ssl_cert_reqs": ["required"]}):
+    verify_ca = {"ssl_cert_reqs": ["required"]}
+    verify_host = {**verify_ca, "ssl_check_hostname": ["true"]}
+    if options and (parsed.scheme != "rediss" or options not in (verify_ca, verify_host)):
         raise ImproperlyConfigured(f"{name} contains unsupported connection options.")
     if production and (parsed.scheme != "rediss" or not parsed.password or not options):
         raise ImproperlyConfigured(f"{name} requires authenticated Redis with verified TLS.")
+    # Celery reads the process URL directly, and Kombu uses its query options over broker_use_ssl.
+    if name == "CELERY_BROKER_URL" and options == verify_ca:
+        raise ImproperlyConfigured(
+            "CELERY_BROKER_URL requires ssl_check_hostname=true for TLS options."
+        )
     host = "loopback" if parsed.hostname in LOOPBACK_HOSTS else parsed.hostname
     return host, port or 6379
 

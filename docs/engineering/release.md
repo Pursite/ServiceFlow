@@ -42,3 +42,49 @@ outbox progress with synthetic traffic. Promote the same artifact digest to
 production after staging verifies it. If rollout fails, restore the previous
 compatible app, worker and dispatcher artifact together. Schema reversals or
 restores require a separately reviewed recovery decision.
+
+## Production settings and readiness
+
+Export `SERVICEFLOW_ENV=production` for Django, the worker, and the dispatcher.
+They use the existing `config.settings` entry point and read only injected
+configuration. Leave `DEBUG=false`. Use a strong, independently generated
+`SECRET_KEY`, explicit `ALLOWED_HOSTS`, and HTTPS `CSRF_TRUSTED_ORIGINS` with
+no credentials, paths, or wildcards. Public API authentication keeps the
+existing HttpOnly, Secure, SameSite=Lax session and CSRF cookies.
+
+- Set `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and the intended `DB_PORT`.
+  Use a single TCP host matching the server certificate. `DB_SSLMODE` must be
+  `verify-full`. Install the approved CA for libpq or set `PGSSLROOTCERT`
+  to its path. Provision the production role and review migrations separately.
+- Set `ACCOUNTS_REDIS_SECURITY_ENABLED=true`, `REDIS_SECURITY_URL`, and
+  `CELERY_BROKER_URL`. Each URL must use authenticated `rediss://` with
+  `ssl_cert_reqs=required`. Add `ssl_check_hostname=true` to the TLS broker
+  URL query and leave `CELERY_BROKER_READ_URL` and `CELERY_BROKER_WRITE_URL`
+  unset. URL-encode credential delimiters. Broker and Security require
+  separate Redis instances. If used, `REDIS_CACHE_URL` must point to a third
+  instance and meet the same TLS rules. Verify DNS, Redis trust chains and
+  ACLs, and Security epoch recovery.
+- Provide `OTP_HMAC_KEYS` and `AUTH_DELIVERY_KEYS` as JSON keyrings and set
+  `OTP_HMAC_ACTIVE_KEY_ID` and `AUTH_DELIVERY_ACTIVE_KEY_ID`. Set
+  `RATE_LIMIT_HMAC_KEY` and `PHONE_OWNERSHIP_HMAC_KEY`. Use an independent
+  `NOTIFICATIONS_DEDUPE_KEYS` keyring with `NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID`
+  when using notification dedupe. Each value encodes 32 independently random
+  bytes in base64. Keep retired key versions available until the affected
+  records and messages expire under the rotation policy.
+- Delivery is opt-in. Configure `NOTIFICATIONS_DISPATCH_ENABLED` and enable
+  email only with an approved SMTP route, TLS or SSL, credentials, and a
+  valid `DEFAULT_FROM_EMAIL`. Keep `SMS_ENABLED=false` until a real provider
+  is registered. Before enabling public workflows that issue OTPs, verify
+  delivery end to end for every supported channel.
+
+Leave `TRUST_PROXY_HTTPS_HEADER=false` by default. Enable it only when the
+backend is reachable solely through a trusted proxy that strips or overwrites
+client-supplied `X-Forwarded-Proto` and sets it from the actual connection.
+Verify HTTPS redirects, cookies, and CSRF through that proxy before rollout.
+
+Keep `SECURE_HSTS_SECONDS=0` until HTTPS works for the intended hostname.
+Start with a short duration such as 300 seconds and increase it after verifying
+certificate renewal and HTTPS availability. Subdomains and preload are off.
+Review them separately before committing other hostnames or preload behavior.
+`python backend/manage.py check --deploy` reports the HSTS rollout choices.
+Also verify real certificate and dependency readiness in the deployment environment.

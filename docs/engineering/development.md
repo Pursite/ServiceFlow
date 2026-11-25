@@ -19,6 +19,27 @@ for a fresh checkout and fill in the generated credentials.
 Tests use the named PostgreSQL targets and start private Redis processes on
 Unix sockets. They leave native development Redis services alone.
 
+## Settings and environment
+
+Django, ASGI, WSGI, Celery, and pytest retain `DJANGO_SETTINGS_MODULE=config.settings`.
+The settings package selects the environment from the process variable
+`SERVICEFLOW_ENV`. An unset variable selects `development`. Unknown, empty,
+or conflicting selections fail at startup. A direct settings entry point,
+such as `config.settings.test`, requires the corresponding selection.
+
+| Module | Responsibility |
+| --- | --- |
+| `base.py` | Shared Django, DRF, authentication, session, logging, and Celery defaults and validation helpers. |
+| `development.py` | Native loopback PostgreSQL and Redis, file email, and fake SMS. Process variables override a repository-root `.env`. |
+| `test.py` | Dedicated `TEST_DB_*` credentials, locmem email, fake SMS, and test-only eager Celery. Local `.env` contributes only `SECRET_KEY` and `TEST_DB_*` values, with process variables taking precedence. |
+| `production.py` | Required security configuration, HTTPS and secure cookies, PostgreSQL and Redis TLS, and approved delivery providers. Settings come from the process environment. |
+
+Use `make run`, `make worker`, and `make dispatcher` for development. The
+`make test-unit` and `make test-redis` targets set `SERVICEFLOW_ENV=test`.
+Set it explicitly when invoking pytest for a dedicated PostgreSQL lane.
+Keep `PGHOSTADDR` and `PGSERVICE` unset for tests so libpq uses the configured
+loopback endpoint. [Production configuration](release.md#production-settings-and-readiness)
+
 ## Start and exercise the API
 
 From the repository root, run Django and, when delivery is configured,

@@ -90,11 +90,12 @@ account security version and retirement state. Public endpoints enforce full ses
 Set `SERVICEFLOW_ENV` in the process environment for test or production.
 Development reads a repository-root `.env`, with process variables taking
 precedence. Test settings load only `SECRET_KEY` and `TEST_DB_*` from that file.
-Production uses injected environment settings. Generate independent 32-byte random keys for the OTP HMAC, delivery
-AEAD, and rate limits. Encode them with base64; the two versioned keyrings are
-JSON objects mapping key IDs to encoded keys. Set the corresponding active key
-IDs. Generate a separate Django secret and database password. For local file
-email, set a private capture directory, launch the worker with `umask 077`, use
+Production uses injected environment settings and requires Redis Security.
+Generate independent 32-byte random keys for OTP HMAC, delivery encryption,
+rate limits, phone ownership, and notification dedupe when used. Encode them
+with base64. Versioned keyrings map key IDs to encoded keys in JSON and each
+ring has an active ID. Generate a separate Django secret and database password.
+For local file email, set a private capture directory, launch the worker with `umask 077`, use
 synthetic recipients, and remove the messages after inspection.
 
 Unit tests use Django locmem email. Development uses Django's file backend.
@@ -102,6 +103,7 @@ Development and test settings reject SMTP and real SMS provider selection.
 Production delivery is opt-in. Enabled email requires compliant SMTP settings,
 TLS, and a sender. SMS stays disabled in production until a real provider is
 registered. Secrets belong in the environment, and example values are placeholders.
+[Production settings and readiness](../engineering/release.md#production-settings-and-readiness)
 
 Application-owned templates support English and Persian SMS and English and
 Persian multipart email. SMS rendering supplies a destination, a delivery UUID,
