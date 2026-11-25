@@ -29,3 +29,7 @@ steps, and expected behavior. The maintainer reviews scope, the latest PR
 revision, and the `CI required` result before merging through GitHub.
 Workflow, authentication, notification-security and migration changes require
 explicit maintainer review.
+
+Keep settings shared in `backend/config/settings/base.py` only when they apply
+across environments. Exercise settings changes in a fresh process and use
+synthetic credentials. [Settings and environment selection](docs/engineering/development.md#settings-and-environment)

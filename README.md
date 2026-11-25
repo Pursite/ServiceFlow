@@ -80,6 +80,12 @@ services. Follow the [development guide](docs/engineering/development.md)
 for the Python 3.14 environment, credentials, migration approvals, worker
 and dispatcher, synthetic email capture, and isolated tests.
 
+All Django and Celery entry points use `config.settings`. Set `SERVICEFLOW_ENV`
+in the process environment to select `development` (the default), `test`, or
+`production`. The settings package shares application defaults and keeps
+environment-specific configuration separate. Production reads injected
+configuration. [Environment selection and local setup](docs/engineering/development.md#settings-and-environment)
+
 Run `make help` to see the development commands. Use `make run` to start
 Django on `127.0.0.1:8001`. For a connection refusal
 on 5433, inspect the named cluster and run

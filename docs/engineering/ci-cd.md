@@ -27,6 +27,12 @@ independent of whether the contributor installed the local Git hook.
 requires every hosted lane and the Supply Chain job. Use the PR template
 to report local and hosted results separately.
 
+The shared backend setup selects `SERVICEFLOW_ENV=test` through the existing
+`config.settings` entry point. The Unit lane exercises environment selection
+and production configuration in fresh processes with synthetic credentials
+and blocked network connections. The PostgreSQL-backed lanes continue to
+verify their own ephemeral databases and roles.
+
 ## Isolation and troubleshooting
 
 Each PostgreSQL lane starts a fresh PostgreSQL 16 container pinned by digest
