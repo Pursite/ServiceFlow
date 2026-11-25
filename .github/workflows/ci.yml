@@ -27,8 +27,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-backend
       - run: |
-          python -m ruff check .
-          python -m ruff format --check .
+          python -m pre_commit run --all-files
           python -m compileall -q backend scripts/ci
           PYTHONPATH=backend DJANGO_SETTINGS_MODULE=config.settings python -c "import django; django.setup(); import apps.common.contacts, apps.accounts.api.urls, apps.notifications.worker"
           python backend/manage.py check

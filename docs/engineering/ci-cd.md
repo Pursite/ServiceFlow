@@ -7,7 +7,7 @@ The merge gate is the `CI required` job.
 
 | Job | Purpose |
 | --- | --- |
-| Static and configuration | Install hash-locked dependencies with Python 3.14, run Ruff, compile/import checks, Django checks, OpenAPI, local links, action pin and workflow validation. |
+| Static and configuration | Install hash-locked dependencies with Python 3.14, run all pre-commit checks (including Ruff), compile/import checks, Django checks, OpenAPI, local links, action pin and workflow validation. |
 | Supply chain | Verify runtime, development and CI locks, audit dependencies, scan committed history and the tracked tree with redacted output. |
 | Unit | Database-free validation, anonymous API and CSRF, configuration, adapters and rendering. |
 | Redis | Disposable Redis processes for OTP Lua, recovery, and Celery UUID-only transport. |
@@ -20,6 +20,12 @@ cases, and empty lanes fail CI. Deselection reflects the lane partition.
 Infrastructure errors appear separately in the job summary. Report details
 stay in the runner and logs use captured-output suppression. No database or
 raw provider artifacts are uploaded by CI.
+
+The static job runs the same all-files hook suite as `make pre-commit`,
+independent of whether the contributor installed the local Git hook.
+`make test` covers the local Unit and Redis lanes. The merge gate still
+requires every hosted lane and the Supply Chain job. Use the PR template
+to report local and hosted results separately.
 
 ## Isolation and troubleshooting
 

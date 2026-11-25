@@ -1,0 +1,53 @@
+minimum_pre_commit_version: '4.7.0'
+
+# Activate the hash-locked development environment before running these hooks.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Ruff lint
+        entry: ruff check --force-exclude --no-fix
+        language: unsupported
+        types_or: [python, pyi, jupyter]
+      - id: ruff-format
+        name: Ruff format check
+        entry: ruff format --check --force-exclude
+        language: unsupported
+        types_or: [python, pyi, jupyter]
+      - id: trailing-whitespace
+        name: No trailing whitespace
+        entry: '\A(?![\s\S]*[ \t](?=\r?(?:\n|\Z)))'
+        language: pygrep
+        args: [--multiline, --negate]
+        types: [text]
+      - id: end-of-file-newline
+        name: Single final newline for non-empty text files
+        entry: '\A(?:\Z|[\s\S]*[^\r\n]\r?\n\Z)'
+        language: pygrep
+        args: [--multiline, --negate]
+        types: [text]
+      - id: check-yaml
+        name: YAML syntax
+        entry: check-yaml --allow-multiple-documents
+        language: unsupported
+        types: [yaml]
+      - id: check-toml
+        name: TOML syntax
+        entry: check-toml
+        language: unsupported
+        types: [toml]
+      - id: check-merge-conflict
+        name: No merge conflict markers
+        entry: check-merge-conflict --assume-in-merge
+        language: unsupported
+        types: [text]
+      - id: check-added-large-files
+        name: Files at most 500 KiB
+        entry: check-added-large-files --maxkb=500 --enforce-all
+        language: unsupported
+        types: [file]
+      - id: detect-private-key
+        name: No private key blocks
+        entry: detect-private-key
+        language: unsupported
+        types: [text]
