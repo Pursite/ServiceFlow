@@ -96,7 +96,7 @@ location_unavailable`.
    City UUID and country in transient frontend state. Offer **Skip for now**.
 2. Complete the existing [email or phone signup and verification](accounts.md).
 3. Once the browser has a full public session, fetch a fresh masked token from
-   `/api/v1/auth/csrf/` with `credentials: "include"`. Send the optional location
+   `/api/v1/account/auth/csrf/` with `credentials: "include"`. Send the optional location
    `PUT` with credentials, `Content-Type: application/json`, and `X-CSRFToken`.
 4. Continue into the future application area even if the preference is unset.
    If saving fails, keep the authenticated session and offer to retry or select

@@ -47,13 +47,13 @@ class Browser:
         self.bootstrap()
 
     def bootstrap(self):
-        response = self.client.get("/api/v1/auth/csrf/")
+        response = self.client.get("/api/v1/account/auth/csrf/")
         assert response.status_code == 200
         self.token = response.json()["csrf_token"]
 
     def post(self, path, **data):
         return self.client.post(
-            f"/api/v1/{path}/",
+            f"/api/v1/account/{path}/",
             data,
             content_type="application/json",
             HTTP_X_CSRFTOKEN=self.token,
@@ -61,7 +61,10 @@ class Browser:
         )
 
     def get(self, path):
-        return self.client.get(f"/api/v1/{path}/")
+        return self.client.get(f"/api/v1/account/{path}/")
+
+    def get_location_preference(self):
+        return self.client.get("/api/v1/locations/me/")
 
     def code(self, response):
         assert response.status_code == 202, response.status_code
@@ -85,8 +88,8 @@ def test_anonymous_email_registration_is_session_bound_and_requires_commit(workf
     )
     otp = browser.code(start)
     assert browser.get("auth/session").json()["state"] == "anonymous"
-    assert browser.get("accounts/me").status_code == 403
-    assert browser.get("locations/me").status_code == 403
+    assert browser.get("me").status_code == 403
+    assert browser.get_location_preference().status_code == 403
     assert (
         Browser().post("auth/email/verify", email=EMAIL, **otp).json()["error"]["code"]
         == "invalid_otp"
@@ -94,13 +97,13 @@ def test_anonymous_email_registration_is_session_bound_and_requires_commit(workf
     assert browser.post("auth/login/email", email=EMAIL, password=PASSWORD).status_code == 400
     assert browser.post("auth/email/verify", email=EMAIL, **otp).status_code == 200
     assert browser.client.cookies["sessionid"].value != before
-    assert browser.get("accounts/me").json()["has_verified_email"]
-    assert browser.get("locations/me").json()["city"] is None
+    assert browser.get("me").json()["has_verified_email"]
+    assert browser.get_location_preference().json()["city"] is None
     assert OtpRedemptionReceipt.objects.count() == 1
     assert Browser().post("auth/email/verify", email=EMAIL, **otp).status_code == 400
     login_browser = Browser()
     assert login_browser.post("auth/login/email", email=EMAIL, password=PASSWORD).status_code == 200
-    assert login_browser.get("locations/me").json()["city"] is None
+    assert login_browser.get_location_preference().json()["city"] is None
 
 
 def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
@@ -109,46 +112,44 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
     assert not User.objects.filter(phone_number=PHONE).exists()
     assert browser.post("auth/phone/verify", phone_number=PHONE, **otp).status_code == 200
     browser.bootstrap()
-    assert not browser.get("accounts/me").json()["has_usable_password"]
-    assert browser.get("locations/me").json()["city"] is None
+    assert not browser.get("me").json()["has_usable_password"]
+    assert browser.get_location_preference().json()["city"] is None
     no_csrf = browser.client.patch(
-        "/api/v1/accounts/me/",
+        "/api/v1/account/me/",
         {"first_name": "Armin"},
         content_type="application/json",
     )
     assert no_csrf.status_code == 403
     profile = browser.client.patch(
-        "/api/v1/accounts/me/",
+        "/api/v1/account/me/",
         {"first_name": "Armin", "last_name": "Tester"},
         content_type="application/json",
         HTTP_X_CSRFTOKEN=browser.token,
     )
     assert profile.json()["profile_complete"]
-    assert browser.get("locations/me").json()["city"] is None
+    assert browser.get_location_preference().json()["city"] is None
     no_password = browser.post(
-        "accounts/me/password/change",
+        "me/password/change",
         current_password=PASSWORD,
         new_password=NEW_PASSWORD,
         confirm_password=NEW_PASSWORD,
     )
     assert no_password.status_code == 409
     assert no_password.json()["error"]["code"] == "password_state_conflict"
-    challenge = browser.code(browser.post("accounts/me/reauth/phone/start", purpose="set_password"))
+    challenge = browser.code(browser.post("me/reauth/phone/start", purpose="set_password"))
     assert (
-        browser.post(
-            "accounts/me/reauth/phone/verify", purpose="change_email", **challenge
-        ).status_code
+        browser.post("me/reauth/phone/verify", purpose="change_email", **challenge).status_code
         == 400
     )
-    proof = browser.post(
-        "accounts/me/reauth/phone/verify", purpose="set_password", **challenge
-    ).json()["proof"]
+    proof = browser.post("me/reauth/phone/verify", purpose="set_password", **challenge).json()[
+        "proof"
+    ]
     for new_password, confirmation, expected in (
         (PASSWORD, NEW_PASSWORD, "validation_error"),
         ("short", "short", "weak_password"),
     ):
         failed = browser.post(
-            "accounts/me/password/set",
+            "me/password/set",
             proof=proof,
             new_password=new_password,
             confirm_password=confirmation,
@@ -157,7 +158,7 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
         assert failed.json()["error"]["code"] == expected
     assert (
         browser.post(
-            "accounts/me/password/set",
+            "me/password/set",
             proof=proof,
             new_password=PASSWORD,
             confirm_password=PASSWORD,
@@ -166,14 +167,14 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
     )
     browser.bootstrap()
     repeat_set = browser.post(
-        "accounts/me/password/set",
+        "me/password/set",
         proof=proof,
         new_password=PASSWORD,
         confirm_password=PASSWORD,
     )
     assert repeat_set.status_code == 409
     reuse = browser.post(
-        "accounts/me/password/change",
+        "me/password/change",
         current_password=PASSWORD,
         new_password=PASSWORD,
         confirm_password=PASSWORD,
@@ -182,7 +183,7 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
     assert reuse.json()["error"]["code"] == "password_reuse"
     assert (
         browser.post(
-            "accounts/me/password/change",
+            "me/password/change",
             current_password="wrong",
             new_password=NEW_PASSWORD,
             confirm_password=NEW_PASSWORD,
@@ -191,7 +192,7 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
     )
     assert (
         browser.post(
-            "accounts/me/password/change",
+            "me/password/change",
             current_password=PASSWORD,
             new_password=NEW_PASSWORD,
             confirm_password=NEW_PASSWORD,
@@ -220,8 +221,8 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
         == 204
     )
     assert other.get("auth/session").json()["state"] == "anonymous"
-    assert browser.get("accounts/me").status_code == 403
-    assert browser.get("locations/me").status_code == 403
+    assert browser.get("me").status_code == 403
+    assert browser.get_location_preference().status_code == 403
 
 
 def test_verified_email_recovery_and_contact_replacement(workflow):
@@ -235,14 +236,12 @@ def test_verified_email_recovery_and_contact_replacement(workflow):
     browser.bootstrap()
     new_email = "replacement@example.invalid"
     proof = browser.post(
-        "accounts/me/reauth/password", purpose="change_email", current_password=PASSWORD
+        "me/reauth/password", purpose="change_email", current_password=PASSWORD
     ).json()["proof"]
-    new_contact_otp = browser.code(
-        browser.post("accounts/me/email/start", email=new_email, proof=proof)
-    )
-    assert browser.get("accounts/me").json()["email"] == EMAIL
+    new_contact_otp = browser.code(browser.post("me/email/start", email=new_email, proof=proof))
+    assert browser.get("me").json()["email"] == EMAIL
     assert (
-        browser.post("accounts/me/email/verify", email=new_email, **new_contact_otp).json()["email"]
+        browser.post("me/email/verify", email=new_email, **new_contact_otp).json()["email"]
         == new_email
     )
     other = Browser()
@@ -258,7 +257,103 @@ def test_verified_email_recovery_and_contact_replacement(workflow):
         ).status_code
         == 204
     )
-    assert browser.get("accounts/me").status_code == 403
+    assert browser.get("me").status_code == 403
+
+
+def test_existing_verified_phone_can_login_and_redeem_only_once(workflow):
+    from django.utils import timezone
+
+    user = User.objects.create_user(phone_number=PHONE, phone_verified_at=timezone.now())
+    browser = Browser()
+    previous_session = browser.client.cookies["sessionid"].value
+    started = browser.post("auth/phone/start", phone_number=PHONE, locale="fa")
+    otp = browser.code(started)
+
+    assert set(started.json()) == {"flow_id", "challenge_id", "expires_in"}
+    assert "code" not in started.json()
+    response = browser.post("auth/phone/verify", phone_number=PHONE, **otp)
+
+    assert response.status_code == 200
+    assert response.json() == {"state": "authenticated", "profile_complete": False}
+    assert browser.client.cookies["sessionid"].value != previous_session
+    assert browser.get("auth/session").json() == {
+        "state": "authenticated",
+        "profile_complete": False,
+    }
+    assert browser.get("me").json()["phone_number"] == PHONE
+    assert User.objects.count() == 1
+    assert User.objects.get(pk=user.pk).has_verified_phone
+
+    replay = Browser().post("auth/phone/verify", phone_number=PHONE, **otp)
+    assert replay.status_code == 400
+    assert replay.json()["error"]["code"] == "invalid_otp"
+    assert OtpRedemptionReceipt.objects.count() == 1
+
+
+def test_phone_login_rejects_wrong_and_expired_challenges(workflow):
+    from time import sleep
+
+    from django.utils import timezone
+
+    User.objects.create_user(phone_number=PHONE, phone_verified_at=timezone.now())
+    browser = Browser()
+    otp = browser.code(browser.post("auth/phone/start", phone_number=PHONE))
+    wrong_code = "000000" if otp["code"] != "000000" else "000001"
+
+    wrong = browser.post(
+        "auth/phone/verify",
+        phone_number=PHONE,
+        flow_id=otp["flow_id"],
+        challenge_id=otp["challenge_id"],
+        code=wrong_code,
+    )
+    assert wrong.status_code == 400
+    assert wrong.json()["error"]["code"] == "invalid_otp"
+    assert browser.get("auth/session").json()["state"] == "anonymous"
+
+    epoch = recovery.recover_if_needed(workflow)
+    key = workflow._key(epoch, "challenge", UUID(otp["challenge_id"]).hex)
+    assert workflow.client.pexpire(key, 1)
+    sleep(0.02)
+    expired = browser.post("auth/phone/verify", phone_number=PHONE, **otp)
+    assert expired.status_code == 400
+    assert expired.json()["error"]["code"] == "invalid_otp"
+    assert browser.get("auth/session").json()["state"] == "anonymous"
+
+
+def test_phone_resend_replaces_challenge_and_requires_latest_id(workflow, monkeypatch):
+    from apps.accounts.services import authentication
+    from django.utils import timezone
+
+    user = User.objects.create_user(phone_number=PHONE, phone_verified_at=timezone.now())
+    rate_limit = authentication.RateLimit
+
+    def no_phone_cooldown_for_resend_test(scope, digest, limit, window_seconds, cooldown_seconds=0):
+        if scope == "issue-phone_login":
+            cooldown_seconds = 0
+        return rate_limit(scope, digest, limit, window_seconds, cooldown_seconds)
+
+    monkeypatch.setattr(authentication, "RateLimit", no_phone_cooldown_for_resend_test)
+    browser = Browser()
+    first = browser.code(browser.post("auth/phone/start", phone_number=PHONE))
+    resent_response = browser.post(
+        "auth/phone/resend",
+        phone_number=PHONE,
+        flow_id=first["flow_id"],
+        challenge_id=first["challenge_id"],
+    )
+    latest = browser.code(resent_response)
+
+    assert latest["challenge_id"] != first["challenge_id"]
+    assert latest["code"] != first["code"]
+    assert "code" not in resent_response.json()
+    stale = browser.post("auth/phone/verify", phone_number=PHONE, **first)
+    assert stale.status_code == 400
+    assert stale.json()["error"]["code"] == "invalid_otp"
+    verified = browser.post("auth/phone/verify", phone_number=PHONE, **latest)
+    assert verified.status_code == 200
+    assert User.objects.count() == 1
+    assert User.objects.get(pk=user.pk).has_verified_phone
 
 
 def test_reclaim_retires_provisional_account_without_transferring_its_password(workflow):
@@ -322,35 +417,27 @@ def test_phone_attachment_and_replacement_cannot_reuse_reauthentication(workflow
 
     def password_proof():
         response = browser.post(
-            "accounts/me/reauth/password", purpose="change_phone", current_password=PASSWORD
+            "me/reauth/password", purpose="change_phone", current_password=PASSWORD
         )
         assert response.status_code == 200
         return response.json()["proof"]
 
     proof = password_proof()
-    attachment = browser.code(
-        browser.post("accounts/me/phone/start", phone_number=PHONE, proof=proof)
-    )
-    assert browser.get("accounts/me").json()["phone_number"] is None
-    assert (
-        browser.post("accounts/me/phone/verify", phone_number=PHONE, **attachment).status_code
-        == 200
-    )
+    attachment = browser.code(browser.post("me/phone/start", phone_number=PHONE, proof=proof))
+    assert browser.get("me").json()["phone_number"] is None
+    assert browser.post("me/phone/verify", phone_number=PHONE, **attachment).status_code == 200
     browser.bootstrap()
     replacement = "+12025550124"
-    stale = browser.post("accounts/me/phone/start", phone_number=replacement, proof=proof)
+    stale = browser.post("me/phone/start", phone_number=replacement, proof=proof)
     assert stale.json()["error"]["code"] == "invalid_proof"
     # Use a different target outside the stale attempt's cooldown window.
     replacement = "+12025550125"
     changed = browser.code(
-        browser.post("accounts/me/phone/start", phone_number=replacement, proof=password_proof())
+        browser.post("me/phone/start", phone_number=replacement, proof=password_proof())
     )
-    assert browser.get("accounts/me").json()["phone_number"] == PHONE
-    assert (
-        browser.post("accounts/me/phone/verify", phone_number=replacement, **changed).status_code
-        == 200
-    )
-    assert browser.get("accounts/me").json()["phone_number"] == replacement
+    assert browser.get("me").json()["phone_number"] == PHONE
+    assert browser.post("me/phone/verify", phone_number=replacement, **changed).status_code == 200
+    assert browser.get("me").json()["phone_number"] == replacement
     assert not User.objects.filter(phone_number=PHONE).exists()
 
 
@@ -375,10 +462,10 @@ def test_global_logout_invalidates_other_sessions(workflow):
     browser.bootstrap()
     other = Browser()
     assert other.post("auth/login/email", email=EMAIL, password=PASSWORD).status_code == 200
-    assert other.get("accounts/me").status_code == 200
+    assert other.get("me").status_code == 200
     assert browser.post("auth/logout/all").status_code == 204
-    assert browser.get("accounts/me").status_code == 403
-    assert other.get("accounts/me").status_code == 403
+    assert browser.get("me").status_code == 403
+    assert other.get("me").status_code == 403
 
 
 def test_concurrent_anonymous_starts_preserve_distinct_flow_slots(workflow, monkeypatch):
@@ -450,7 +537,7 @@ def test_concurrent_password_changes_reject_one_stale_snapshot(workflow, monkeyp
         worker.token = browser.token
         try:
             return worker.post(
-                "accounts/me/password/change",
+                "me/password/change",
                 current_password=PASSWORD,
                 new_password=candidate,
                 confirm_password=candidate,
@@ -505,10 +592,8 @@ def test_expired_and_consumed_password_setup_proofs_are_rejected(workflow):
     assert browser.post("auth/phone/verify", phone_number=PHONE, **login).status_code == 200
     browser.bootstrap()
     purpose = "set_password"
-    challenge = browser.code(browser.post("accounts/me/reauth/phone/start", purpose=purpose))
-    proof = browser.post("accounts/me/reauth/phone/verify", purpose=purpose, **challenge).json()[
-        "proof"
-    ]
+    challenge = browser.code(browser.post("me/reauth/phone/start", purpose=purpose))
+    proof = browser.post("me/reauth/phone/verify", purpose=purpose, **challenge).json()["proof"]
     stored = ReauthenticationProof.objects.get(purpose=purpose)
     now = timezone.now()
     original = (stored.created_at, stored.expires_at)
@@ -519,7 +604,7 @@ def test_expired_and_consumed_password_setup_proofs_are_rejected(workflow):
     for changes in updates:
         ReauthenticationProof.objects.filter(pk=stored.pk).update(**changes)
         response = browser.post(
-            "accounts/me/password/set",
+            "me/password/set",
             proof=proof,
             new_password=PASSWORD,
             confirm_password=PASSWORD,

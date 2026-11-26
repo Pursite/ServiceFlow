@@ -103,7 +103,7 @@ csrf_header = OpenApiParameter(
     str,
     OpenApiParameter.HEADER,
     required=True,
-    description="Masked token from GET /api/v1/auth/csrf/ and its matching cookie.",
+    description="Masked token from GET /api/v1/account/auth/csrf/ and its matching cookie.",
 )
 
 

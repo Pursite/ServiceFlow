@@ -1,23 +1,23 @@
 # Accounts API
 
-All paths below are under `/api/v1/`. The live OpenAPI document is available
+Accounts paths are under `/api/v1/account/`. The live OpenAPI document is available
 at `/api/v1/schema/`. Requests and responses are JSON.
 Every Accounts response uses `Cache-Control: no-store`.
 
 ## Browser sessions and CSRF
 
-Start with `GET /api/v1/auth/csrf/`. Django sets the HttpOnly CSRF cookie
+Start with `GET /api/v1/account/auth/csrf/`. Django sets the HttpOnly CSRF cookie
 and returns a masked token. Keep that token in memory and send it on each
 unsafe request with its cookie. Fetch a new token after login, logout,
 password changes, or a verified contact change. Use a same-origin frontend
 or a same-origin development proxy.
 
 ```javascript
-const csrf = await fetch("/api/v1/auth/csrf/", {
+const csrf = await fetch("/api/v1/account/auth/csrf/", {
   credentials: "include",
 }).then((response) => response.json());
 
-const response = await fetch("/api/v1/auth/register/email/", {
+const response = await fetch("/api/v1/account/auth/register/email/", {
   method: "POST",
   credentials: "include",
   headers: {
@@ -61,37 +61,88 @@ means `channel`, the matching contact, and `flow_id`. **OTP** means
 
 | Method and path | Session required | Request | Success |
 | --- | --- | --- | --- |
-| GET `/auth/csrf/` | Any | No body | `200`, masked `csrf_token` |
-| GET `/auth/session/` | Any | No body | `200`, Session |
-| POST `/auth/logout/` | Any | `{}` | `204` |
-| POST `/auth/logout/all/` | Full | `{}` | `204` |
-| POST `/auth/register/email/` | Anonymous | `email`, `password`, `confirm_password`, optional `locale` | `202`, flow receipt |
-| POST `/auth/email/verify/` | Anonymous | Email flow and OTP | `200`, Session |
-| POST `/auth/email/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
-| POST `/auth/email/reclaim/start/` | Anonymous | `email`, optional `locale` | `202`, flow receipt |
-| POST `/auth/email/reclaim/verify/` | Anonymous | Email flow, OTP, `new_password`, `confirm_password` | `200`, Session |
-| POST `/auth/email/reclaim/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
-| POST `/auth/login/email/` | Anonymous | `email`, `password` | `200`, Session |
-| POST `/auth/phone/start/` | Anonymous | `phone_number`, optional `locale` | `202`, flow receipt |
-| POST `/auth/phone/verify/` | Anonymous | Phone flow and OTP | `200`, Session |
-| POST `/auth/phone/resend/` | Anonymous | Phone flow and resend | `202`, flow receipt |
-| GET `/accounts/me/` | Full | No body | `200`, Profile |
-| PATCH `/accounts/me/` | Full | At least one of `first_name`, `last_name` | `200`, Profile |
-| POST `/accounts/me/phone/start/` | Full | `phone_number`, `proof`, optional `locale` | `202`, challenge receipt |
-| POST `/accounts/me/phone/verify/` | Full | `phone_number` and OTP | `200`, Profile |
-| POST `/accounts/me/phone/resend/` | Full | `phone_number` and resend | `202`, challenge receipt |
-| POST `/accounts/me/email/start/` | Full | `email`, `proof`, optional `locale` | `202`, challenge receipt |
-| POST `/accounts/me/email/verify/` | Full | `email` and OTP | `200`, Profile |
-| POST `/accounts/me/email/resend/` | Full | `email` and resend | `202`, challenge receipt |
-| POST `/accounts/me/reauth/password/` | Full | `purpose`, `current_password` | `200`, proof receipt |
-| POST `/accounts/me/reauth/phone/start/` | Full | `purpose`, optional `locale` | `202`, challenge receipt |
-| POST `/accounts/me/reauth/phone/verify/` | Full | `purpose` and OTP | `200`, proof receipt |
-| POST `/accounts/me/reauth/phone/resend/` | Full | `purpose` and resend | `202`, challenge receipt |
-| POST `/accounts/me/password/set/` | Full | `proof`, `new_password`, `confirm_password` | `204` |
-| POST `/accounts/me/password/change/` | Full | `current_password`, `new_password`, `confirm_password` | `204` |
-| POST `/auth/password/recovery/start/` | Anonymous | `channel` and matching contact, optional `locale` | `202`, flow receipt |
-| POST `/auth/password/recovery/verify/` | Anonymous | Recovery flow, OTP, `new_password`, `confirm_password` | `204`, browser stays anonymous |
-| POST `/auth/password/recovery/resend/` | Anonymous | Recovery flow and resend | `202`, flow receipt |
+| GET `/api/v1/account/auth/csrf/` | Any | No body | `200`, masked `csrf_token` |
+| GET `/api/v1/account/auth/session/` | Any | No body | `200`, Session |
+| POST `/api/v1/account/auth/logout/` | Any | `{}` | `204` |
+| POST `/api/v1/account/auth/logout/all/` | Full | `{}` | `204` |
+| POST `/api/v1/account/auth/register/email/` | Anonymous | `email`, `password`, `confirm_password`, optional `locale` | `202`, flow receipt |
+| POST `/api/v1/account/auth/email/verify/` | Anonymous | Email flow and OTP | `200`, Session |
+| POST `/api/v1/account/auth/email/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
+| POST `/api/v1/account/auth/email/reclaim/start/` | Anonymous | `email`, optional `locale` | `202`, flow receipt |
+| POST `/api/v1/account/auth/email/reclaim/verify/` | Anonymous | Email flow, OTP, `new_password`, `confirm_password` | `200`, Session |
+| POST `/api/v1/account/auth/email/reclaim/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
+| POST `/api/v1/account/auth/login/email/` | Anonymous | `email`, `password` | `200`, Session |
+| POST `/api/v1/account/auth/phone/start/` | Anonymous | `phone_number`, optional `locale` | `202`, flow receipt |
+| POST `/api/v1/account/auth/phone/verify/` | Anonymous | Phone flow and OTP | `200`, Session |
+| POST `/api/v1/account/auth/phone/resend/` | Anonymous | Phone flow and latest challenge ID | `202`, flow receipt |
+| GET `/api/v1/account/me/` | Full | No body | `200`, Profile |
+| PATCH `/api/v1/account/me/` | Full | At least one of `first_name`, `last_name` | `200`, Profile |
+| POST `/api/v1/account/me/phone/start/` | Full | `phone_number`, `proof`, optional `locale` | `202`, challenge receipt |
+| POST `/api/v1/account/me/phone/verify/` | Full | `phone_number` and OTP | `200`, Profile |
+| POST `/api/v1/account/me/phone/resend/` | Full | `phone_number` and resend | `202`, challenge receipt |
+| POST `/api/v1/account/me/email/start/` | Full | `email`, `proof`, optional `locale` | `202`, challenge receipt |
+| POST `/api/v1/account/me/email/verify/` | Full | `email` and OTP | `200`, Profile |
+| POST `/api/v1/account/me/email/resend/` | Full | `email` and resend | `202`, challenge receipt |
+| POST `/api/v1/account/me/reauth/password/` | Full | `purpose`, `current_password` | `200`, proof receipt |
+| POST `/api/v1/account/me/reauth/phone/start/` | Full | `purpose`, optional `locale` | `202`, challenge receipt |
+| POST `/api/v1/account/me/reauth/phone/verify/` | Full | `purpose` and OTP | `200`, proof receipt |
+| POST `/api/v1/account/me/reauth/phone/resend/` | Full | `purpose` and resend | `202`, challenge receipt |
+| POST `/api/v1/account/me/password/set/` | Full | `proof`, `new_password`, `confirm_password` | `204` |
+| POST `/api/v1/account/me/password/change/` | Full | `current_password`, `new_password`, `confirm_password` | `204` |
+| POST `/api/v1/account/auth/password/recovery/start/` | Anonymous | `channel` and matching contact, optional `locale` | `202`, flow receipt |
+| POST `/api/v1/account/auth/password/recovery/verify/` | Anonymous | Recovery flow, OTP, `new_password`, `confirm_password` | `204`, browser stays anonymous |
+| POST `/api/v1/account/auth/password/recovery/resend/` | Anonymous | Recovery flow and resend | `202`, flow receipt |
+
+## Phone OTP login and signup
+
+Email/password is the regular email login method. Email registration is
+verified with an email OTP before account activation. Email OTP login is not
+currently supported. Phone OTP is the login method for verified phone owners
+and the signup path for new phone-first users.
+
+Start a phone flow with a normalized phone number and optional locale:
+
+```http
+POST /api/v1/account/auth/phone/start/
+```
+
+```json
+{
+  "phone_number": "+12025550123",
+  "locale": "en"
+}
+```
+
+The `202` response contains `flow_id`, `challenge_id`, and `expires_in`. It
+never contains the OTP or tells the caller whether that phone already has an
+account. The OTP is delivered through the configured Notifications channel.
+Submit the same phone and flow IDs with the six-digit OTP string:
+
+```http
+POST /api/v1/account/auth/phone/verify/
+```
+
+```json
+{
+  "phone_number": "+12025550123",
+  "flow_id": "ae490563-9e9e-4951-b9f2-2149965368a4",
+  "challenge_id": "68e5aeb1-e888-47f0-8fbe-b134b2407705",
+  "code": "012345"
+}
+```
+
+On successful verification, an existing eligible verified phone owner receives
+a rotated authenticated Django session. If there is no owner, the service
+creates the phone-first account only within the successful OTP redemption
+transaction, marks that phone verified, and establishes its session. The
+response is the Session shape shown above. Invalid, expired, superseded, and
+replayed codes do not establish a session.
+
+To resend, submit the same phone, `flow_id`, and most recent `challenge_id` to
+`POST /api/v1/account/auth/phone/resend/`. The endpoint applies the same rate
+limits and cooldown as issuance. Use the challenge ID returned by an accepted
+replacement; an older challenge cannot be used to bypass replacement or the
+initiating browser-session binding. Resend receipts never contain an OTP.
 
 A challenge receipt has `challenge_id` and `expires_in`. A flow receipt
 also has `flow_id`. For anonymous flows, `expires_in` is a 300-second
@@ -166,14 +217,14 @@ service receives the request. A missing or mismatched confirmation leaves a
 reauthentication proof or OTP unspent. Email login and current-password
 reauthentication use their existing single credential.
 
-Use `GET /api/v1/accounts/me/` after login. A React client can display **Set
+Use `GET /api/v1/account/me/` after login. A React client can display **Set
 Password** for `has_usable_password: false` and **Change Password** for
 `has_usable_password: true`. Forgot Password is the separate anonymous OTP
 flow. Use the CSRF bootstrap and session cookies for each unsafe request.
 
 **Set Password** requires verified-phone reauthentication with purpose
 `set_password`. Submit the one-time proof and both values to
-`/api/v1/accounts/me/password/set/`.
+`/api/v1/account/me/password/set/`.
 
 ```json
 {
@@ -184,7 +235,7 @@ flow. Use the CSRF bootstrap and session cookies for each unsafe request.
 ```
 
 **Change Password** requires a usable current password. Submit to
-`/api/v1/accounts/me/password/change/`.
+`/api/v1/account/me/password/change/`.
 
 ```json
 {

@@ -35,7 +35,7 @@ def test_landing_is_public_and_never_accesses_session_data():
 
 def test_landing_keeps_existing_namespaces_and_frontend_paths():
     assert resolve("/admin/").view_name == "admin:index"
-    assert resolve("/api/v1/auth/csrf/").view_name == "accounts_api:csrf"
+    assert resolve("/api/v1/account/auth/csrf/").view_name == "accounts_api:csrf"
     assert resolve("/api/v1/schema/").view_name == "api-schema"
     assert resolve("/api/v1/locations/cities/").view_name == "locations_api:cities"
     for path in ("/login", "/signup", "/app"):

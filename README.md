@@ -134,10 +134,13 @@ When a user chooses a new password, send the identical value as
 `confirm_password`. The profile's `has_usable_password` flag selects the
 Set Password or Change Password flow.
 
-Start at `/api/v1/auth/csrf/` and fetch the OpenAPI document at
+Start at `/api/v1/account/auth/csrf/` and fetch the OpenAPI document at
 `/api/v1/schema/`. For registration, phone login, resend, identity changes,
 passwords, and session handling, follow the
 [Accounts API reference](docs/api/accounts.md).
+Email/password is the regular email login flow; email OTP verifies registration.
+Phone OTP supports login and phone-first signup. Email OTP login is not
+currently available.
 
 Secrets and credentials must never be committed to version control.
 
