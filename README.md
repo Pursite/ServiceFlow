@@ -1,7 +1,7 @@
 
 # ServiceFlow
 
-ServiceFlow is a multi-tenant appointment booking and service management platform in development. The backend uses Django REST Framework. React is planned.
+ServiceFlow is a multi-tenant appointment booking and service management platform in development. The backend uses Django REST Framework. The authentication frontend uses React and Vite.
 
 The platform is designed for barbershops, beauty salons, massage studios, and other personal-service businesses.
 
@@ -25,8 +25,9 @@ The platform is designed for barbershops, beauty salons, massage studios, and ot
 - PostgreSQL
 - Redis and Celery for authentication delivery
 
-### Planned frontend
-- React and Vite
+### Frontend
+- React, TypeScript, Vite, and React Router
+- Vitest and React Testing Library
 
 ### Development
 - Native PostgreSQL and Redis on Ubuntu
@@ -56,6 +57,7 @@ ServiceFlow/
 │   ├── config/
 │   ├── templates/
 │   └── manage.py
+├── frontend/
 ├── .github/
 ├── scripts/ci/
 ├── docs/
@@ -64,7 +66,7 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Accounts API, Notifications outbox, and GeoNames Locations catalog**
+**Status: Authentication SPA, Accounts API, Notifications outbox, and GeoNames Locations catalog**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email registration is anonymous
@@ -73,8 +75,10 @@ Accounts migration 0003 requires owner review and application on each target
 before running recovery or the PostgreSQL integration suite. Real provider
 integrations remain outside this checkpoint.
 
-The public root route `/` serves a minimal ServiceFlow landing page. The React
-routes `/login`, `/signup`, and `/app` are reserved for future development.
+The public Django root route `/` serves a minimal ServiceFlow landing page.
+The React authentication SPA serves `/login`, `/signup`, `/forgot-password`,
+and `/app`. See the [frontend setup guide](frontend/README.md) for the Vite
+server, the Django proxy, and frontend checks.
 The [Locations API](docs/api/locations.md) defines country and city lookup and an
 optional customer preference. The worldwide dataset is loaded by an explicit
 [GeoNames import](docs/engineering/geonames-import.md) after schema application.
