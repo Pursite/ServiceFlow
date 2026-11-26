@@ -51,9 +51,9 @@ urlpatterns = [
         ),
         name="login-email",
     ),
-    path("accounts/me/", ProfileView.as_view(), name="me"),
+    path("me/", ProfileView.as_view(), name="me"),
     path(
-        "accounts/me/reauth/password/",
+        "me/reauth/password/",
         action(
             "reauth_password",
             form.PasswordReauthInput,
@@ -63,7 +63,7 @@ urlpatterns = [
         name="reauth-password",
     ),
     path(
-        "accounts/me/password/set/",
+        "me/password/set/",
         action(
             "password_set",
             form.PasswordSetInput,
@@ -73,7 +73,7 @@ urlpatterns = [
         name="password-set",
     ),
     path(
-        "accounts/me/password/change/",
+        "me/password/change/",
         action(
             "password_change",
             form.PasswordChangeInput,
@@ -206,7 +206,7 @@ for contact, purpose, forms in (
         name = f"{step}-{contact}-change"
         urlpatterns.append(
             path(
-                f"accounts/me/{contact}/{step}/",
+                f"me/{contact}/{step}/",
                 contact_action(name, serializer, purpose, verify=step == "verify"),
                 name=name,
             )
@@ -220,7 +220,7 @@ for step, serializer, status, response in (
     name = f"{step}-phone-reauth"
     urlpatterns.append(
         path(
-            f"accounts/me/reauth/phone/{step}/",
+            f"me/reauth/phone/{step}/",
             action(
                 name, serializer, reauthentication.phone_action, status=status, response=response
             ),

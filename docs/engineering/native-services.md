@@ -184,7 +184,7 @@ Use `pg_ctlcluster 16 serviceflow stop` or `restart` with administrator approval
 for this cluster alone. A working 5432 endpoint does not verify 5433.
 
 Start Django with `python backend/manage.py runserver 127.0.0.1:8001`. Check
-the listener and `GET /api/v1/auth/csrf/`, then exercise synthetic email and
+the listener and `GET /api/v1/account/auth/csrf/`, then exercise synthetic email and
 phone authentication and password recovery. Confirm a synthetic notification
 passes through the outbox and worker to the local test provider. A responding
 database and broker establish connectivity only.

@@ -145,6 +145,51 @@ def test_otp_codes_are_strings_and_recovery_requires_exactly_one_contact():
     assert not serializers.ProfileUpdateInput(data={"security_version": 5}).is_valid()
 
 
+def test_phone_otp_request_contracts_and_receipts_do_not_expose_codes():
+    challenge_id, flow_id = uuid4(), uuid4()
+    start = serializers.PhoneStartInput(data={"phone_number": "+1 (202) 555-0123", "locale": "fa"})
+    assert start.is_valid(), start.errors
+    assert start.validated_data == {"phone_number": "+12025550123", "locale": "fa"}
+
+    verify = serializers.PhoneFlowVerifyInput(
+        data={
+            "phone_number": "+12025550123",
+            "flow_id": str(flow_id),
+            "challenge_id": str(challenge_id),
+            "code": "012345",
+        }
+    )
+    assert verify.is_valid(), verify.errors
+    assert verify.validated_data["code"] == "012345"
+    assert not serializers.PhoneFlowVerifyInput(
+        data={
+            "phone_number": "+12025550123",
+            "flow_id": str(flow_id),
+            "challenge_id": str(challenge_id),
+            "code": 12345,
+        }
+    ).is_valid()
+
+    resend = serializers.PhoneFlowResendInput(
+        data={
+            "phone_number": "+12025550123",
+            "flow_id": str(flow_id),
+            "challenge_id": str(challenge_id),
+        }
+    )
+    assert resend.is_valid(), resend.errors
+    receipt = serializers.FlowResponse(
+        data={
+            "flow_id": str(flow_id),
+            "challenge_id": str(challenge_id),
+            "expires_in": 300,
+            "code": "012345",
+        }
+    )
+    assert receipt.is_valid(), receipt.errors
+    assert set(receipt.data) == {"flow_id", "challenge_id", "expires_in"}
+
+
 def test_recovery_purposes_expand_receipts_only_and_are_bound_in_the_digest():
     legacy = dict(OTPChallenge._meta.get_field("purpose").choices)
     receipt = dict(OtpRedemptionReceipt._meta.get_field("purpose").choices)

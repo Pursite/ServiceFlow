@@ -17,6 +17,13 @@ for anonymous registration, reclaim, and trusted-contact password recovery.
 Accounts migration 0003 expands receipt purposes without changing legacy SQL
 OTP constraints. Its application is separately approved per database.
 
+Accounts HTTP routes are rooted at `/api/v1/account/`; the singleton public
+profile is `/api/v1/account/me/`. Locations remains separately rooted at
+`/api/v1/locations/`. Email/password login requires a verified email. Phone OTP
+supports both login for the existing verified owner and phone-first account
+creation after successful, single-use redemption. Email OTP login is not
+supported.
+
 ## Redis Security schema review
 
 The superuser command now provisions staff by username and password. It does
