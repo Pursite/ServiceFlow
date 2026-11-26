@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { AuthClient } from '../api/client'
 import type { AuthSession } from '../api/types'
 
-export type SessionEffect = 'authenticate' | 'anonymous'
+export type SessionEffect = 'authenticate' | 'anonymous' | 'fresh-anonymous'
 
 export type SessionContextValue = {
   session?: AuthSession

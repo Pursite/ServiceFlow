@@ -1,19 +1,24 @@
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 from apps.accounts.api import serializers
+from apps.accounts.auth_backends import BACKEND, AccountsBackend
 from apps.accounts.models import (
     ChallengePurpose,
     OTPChallenge,
     OtpRedemptionReceipt,
     RecoveryPurpose,
+    User,
 )
 from apps.accounts.security.repository import OtpContext, otp_digest
 from apps.accounts.services import authentication
 from django.conf import settings
+from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY
 from django.middleware.csrf import get_token
 from django.test import Client, RequestFactory
-from django.urls import reverse
+from django.urls import resolve, reverse
+from django.utils import timezone
 
 
 @pytest.mark.parametrize(
@@ -254,3 +259,90 @@ def test_full_session_rejects_missing_and_restricted_assurance():
     assert full_session(request)
     request.user.is_active = False
     assert not full_session(request)
+
+
+@pytest.mark.parametrize(
+    ("identity", "assurance", "public_state", "registration_status"),
+    (
+        ("anonymous", None, "anonymous", 202),
+        ("public", "full", "authenticated", 403),
+        ("public", None, "anonymous", 403),
+        ("public", "restricted", "anonymous", 403),
+        ("staff", None, "anonymous", 403),
+    ),
+    ids=("anonymous", "full", "missing-assurance", "restricted-assurance", "staff"),
+)
+def test_signup_browser_session_boundary(
+    identity, assurance, public_state, registration_status, settings, monkeypatch
+):
+    settings.SESSION_ENGINE = "django.contrib.sessions.backends.cache"
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    client = Client(enforce_csrf_checks=True)
+    if identity != "anonymous":
+        user = User(
+            pk=1,
+            email="fixture@example.invalid",
+            email_verified_at=timezone.now(),
+            is_staff=identity == "staff",
+        )
+        monkeypatch.setattr(AccountsBackend, "get_user", lambda _backend, _pk: user)
+        session = client.session
+        session[SESSION_KEY] = str(user.pk)
+        session[BACKEND_SESSION_KEY] = BACKEND
+        session[HASH_SESSION_KEY] = user.get_session_auth_hash()
+        if assurance is not None:
+            session[authentication.ASSURANCE] = assurance
+        session.save()
+
+    session_url = reverse("accounts_api:session")
+    csrf_url = reverse("accounts_api:csrf")
+    register_url = reverse("accounts_api:register-email")
+    receipt = {"flow_id": str(uuid4()), "challenge_id": str(uuid4()), "expires_in": 300}
+    register = Mock(return_value=receipt)
+    monkeypatch.setitem(resolve(register_url).func.view_initkwargs, "handler", register)
+    response = client.get(session_url)
+    assert response.status_code == 200
+    assert response.json() == {
+        "state": public_state,
+        "profile_complete": False if public_state == "authenticated" else None,
+    }
+    csrf = client.get(csrf_url)
+    assert csrf.status_code == 200
+    headers = {"HTTP_ORIGIN": "http://testserver", "HTTP_X_CSRFTOKEN": csrf.json()["csrf_token"]}
+    payload = {
+        "email": "signup@example.invalid",
+        "password": "Example signup phrase",
+        "confirm_password": "Example signup phrase",
+    }
+
+    unverified = client.post(register_url, payload, content_type="application/json")
+    assert unverified.status_code == 403
+    assert unverified.json()["error"]["code"] == "csrf_failed"
+    response = client.post(register_url, payload, content_type="application/json", **headers)
+    assert response.status_code == registration_status
+    if identity == "anonymous":
+        assert response.json() == receipt
+        register.assert_called_once()
+        return
+
+    assert response.json() == {
+        "error": {
+            "code": "forbidden",
+            "message": "This operation is unavailable in the current session.",
+        }
+    }
+    register.assert_not_called()
+    if public_state == "anonymous":
+        logout = client.post(
+            reverse("accounts_api:logout"), {}, content_type="application/json", **headers
+        )
+        assert logout.status_code == 204
+        stale = client.post(register_url, payload, content_type="application/json", **headers)
+        assert stale.status_code == 403
+        assert stale.json()["error"]["code"] == "csrf_failed"
+        headers["HTTP_X_CSRFTOKEN"] = client.get(csrf_url).json()["csrf_token"]
+        assert client.get(session_url).json() == {"state": "anonymous", "profile_complete": None}
+        response = client.post(register_url, payload, content_type="application/json", **headers)
+        assert response.status_code == 202
+        assert response.json() == receipt
+        register.assert_called_once()

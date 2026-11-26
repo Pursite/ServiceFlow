@@ -5,6 +5,12 @@ import type { FieldErrors } from './types'
 export const invalidCode = 'Incorrect verification code. Please try again.'
 export const expiredCode = 'This verification code has expired. Request a new code.'
 
+export class AnonymousSessionConflict extends AuthApiError {
+  constructor() {
+    super('forbidden', 403)
+  }
+}
+
 const fieldMessages: Record<string, string> = {
   email: 'Enter a valid email address.',
   phone_number: 'Enter a valid international phone number.',

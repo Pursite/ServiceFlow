@@ -30,6 +30,13 @@ async function fillEmail(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Password', { exact: true }), password)
 }
 
+async function submitSignup(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole('heading', { name: 'Create Account' })
+  await fillEmail(user)
+  await user.type(screen.getByLabelText('Confirm password'), password)
+  await user.click(screen.getByRole('button', { name: 'Create Account' }))
+}
+
 async function enterPhone() {
   fireEvent.click(screen.getByRole('button', { name: 'Phone OTP' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Phone number' }), { target: { value: '(201) 555-0123' } })
@@ -173,6 +180,121 @@ describe('email and session routes', () => {
     expect(screen.queryByRole('button', { name: 'Sign Out' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try Again' }))
     expect(await screen.findByRole('heading', { name: 'Complete Your Profile' })).toBeVisible()
+  })
+})
+
+describe('signup with a conflicting browser session', () => {
+  it('redirects a full public session away from signup', async () => {
+    const api = mockAuth()
+    api.setSession(authenticated)
+    open('/signup')
+    expect(await screen.findByRole('heading', { name: 'Complete Your Profile' })).toBeVisible()
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/app')
+    expect(api.calls.map(({ path }) => path)).toEqual(['session'])
+  })
+
+  it('redirects without logging out if the forbidden response is followed by a full session', async () => {
+    const api = mockAuth()
+    api.reply('register/email', () => {
+      api.setSession(authenticated)
+      return apiError(403, 'forbidden')
+    })
+    const user = userEvent.setup()
+    open('/signup')
+    await submitSignup(user)
+    expect(await screen.findByRole('heading', { name: 'Complete Your Profile' })).toBeVisible()
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/app')
+    expect(api.calls.map(({ path }) => path)).toEqual(['session', 'csrf', 'register/email', 'session'])
+  })
+
+  it.each(['missing assurance', 'staff'] as const)('recovers from a %s conflict only on explicit activation', async (kind) => {
+    const api = mockAuth()
+    const privateDetail = 'fixture-only ' + kind + ' session details'
+    api.reply('register/email', json(403, { error: { code: 'forbidden', message: privateDetail } }))
+    api.reply('register/email', json(202, receipt))
+    const logout = Promise.withResolvers<Response>()
+    api.reply('logout', () => logout.promise)
+    const user = userEvent.setup()
+    open('/signup')
+    await submitSignup(user)
+
+    const startFresh = await screen.findByRole('button', { name: 'Start Fresh Session' })
+    expect(startFresh).toHaveAccessibleDescription(/may sign you out of another ServiceFlow or Django session on this host/)
+    expect(screen.queryByText(privateDetail)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Phone OTP' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByLabelText('Password', { exact: true })).toHaveValue('')
+    expect(screen.getByLabelText('Confirm password')).toHaveValue('')
+    expect(api.calls.map(({ path }) => path)).toEqual(['session', 'csrf', 'register/email', 'session'])
+    const form = screen.getByLabelText('Password', { exact: true }).closest('form')!
+    fireEvent.submit(form)
+    expect(api.operations('logout')).toHaveLength(0)
+    expect(api.operations('register/email')).toHaveLength(1)
+
+    await user.click(startFresh)
+    expect(screen.getByRole('button', { name: 'Starting Fresh Session…' })).toBeDisabled()
+    expect(api.operations('logout')[0].init).toMatchObject({
+      method: 'POST', credentials: 'include', headers: { 'X-CSRFToken': 'masked-2' },
+    })
+    logout.resolve(json(204, undefined))
+    expect(await screen.findByText('Fresh session started. Enter your password and submit again.')).toBeVisible()
+    expect(api.calls.map(({ path }) => path)).toEqual([
+      'session', 'csrf', 'register/email', 'session', 'csrf', 'logout', 'csrf', 'session',
+    ])
+    expect(api.operations('register/email')).toHaveLength(1)
+    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue(email)
+    await user.type(screen.getByLabelText('Password', { exact: true }), password)
+    await user.type(screen.getByLabelText('Confirm password'), password)
+    await user.click(screen.getByRole('button', { name: 'Create Account' }))
+    expect(await screen.findByRole('heading', { name: 'Verify Your Email' })).toBeVisible()
+    expect(api.operations('register/email')[1].init).toMatchObject({ headers: { 'X-CSRFToken': 'masked-3' } })
+  })
+
+  it.each(['logout', 'csrf', 'session'] as const)('keeps registration blocked if fresh-session %s fails', async (step) => {
+    const api = mockAuth()
+    api.reply('register/email', apiError(403, 'forbidden'))
+    api.reply('logout', () => {
+      if (step === 'logout') return apiError(503, 'security_unavailable')
+      api.reply(step, apiError(503, 'security_unavailable'))
+      return json(204, undefined)
+    })
+    const user = userEvent.setup()
+    open('/signup')
+    await submitSignup(user)
+    await user.click(await screen.findByRole('button', { name: 'Start Fresh Session' }))
+    expect(await screen.findByText('Authentication is temporarily unavailable. Please try again shortly.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Start Fresh Session' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Create Account' })).not.toBeInTheDocument()
+    expect(api.operations('register/email')).toHaveLength(1)
+    expect(api.operations('logout')).toHaveLength(1)
+  })
+
+  it('does not infer a conflict after a failed session recheck', async () => {
+    const api = mockAuth()
+    api.reply('register/email', () => {
+      api.reply('session', apiError(503, 'security_unavailable'))
+      return apiError(403, 'forbidden')
+    })
+    const user = userEvent.setup()
+    open('/signup')
+    await submitSignup(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('This action is unavailable in your current session.')
+    expect(screen.queryByRole('button', { name: 'Start Fresh Session' })).not.toBeInTheDocument()
+    expect(api.calls.map(({ path }) => path)).toEqual(['session', 'csrf', 'register/email', 'session'])
+  })
+
+  it('distinguishes a CSRF rejection and waits for a manual retry', async () => {
+    const api = mockAuth()
+    api.reply('register/email', apiError(403, 'csrf_failed'))
+    api.reply('register/email', json(202, receipt))
+    const user = userEvent.setup()
+    open('/signup')
+    await submitSignup(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The request could not be verified.')
+    expect(screen.queryByRole('button', { name: 'Start Fresh Session' })).not.toBeInTheDocument()
+    expect(api.calls.map(({ path }) => path)).toEqual(['session', 'csrf', 'register/email'])
+    await user.click(screen.getByRole('button', { name: 'Create Account' }))
+    expect(await screen.findByRole('heading', { name: 'Verify Your Email' })).toBeVisible()
+    expect(api.operations('register/email')[1].init).toMatchObject({ headers: { 'X-CSRFToken': 'masked-2' } })
   })
 })
 

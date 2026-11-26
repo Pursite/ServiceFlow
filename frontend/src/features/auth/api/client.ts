@@ -117,13 +117,17 @@ export class AuthClient {
     this.csrfToken = token
   }
 
-  private async post(path: string, expected: number, body: object) {
+  private async post(path: string, expected: number, body: object, retryAfterCsrfRejection = true) {
     if (!this.csrfToken) await this.refreshCsrf()
     try {
       return await this.request(path, expected, body)
     } catch (error) {
       // A CSRF rejection occurs before Django invokes the operation.
       if (!(error instanceof AuthApiError) || error.status !== 403 || error.code !== 'csrf_failed') {
+        throw error
+      }
+      if (!retryAfterCsrfRejection) {
+        this.clearCsrf()
         throw error
       }
       await this.refreshCsrf()
@@ -143,7 +147,8 @@ export class AuthClient {
   }
 
   async register(email: string, password: string, confirm_password: string) {
-    return flowReceipt(await this.post('register/email', 202, { email, password, confirm_password, locale: 'en' }))
+    const body = { email, password, confirm_password, locale: 'en' }
+    return flowReceipt(await this.post('register/email', 202, body, false))
   }
 
   async startPhone(phone_number: string) {

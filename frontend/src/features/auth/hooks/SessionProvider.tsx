@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AuthApiError, AuthClient } from '../api/client'
-import { errorMessage } from '../api/errors'
+import { AnonymousSessionConflict, errorMessage } from '../api/errors'
 import type { AuthSession } from '../api/types'
 import { SessionContext } from './session-context'
 import type { SessionEffect } from './session-context'
@@ -48,19 +48,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         )) {
           // An uncertain mutation may have changed the session. Reconcile without replaying it.
           client.clearCsrf()
-          await client.session().then(setSession, () => undefined)
+          const checked = await client.session().catch(() => undefined)
+          if (checked) setSession(checked)
+          if (error.status === 403 && error.code === 'forbidden' && checked?.state === 'anonymous') {
+            throw new AnonymousSessionConflict()
+          }
         }
         throw error
       }
       if (effect) {
         // Login, logout and recovery can rotate cookies even when the browser stays anonymous.
-        await client.refreshCsrf().catch(() => undefined)
+        if (effect === 'fresh-anonymous') await client.refreshCsrf()
+        else await client.refreshCsrf().catch(() => undefined)
         let confirmed: AuthSession
         try {
           confirmed = await client.session()
         } catch (error) {
-          setSession(undefined)
-          setSessionError(errorMessage(error))
+          if (effect !== 'fresh-anonymous') {
+            setSession(undefined)
+            setSessionError(errorMessage(error))
+          }
           throw error
         }
         setSession(confirmed)
