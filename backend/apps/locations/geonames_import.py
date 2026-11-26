@@ -97,6 +97,13 @@ SELECT count(*), (array_agg(source_id ORDER BY source_id))[1:20] FROM (
     WHERE live.geonames_id IS NULL AND p.country = %s
       AND COALESCE(region.country_id, live.fallback_country_id) = p.country
       AND live.id <> p.uuid
+      -- A verified demo binding remains unambiguous when another place shares its name.
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_temp.geonames_places matched
+        JOIN pg_temp.geonames_region_map mapped ON mapped.token = matched.admin1
+        WHERE matched.uuid = live.id AND matched.country = p.country
+          AND mapped.region_id = live.region_id AND matched.source_id = ANY(%s)
+      )
 ) conflicts
 """
 
@@ -415,7 +422,8 @@ def publish_country(
             code=code, name=name, geonames_id=source_id, source_managed=True, **names
         )
     publish_regions(cursor, code, regions, with_aliases, dry_run=dry_run)
-    cursor.execute(CITY_CONFLICTS, (code, code, list(DEMO_CITY_IDS), code))
+    demo_source_ids = list(DEMO_CITY_IDS)
+    cursor.execute(CITY_CONFLICTS, (code, code, demo_source_ids, code, demo_source_ids))
     conflicts, examples = cursor.fetchone()
     if conflicts:
         raise ImportConflict(

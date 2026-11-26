@@ -58,6 +58,7 @@ def snapshot(tmp_path):
         ("DE", "16", "State of Berlin", 2950157),
         ("DE", "04", "Free and Hanseatic City of Hamburg", 2911297),
         ("DE", "02", "Bavaria", 2951839),
+        ("DE", "10", "Schleswig-Holstein", 2838632),
         ("IR", "LONGTOKEN00001", "Tehran", 110791),
         ("US", "CA", "California", 5332921),
         ("TR", "34", "Istanbul", 745042),
@@ -65,6 +66,7 @@ def snapshot(tmp_path):
     ]
     places = [
         feature(2950159, "Berlin", "DE", "16", "PPLC", "Europe/Berlin"),
+        feature(2950158, "Berlin", "DE", "10", "PPL", "Europe/Berlin"),
         feature(2911298, "Hamburg", "DE", "04", "PPLA", "Europe/Berlin"),
         feature(2867714, "München", "DE", "02", "PPLA", "Europe/Berlin"),
         feature(112931, "Tehrān", "IR", "LONGTOKEN00001", "PPLC", "Asia/Tehran"),
@@ -181,17 +183,28 @@ def test_identity_crosswalk_and_cascading_api(disposable_catalog, snapshot, seed
     assert report["source_counts"]["invalid_timezones"] == 1
     assert report["countries"]["TR"]["coverage"] == "limited"
     assert report["countries"]["SG"]["regionless"] == 1
-    assert City.objects.count() == 10
-    assert set(City.objects.filter(region__country_id="DE").values_list("id", flat=True)) == ids
+    assert City.objects.count() == 11
+    assert (
+        set(City.objects.filter(geonames_id__in=DEMO_CITY_IDS).values_list("id", flat=True)) == ids
+    )
+    assert set(
+        City.objects.filter(region__country_id="DE", name="Berlin").values_list(
+            "geonames_id", "region__geonames_admin1"
+        )
+    ) == {(2950159, "16"), (2950158, "10")}
     if seed_first:
         assert (
-            dict(Region.objects.filter(country_id="DE").values_list("subdivision_suffix", "id"))
+            dict(
+                Region.objects.filter(
+                    country_id="DE", subdivision_suffix__in=old_regions
+                ).values_list("subdivision_suffix", "id")
+            )
             == old_regions
         )
         preference.refresh_from_db()
         assert preference.city_id == DEMO_CITY_IDS[2950159] and not preference.is_available
     call_command("seed_locations", stdout=StringIO())
-    assert City.objects.count() == 10 and Region.objects.filter(country_id="DE").count() == 3
+    assert City.objects.count() == 11 and Region.objects.filter(country_id="DE").count() == 4
     assert command(source) == report
     assert GeoNamesImport.objects.count() == 1
 
