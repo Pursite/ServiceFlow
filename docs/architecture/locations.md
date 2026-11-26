@@ -3,8 +3,10 @@
 The Locations app owns geographic reference data and the optional customer
 preference. `Country → Region → City` is the catalog hierarchy. A city UUID is
 the public selection identifier. Country is derived through the city’s region.
-A nullable ISO subdivision suffix lets the catalog include regions without a
-verified subdivision code. The schema and API are country-agnostic.
+A nullable ISO subdivision suffix records verified ISO codes independently of
+GeoNames administrative tokens and identities. A city without a reliable
+region references its country directly. A database check enforces one
+geographic parent per city. The schema and API are country-agnostic.
 
 `UserLocationPreference` is keyed by its user and references a city. An
 absent row means no preference. Geographic foreign keys protect referenced
@@ -15,7 +17,7 @@ intact, with availability derived from the city and both ancestors.
 Read selectors join the relevant catalog rows. Preference writes use short
 PostgreSQL transactions. The Accounts actor lock revalidates the current user
 snapshot and serializes writes even when there is no preference row yet. City
-selection also locks the city and its active ancestors until commit. An
+selection locks the country, region when present, and city until commit. An
 update that acquires these locks before deactivation can save the selection.
 Once deactivated, that preference reports `is_available: false`. Requests
 that select the city after deactivation are rejected.
@@ -27,8 +29,8 @@ and the update time. See the [Locations API and browser signup contract](../api/
 ## Demonstration dataset
 
 The bundled dataset contains Germany, three German regions, and Berlin,
-Hamburg, and Munich. It is demonstration coverage and can be expanded by
-reviewing additional records without changing the schema. The source file is
+Hamburg, and Munich. It is demonstration coverage. The GeoNames import
+reuses these records and their IDs in either import order. The source file is
 [demo_locations.json](../../backend/apps/locations/data/demo_locations.json).
 
 - Country and region codes follow [ISO 3166](https://www.iso.org/iso-3166-country-codes.html).
@@ -69,15 +71,12 @@ discovery. Business and service discovery endpoints belong to the future catalog
 
 ## Schema review and testing
 
-Locations currently supplies model and test source. The repository owner will
-review model fields and constraints before generating the initial Locations
-migration. Applying it to development and any isolated test target requires
-explicit authorization. The seed and database-dependent Locations tests
-require the reviewed schema. A model-only branch is expected to trigger the
-CI migration drift check until the approved migration is present.
+Locations migrations `0001_initial` and `0002_worldwide_catalog` define
+the original and expanded catalog schemas. Keep the existing migration
+history and apply the forward migration only to an approved target. The
+worldwide importer is a separate operation. [Import and rehearsal runbook](../engineering/geonames-import.md)
 
-Run `make check` and `make test-unit` during model review. After authorization,
-use the [isolated PostgreSQL test workflow](../engineering/development.md)
-for the Locations API and constraint tests and the Accounts workflow
-regressions. The tests create their own catalog rows, so keep the isolated
-targets unseeded.
+Run `make check` and `make test-unit` for database-free checks. Use the
+[isolated PostgreSQL test workflow](../engineering/development.md)
+for schema, importer, API, and Accounts regressions. The fixture tests
+supply their own catalog rows.

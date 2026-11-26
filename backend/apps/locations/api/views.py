@@ -50,6 +50,14 @@ def validated_query(request, serializer_class):
 
 
 class LocationView(GenericAPIView):
+    def location_query(self, request, serializer_class):
+        filters = validated_query(request, serializer_class)
+        self.language = filters.pop("lang", None)
+        return filters
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "lang": getattr(self, "language", None)}
+
     def get_exception_handler(self):
         return location_exception_handler
 
@@ -62,9 +70,17 @@ class CatalogView(LocationView):
 class CountryList(CatalogView):
     serializer_class = forms.CountryResponse
 
-    @extend_schema(responses={200: forms.CountryResponse(many=True), 503: ErrorResponse})
+    @extend_schema(
+        parameters=[forms.CountryQuery],
+        responses={200: forms.CountryResponse(many=True), **CATALOG_ERRORS},
+    )
     def get(self, request):
-        return Response(self.get_serializer(selectors.active_countries(), many=True).data)
+        return Response(
+            self.get_serializer(
+                selectors.active_countries(**self.location_query(request, forms.CountryQuery)),
+                many=True,
+            ).data
+        )
 
 
 class RegionList(CatalogView):
@@ -75,7 +91,7 @@ class RegionList(CatalogView):
         responses={200: forms.RegionResponse(many=True), **CATALOG_ERRORS},
     )
     def get(self, request):
-        filters = validated_query(request, forms.RegionQuery)
+        filters = self.location_query(request, forms.RegionQuery)
         return Response(self.get_serializer(selectors.active_regions(**filters), many=True).data)
 
 
@@ -92,8 +108,15 @@ class CityList(CatalogView):
         responses={200: forms.CityResponse(many=True), **CATALOG_ERRORS},
     )
     def get(self, request):
-        filters = validated_query(request, forms.CityQuery)
+        filters = self.location_query(request, forms.CityQuery)
         filters.pop("page", None)
+        if region_id := filters.get("region_id"):
+            region = selectors.active_regions().filter(pk=region_id).first()
+            if region is not None and region.country_id != filters["country"]:
+                raise ValidationError(
+                    {"region_id": ["Select a region in this country."]},
+                    code="region_country_mismatch",
+                )
         page = self.paginate_queryset(selectors.search_cities(**filters))
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
@@ -102,10 +125,14 @@ class CityDetail(CatalogView):
     serializer_class = forms.CityResponse
 
     @extend_schema(
-        parameters=[OpenApiParameter("id", OpenApiTypes.UUID, OpenApiParameter.PATH)],
+        parameters=[
+            forms.LanguageQuery,
+            OpenApiParameter("id", OpenApiTypes.UUID, OpenApiParameter.PATH),
+        ],
         responses={200: forms.CityResponse, **CATALOG_ERRORS},
     )
     def get(self, request, id):
+        self.location_query(request, forms.LanguageQuery)
         serializer = forms.CityDetailInput(data={"city_id": id})
         serializer.is_valid(raise_exception=True)
         city = selectors.active_cities().filter(pk=serializer.validated_data["city_id"]).first()
@@ -132,17 +159,25 @@ class PreferenceView(LocationView):
         return Response(self.get_serializer(preference).data)
 
     @extend_schema(
-        responses={200: forms.PreferenceResponse, 403: ErrorResponse, 503: ErrorResponse}
+        parameters=[forms.LanguageQuery],
+        responses={
+            200: forms.PreferenceResponse,
+            400: ErrorResponse,
+            403: ErrorResponse,
+            503: ErrorResponse,
+        },
     )
     def get(self, request):
+        self.location_query(request, forms.LanguageQuery)
         return self.preference_response(selectors.user_preference(request.user))
 
     @extend_schema(
-        parameters=[csrf_header],
+        parameters=[csrf_header, forms.LanguageQuery],
         request=forms.PreferenceInput,
         responses={200: forms.PreferenceResponse, **PREFERENCE_WRITE_ERRORS},
     )
     def put(self, request):
+        self.location_query(request, forms.LanguageQuery)
         serializer = forms.PreferenceInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         return self.preference_response(

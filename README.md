@@ -64,7 +64,7 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Accounts API, Notifications outbox, and Locations model review**
+**Status: Accounts API, Notifications outbox, and GeoNames Locations catalog**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email registration is anonymous
@@ -76,8 +76,9 @@ integrations remain outside this checkpoint.
 The public root route `/` serves a minimal ServiceFlow landing page. The React
 routes `/login`, `/signup`, and `/app` are reserved for future development.
 The [Locations API](docs/api/locations.md) defines country and city lookup and an
-optional customer preference. Its schema and database tests are pending owner
-review. Customers can register, sign in, and use their account without a location.
+optional customer preference. The worldwide dataset is loaded by an explicit
+[GeoNames import](docs/engineering/geonames-import.md) after schema application.
+Customers can register, sign in, and use their account without a location.
 
 ## Native development on Ubuntu
 
@@ -114,8 +115,8 @@ and isolated Redis processes. See the
 [architecture and schema gates](docs/architecture/accounts.md#notifications-outbox)
 before applying or running schema-dependent tests.
 
-The [Locations review gate](docs/architecture/locations.md#schema-review-and-testing)
-covers its initial schema, isolated PostgreSQL tests, and optional demonstration data.
+The [Locations schema and testing guide](docs/architecture/locations.md#schema-review-and-testing)
+covers forward migrations, isolated PostgreSQL tests, and demonstration data.
 
 Use authenticated, per-instance Redis probes from the
 [native service guide](docs/engineering/native-services.md) for connectivity.

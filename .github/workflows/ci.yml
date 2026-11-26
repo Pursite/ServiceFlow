@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      geonames_rehearsal:
+        description: Rehearse the full GeoNames import in disposable PostgreSQL
+        type: boolean
+        default: false
   schedule:
     - cron: "38 4 * * 2"
 
@@ -100,6 +105,37 @@ jobs:
             printf '### %s\nInfrastructure or setup failure before a test report. Required lane blocked.\n' \
               "$TEST_LANE" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Remove the job-owned PostgreSQL container
+        if: always() && env.CI_POSTGRES_CONTAINER != ''
+        run: docker rm -f "$CI_POSTGRES_CONTAINER" >/dev/null
+
+  geonames-rehearsal:
+    name: GeoNames full-snapshot rehearsal
+    if: github.event_name == 'workflow_dispatch' && inputs.geonames_rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea5fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-backend
+      - name: Fetch snapshot and provision disposable upgrade target
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: bash scripts/ci/rehearse-geonames.sh
+      - name: Apply and rerun the snapshot on the verified target
+        env:
+          PYTHONPATH: backend
+          DJANGO_SETTINGS_MODULE: config.settings
+        run: |
+          set -euo pipefail
+          python scripts/ci/geonames-rehearsal.py check-identity "$GEO_REHEARSAL_DIR"
+          for phase in first second; do
+            /usr/bin/time -v timeout 19m python backend/manage.py import_geonames \
+              --source-dir "$GEO_REHEARSAL_DIR" --manifest "$GEO_REHEARSAL_DIR/manifest.json" \
+              --apply --expect-database serviceflow_test >"$GEO_REHEARSAL_DIR/$phase.json"
+          done
+          python scripts/ci/geonames-rehearsal.py check-import "$GEO_REHEARSAL_DIR"
       - name: Remove the job-owned PostgreSQL container
         if: always() && env.CI_POSTGRES_CONTAINER != ''
         run: docker rm -f "$CI_POSTGRES_CONTAINER" >/dev/null

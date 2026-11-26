@@ -133,7 +133,12 @@ def test_public_catalog_filtering_search_and_disambiguation(catalog, django_asse
 
     regions = client.get(reverse("locations_api:regions"), {"country": "de"}).json()
     assert [region["code"] for region in regions] == ["DE-BY", "DE-BE"]
-    assert regions[0]["country"] == {"code": "DE", "name": "Germany"}
+    assert regions[0]["country"] == {
+        "code": "DE",
+        "name": "Germany",
+        "display_name": "Germany",
+        "coverage": "not_imported",
+    }
     for country in ("GB", "FR"):
         assert client.get(reverse("locations_api:regions"), {"country": country}).json() == []
 

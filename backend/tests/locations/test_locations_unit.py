@@ -118,9 +118,15 @@ def test_saved_city_representation_keeps_metadata_when_parent_is_unavailable():
     assert available["city"] == {
         "id": BERLIN_ID,
         "name": "Berlin",
+        "display_name": "Berlin",
         "timezone": "Europe/Berlin",
-        "region": {"id": 1, "code": "DE-BE", "name": "Berlin"},
-        "country": {"code": "DE", "name": "Germany"},
+        "region": {"id": 1, "code": "DE-BE", "name": "Berlin", "display_name": "Berlin"},
+        "country": {
+            "code": "DE",
+            "name": "Germany",
+            "display_name": "Germany",
+            "coverage": "not_imported",
+        },
     }
     country.is_active = False
     assert PreferenceResponse(preference).data == {**available, "is_available": False}

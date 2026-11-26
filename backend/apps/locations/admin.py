@@ -10,7 +10,12 @@ class GeographicAdmin(admin.ModelAdmin):
         return False
 
     def get_readonly_fields(self, request, obj=None):
-        return self.stable_fields if obj is not None else ()
+        if obj is None:
+            return ()
+        source_fields = ("name", "name_en", "name_fa") if obj.source_managed else ()
+        if obj.source_managed and isinstance(obj, City):
+            source_fields += ("timezone",)
+        return self.stable_fields + source_fields
 
 
 @admin.register(Country)
@@ -34,9 +39,9 @@ class RegionAdmin(GeographicAdmin):
 
 @admin.register(City)
 class CityAdmin(GeographicAdmin):
-    stable_fields = ("id", "region")
+    stable_fields = ("id", "region", "fallback_country")
     list_display = ("name", "region", "timezone", "is_active")
-    list_filter = ("region__country", "is_active")
+    list_filter = ("region__country", "fallback_country", "is_active")
     list_select_related = ("region",)
     ordering = ("name", "id")
     search_fields = ("name", "region__name", "region__country__code")

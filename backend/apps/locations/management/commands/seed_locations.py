@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from ...geonames_source import DEMO_CITY_IDS, DEMO_CROSSWALK
 from ...models import City, Country, Region
 
 DATASET = Path(__file__).resolve().parents[2] / "data" / "demo_locations.json"
@@ -76,9 +77,12 @@ def read_dataset(path):
     return countries, regions, cities
 
 
-def ensure_record(model, lookup, values):
+def ensure_record(model, lookup, values, *, source_identity=None):
     record, created = model.objects.get_or_create(**lookup, defaults=values)
-    if any(getattr(record, field) != value for field, value in values.items()):
+    source_match = source_identity and all(
+        getattr(record, field) == value for field, value in source_identity.items()
+    )
+    if not source_match and any(getattr(record, field) != value for field, value in values.items()):
         raise CommandError(
             f"Existing {model._meta.verbose_name} conflicts with the location dataset."
         )
@@ -90,9 +94,19 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         countries, regions, cities = read_dataset(DATASET)
+        region_sources = {
+            f"DE-{suffix}": {"geonames_id": source_id, "geonames_admin1": token}
+            for suffix, token, source_id, _, _ in DEMO_CROSSWALK
+        }
+        city_sources = {city_id: source_id for source_id, city_id in DEMO_CITY_IDS.items()}
         with transaction.atomic():
             created_countries = sum(
-                ensure_record(Country, {"code": country.code}, {"name": country.name})[1]
+                ensure_record(
+                    Country,
+                    {"code": country.code},
+                    {"name": country.name},
+                    source_identity={"geonames_id": 2921044} if country.code == "DE" else None,
+                )[1]
                 for country in countries.values()
             )
             saved_regions = {}
@@ -105,6 +119,7 @@ class Command(BaseCommand):
                         "subdivision_suffix": region.subdivision_suffix,
                     },
                     {"name": region.name},
+                    source_identity=region_sources.get(code),
                 )
                 created_regions += created
             created_cities = sum(
@@ -116,6 +131,12 @@ class Command(BaseCommand):
                         "name": city.name,
                         "timezone": city.timezone,
                     },
+                    source_identity={
+                        "geonames_id": city_sources[city.id],
+                        "region_id": saved_regions[code].pk,
+                    }
+                    if city.id in city_sources
+                    else None,
                 )[1]
                 for city, code in cities.values()
             )
