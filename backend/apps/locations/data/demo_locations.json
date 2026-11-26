@@ -1,0 +1,15 @@
+{
+  "countries": [
+    {"code": "DE", "name": "Germany"}
+  ],
+  "regions": [
+    {"code": "DE-BE", "name": "Berlin"},
+    {"code": "DE-HH", "name": "Hamburg"},
+    {"code": "DE-BY", "name": "Bavaria"}
+  ],
+  "cities": [
+    {"source_id": "Q64", "name": "Berlin", "region": "DE-BE", "timezone": "Europe/Berlin"},
+    {"source_id": "Q1055", "name": "Hamburg", "region": "DE-HH", "timezone": "Europe/Berlin"},
+    {"source_id": "Q1726", "name": "Munich", "region": "DE-BY", "timezone": "Europe/Berlin"}
+  ]
+}

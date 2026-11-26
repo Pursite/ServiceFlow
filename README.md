@@ -51,8 +51,10 @@ ServiceFlow/
 │   ├── apps/
 │   │   ├── accounts/
 │   │   ├── common/
+│   │   ├── locations/
 │   │   └── notifications/
 │   ├── config/
+│   ├── templates/
 │   └── manage.py
 ├── .github/
 ├── scripts/ci/
@@ -62,7 +64,7 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Accounts API and Notifications outbox**
+**Status: Accounts API, Notifications outbox, and Locations model review**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email registration is anonymous
@@ -70,6 +72,12 @@ until verification. See the [Accounts API contract](docs/api/accounts.md).
 Accounts migration 0003 requires owner review and application on each target
 before running recovery or the PostgreSQL integration suite. Real provider
 integrations remain outside this checkpoint.
+
+The public root route `/` serves a minimal ServiceFlow landing page. The React
+routes `/login`, `/signup`, and `/app` are reserved for future development.
+The [Locations API](docs/api/locations.md) defines country and city lookup and an
+optional customer preference. Its schema and database tests are pending owner
+review. Customers can register, sign in, and use their account without a location.
 
 ## Native development on Ubuntu
 
@@ -92,19 +100,22 @@ on 5433, inspect the named cluster and run
 `pg_isready -h 127.0.0.1 -p 5433`. Use `showmigrations` once the intended
 database is reachable.
 
-## Accounts and Notifications verification
+## Backend verification
 
 Run `make check` for static checks and `make test` for the local unit and
 isolated Redis lanes. The [development tooling guide](docs/engineering/development.md#development-tooling)
 covers pre-commit setup and manual checks.
 
-The full suite requires approved Accounts and Notifications migrations on
-dedicated test databases. The committed worker and concurrency tests require
+The full suite requires approved Accounts, Locations, and Notifications
+migrations on dedicated test databases. The committed worker and concurrency tests require
 `serviceflow_test_notifications`. The Accounts Security commit/restart tests
 require `serviceflow_test_security`. Use each database's matching limited role
 and isolated Redis processes. See the
 [architecture and schema gates](docs/architecture/accounts.md#notifications-outbox)
 before applying or running schema-dependent tests.
+
+The [Locations review gate](docs/architecture/locations.md#schema-review-and-testing)
+covers its initial schema, isolated PostgreSQL tests, and optional demonstration data.
 
 Use authenticated, per-instance Redis probes from the
 [native service guide](docs/engineering/native-services.md) for connectivity.
@@ -133,6 +144,8 @@ Secrets and credentials must never be committed to version control.
 
 - [Accounts and Notifications architecture](docs/architecture/accounts.md)
 - [Accounts API reference](docs/api/accounts.md)
+- [Locations architecture and seed data](docs/architecture/locations.md)
+- [Locations API and signup integration](docs/api/locations.md)
 - [ADR 0006 Redis OTP and Notifications](docs/adr/0006-redis-otp-and-notifications.md)
 - [ADR 0007 Sessions and recovery](docs/adr/0007-accounts-session-assurance-and-recovery.md)
 - [Native development and test setup](docs/engineering/development.md)
