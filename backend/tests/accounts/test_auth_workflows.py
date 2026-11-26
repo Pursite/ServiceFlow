@@ -86,6 +86,7 @@ def test_anonymous_email_registration_is_session_bound_and_requires_commit(workf
     otp = browser.code(start)
     assert browser.get("auth/session").json()["state"] == "anonymous"
     assert browser.get("accounts/me").status_code == 403
+    assert browser.get("locations/me").status_code == 403
     assert (
         Browser().post("auth/email/verify", email=EMAIL, **otp).json()["error"]["code"]
         == "invalid_otp"
@@ -94,8 +95,12 @@ def test_anonymous_email_registration_is_session_bound_and_requires_commit(workf
     assert browser.post("auth/email/verify", email=EMAIL, **otp).status_code == 200
     assert browser.client.cookies["sessionid"].value != before
     assert browser.get("accounts/me").json()["has_verified_email"]
+    assert browser.get("locations/me").json()["city"] is None
     assert OtpRedemptionReceipt.objects.count() == 1
     assert Browser().post("auth/email/verify", email=EMAIL, **otp).status_code == 400
+    login_browser = Browser()
+    assert login_browser.post("auth/login/email", email=EMAIL, password=PASSWORD).status_code == 200
+    assert login_browser.get("locations/me").json()["city"] is None
 
 
 def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
@@ -105,6 +110,7 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
     assert browser.post("auth/phone/verify", phone_number=PHONE, **otp).status_code == 200
     browser.bootstrap()
     assert not browser.get("accounts/me").json()["has_usable_password"]
+    assert browser.get("locations/me").json()["city"] is None
     no_csrf = browser.client.patch(
         "/api/v1/accounts/me/",
         {"first_name": "Armin"},
@@ -118,6 +124,7 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
         HTTP_X_CSRFTOKEN=browser.token,
     )
     assert profile.json()["profile_complete"]
+    assert browser.get("locations/me").json()["city"] is None
     no_password = browser.post(
         "accounts/me/password/change",
         current_password=PASSWORD,
@@ -214,6 +221,7 @@ def test_phone_signup_password_set_changes_and_phone_recovery(workflow):
     )
     assert other.get("auth/session").json()["state"] == "anonymous"
     assert browser.get("accounts/me").status_code == 403
+    assert browser.get("locations/me").status_code == 403
 
 
 def test_verified_email_recovery_and_contact_replacement(workflow):

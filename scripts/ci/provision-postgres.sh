@@ -76,6 +76,12 @@ with connection.cursor() as cursor:
     if cursor.fetchone() != (expected, expected, 16, True, True, False, True):
         raise SystemExit("Refusing to migrate: CI database ownership, identity or freshness check failed.")
 PY
+if [[ -n "${GEO_REHEARSAL_DIR:-}" ]]; then
+  [[ "$database" == serviceflow_test && "$GEO_REHEARSAL_DIR" == "$RUNNER_TEMP"/geonames.* ]]
+  export CI_POSTGRES_CONTAINER="$container"
+  python backend/manage.py migrate locations 0001 --noinput
+  PYTHONPATH=backend DJANGO_SETTINGS_MODULE=config.settings python scripts/ci/geonames-rehearsal.py legacy-fixture "$GEO_REHEARSAL_DIR"
+fi
 python backend/manage.py migrate --noinput
 PYTHONPATH=backend DJANGO_SETTINGS_MODULE=config.settings python - <<'PY'
 import django
