@@ -1,0 +1,39 @@
+.tenant-shell {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 2rem clamp(1rem, 4vw, 3rem);
+  color: #202119;
+}
+
+.tenant-shell nav,
+.tenant-actions,
+.tenant-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: center;
+}
+
+.tenant-shell h1 { margin: 1.4rem 0 1rem; }
+.tenant-shell h2 { margin: 0 0 .9rem; }
+.tenant-shell [role="alert"], .tenant-warning { background: #fff1d7; padding: .9rem; border-radius: .5rem; }
+.tenant-shell section, .tenant-list li { background: #fff; border: 1px solid #d9dbce; border-radius: .8rem; padding: 1rem; margin: 1rem 0; }
+.tenant-shell form { display: grid; gap: .8rem; margin: .8rem 0; max-width: 36rem; }
+.tenant-shell label { display: grid; gap: .3rem; }
+.tenant-shell label:has(input[type=checkbox]) { display: flex; align-items: center; gap: .6rem; margin: .7rem 0; }
+.tenant-shell input, .tenant-shell textarea, .tenant-shell select, .tenant-shell button {
+  font: inherit;
+  border-radius: .4rem;
+  border: 1px solid #7e8372;
+  padding: .5rem .7rem;
+}
+.tenant-shell button { justify-self: start; background: #e9eddf; color: #202119; cursor: pointer; }
+.tenant-shell button[aria-pressed=true] { background: #283d26; color: white; }
+.tenant-shell button:disabled { opacity: .6; cursor: default; }
+.tenant-shell textarea { min-height: 4rem; resize: vertical; }
+.tenant-panel { min-width: 0; border: 0; padding: 0; margin: 0; }
+.tenant-list, .tenant-gallery { list-style: none; padding: 0; }
+.tenant-list li > span { display: block; margin: .3rem 0; }
+.tenant-gallery img { width: min(100%, 16rem); max-height: 10rem; object-fit: contain; border-radius: .4rem; }
+.tenant-gallery li { border-top: 1px solid #d9dbce; margin-top: 1rem; padding-top: 1rem; }
+.tenant-placeholder { padding: 1rem; background: #f1f2eb; }

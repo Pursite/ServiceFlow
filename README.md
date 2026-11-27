@@ -54,7 +54,8 @@ ServiceFlow/
 │   │   ├── catalog/
 │   │   ├── common/
 │   │   ├── locations/
-│   │   └── notifications/
+│   │   ├── notifications/
+│   │   └── tenants/
 │   ├── config/
 │   ├── templates/
 │   └── manage.py
@@ -67,7 +68,7 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, and Global Catalog**
+**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, Global Catalog, and Tenant onboarding**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email/password signup and login
@@ -89,6 +90,8 @@ The [Global Catalog API](docs/api/catalog.md) exposes platform-managed business
 categories, professions, and service templates in English and Persian. Apply
 the reviewed Catalog schema and use the [initialization runbook](docs/engineering/catalog-initialization.md)
 to publish the starter taxonomy. Platform staff can curate it in Django Admin.
+
+The [Tenant workspace](docs/product/business-onboarding.md) supports business registration, platform review, and team invitations. See the [Tenant operations guide](docs/engineering/tenant-operations.md) for private media, invitation maintenance, and isolated PostgreSQL setup.
 
 ## Native development on Ubuntu
 

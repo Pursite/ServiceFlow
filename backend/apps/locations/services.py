@@ -13,26 +13,19 @@ class InvalidSelection(ValueError):
         self.code = code
 
 
-@transaction.atomic
-def set_preference(actor, *, city_id, country=None):
-    user = lock_actor(actor)
-    candidate = active_cities().filter(pk=city_id).first()
-    if candidate is None:
-        raise InvalidSelection("city_id", "invalid_location")
-    country_id = candidate.country.pk
-    if country is not None and country != country_id:
-        raise InvalidSelection("country", "country_mismatch")
+def lock_city_hierarchy(*, city_id, country_id, region_id, active=True):
+    enabled = {"is_active": True} if active else {}
     # Publication and selection both lock the country before its children.
     locked_country = (
-        Country.objects.select_for_update(no_key=True).filter(pk=country_id, is_active=True).first()
+        Country.objects.select_for_update(no_key=True).filter(pk=country_id, **enabled).first()
     )
     if locked_country is None:
         raise InvalidSelection("city_id", "invalid_location")
     region = None
-    if candidate.region_id is not None:
+    if region_id is not None:
         region = (
             Region.objects.select_for_update(no_key=True)
-            .filter(pk=candidate.region_id, country_id=country_id, is_active=True)
+            .filter(pk=region_id, country_id=country_id, **enabled)
             .first()
         )
         if region is None:
@@ -42,14 +35,31 @@ def set_preference(actor, *, city_id, country=None):
         City.objects.select_for_update(no_key=True)
         .filter(
             pk=city_id,
-            is_active=True,
-            region_id=candidate.region_id,
-            fallback_country_id=candidate.fallback_country_id,
+            **enabled,
+            region_id=region_id,
+            fallback_country_id=country_id if region_id is None else None,
         )
         .first()
     )
     if city is None:
         raise InvalidSelection("city_id", "invalid_location")
+    return locked_country, region, city
+
+
+@transaction.atomic
+def set_preference(actor, *, city_id, country=None):
+    user = lock_actor(actor)
+    candidate = active_cities().filter(pk=city_id).first()
+    if candidate is None:
+        raise InvalidSelection("city_id", "invalid_location")
+    country_id = candidate.country.pk
+    if country is not None and country != country_id:
+        raise InvalidSelection("country", "country_mismatch")
+    locked_country, region, city = lock_city_hierarchy(
+        city_id=city_id,
+        country_id=country_id,
+        region_id=candidate.region_id,
+    )
     preference, _ = UserLocationPreference.objects.get_or_create(user=user, defaults={"city": city})
     changed = preference.city_id != city.id
     if region is not None:

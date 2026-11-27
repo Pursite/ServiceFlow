@@ -1,12 +1,13 @@
 import re
 from collections.abc import Mapping
 from enum import StrEnum
+from urllib.parse import urlsplit
 
 from django.template.loader import render_to_string
 
 from apps.common.contacts import normalize_email_address, normalize_phone_number
 
-from .contracts import ApprovedSMSTemplate, EmailMessage, SMSMessage
+from .contracts import INVITATION_TEMPLATES, ApprovedSMSTemplate, EmailMessage, SMSMessage
 
 SUPPORTED_LOCALES = frozenset({"en", "fa"})
 
@@ -99,6 +100,31 @@ def render_sms(
         return SMSMessage(**message, approved_template=ApprovedSMSTemplate(provider_id, variables))
     text = render_to_string(f"notifications/sms/{locale}/{template.value}.txt", context).strip()
     return SMSMessage(**message, text=text)
+
+
+def render_invitation_sms(*, delivery_id, destination, template, locale, app_name, landing_url):
+    url = urlsplit(landing_url)
+    if (
+        template not in INVITATION_TEMPLATES
+        or url.scheme not in {"https", "http"}
+        or not url.hostname
+        or url.username
+        or url.password
+        or url.query
+        or url.fragment
+        or url.path not in {"/app/invitations", "/signup"}
+        or any(char.isspace() for char in landing_url)
+    ):
+        raise ValueError("Invalid invitation message.")
+    context = _branding(locale, app_name)
+    context["landing_url"] = landing_url
+    return SMSMessage(
+        delivery_id=delivery_id,
+        destination=normalize_phone_number(destination),
+        locale=locale,
+        template=template,
+        text=render_to_string(f"notifications/sms/{locale}/{template}.txt", context).strip(),
+    )
 
 
 def render_email(

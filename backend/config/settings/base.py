@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.catalog.apps.CatalogConfig",
     "apps.locations.apps.LocationsConfig",
     "apps.notifications.apps.NotificationsConfig",
+    "apps.tenants.apps.TenantsConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -393,6 +394,22 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
     if security_enabled and not security.url:
         raise ImproperlyConfigured("Accounts Security requires REDIS_SECURITY_URL.")
     return {
+        "TENANT_INVITATION_ORIGIN": env.str("TENANT_INVITATION_ORIGIN", default=""),
+        "STORAGES": {
+            "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+            "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+            "tenant_media": {
+                "BACKEND": "django.core.files.storage.FileSystemStorage",
+                "OPTIONS": {
+                    "location": (
+                        env.str("TENANT_MEDIA_ROOT", default="")
+                        or PROJECT_ROOT / ".local" / "tenant-media"
+                    ),
+                    "file_permissions_mode": 0o600,
+                    "directory_permissions_mode": 0o700,
+                },
+            },
+        },
         "ACCOUNTS_REDIS_SECURITY_ENABLED": security_enabled,
         "REDIS_SECURITY": security,
         "REDIS_CACHE": cache,

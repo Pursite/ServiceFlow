@@ -137,6 +137,49 @@ export class AuthClient {
     this.csrfToken = token
   }
 
+  async tenantRequest<T>(path: string, options: {
+    method?: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+    body?: object
+    revision?: number
+    idempotencyKey?: string
+  } = {}): Promise<T> {
+    const url = new URL(path, window.location.origin)
+    const tenant = url.pathname.startsWith('/api/v1/tenants/')
+    if (url.origin !== window.location.origin || (!tenant && (
+      options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
+    ))) throw new AuthApiError('invalid_request')
+
+    const send = async () => {
+      const headers: Record<string, string> = { Accept: 'application/json' }
+      if (options.method) headers['X-CSRFToken'] = this.csrfToken ?? ''
+      if (options.revision !== undefined) headers['If-Match'] = '"' + options.revision + '"'
+      if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
+      const multipart = options.body instanceof FormData
+      if (options.body && !multipart) headers['Content-Type'] = 'application/json'
+      let response: Response
+      try {
+        response = await fetch(url.pathname + url.search, {
+          credentials: 'include', cache: 'no-store', redirect: 'error', headers,
+          method: options.method ?? 'GET',
+          body: multipart ? options.body as FormData : options.body === undefined ? undefined : JSON.stringify(options.body),
+        })
+      } catch {
+        throw new AuthApiError('network_error')
+      }
+      const body: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined)
+      if (!response.ok) throw readError(response, body)
+      return body as T
+    }
+    if (options.method && !this.csrfToken) await this.refreshCsrf()
+    try {
+      return await send()
+    } catch (error) {
+      if (!options.method || !(error instanceof AuthApiError) || error.code !== 'csrf_failed') throw error
+      await this.refreshCsrf()
+      return send()
+    }
+  }
+
   private async post(path: string, expected: number, body: object, retryAfterCsrfRejection = true) {
     if (!this.csrfToken) await this.refreshCsrf()
     try {

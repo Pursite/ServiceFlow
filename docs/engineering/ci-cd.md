@@ -36,6 +36,11 @@ verify their own ephemeral databases and roles.
 
 ## Isolation and troubleshooting
 
+Tenant API, lifecycle, and concurrency tests use the existing PostgreSQL
+lane. Committed concurrency fixtures remove only their own rows. Tenant
+delivery tests use fake providers or sealed delivery records and never
+send through a production provider. [Tenant operations](tenant-operations.md)
+
 Each PostgreSQL lane starts a fresh PostgreSQL 16 container pinned by digest
 inside the hosted runner. It generates per-job credentials, uses a random
 loopback host port, and verifies role, owner, major version, and connection

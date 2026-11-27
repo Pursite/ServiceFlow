@@ -1,0 +1,102 @@
+# Shared-schema Tenant foundation
+
+Tenants owns the business boundary for private workspaces, memberships, staff
+profiles, invitations and consent, business addresses, media, and publication.
+Accounts continues to own users, verified identity, and sessions. Catalog owns
+business categories and professions. Locations owns geographic references.
+Notifications owns encrypted provider delivery. The tenant UUID is a stable
+public identifier. Commercial roles live on Membership and grant no Django
+Admin or Accounts privileges.
+
+## Model relationships
+
+Tenant combines the business profile and lifecycle. It has zero or one
+BusinessLocation, a protected category, many members and invitations, and up to
+six BusinessImage records. Membership uniquely relates Tenant and User, and
+has one StaffProfile. The protected StaffProfession join preserves references
+to deactivated professions. An Invitation has one inviter, optional protected
+recipient and accepted-member references, and one or more delivery generations.
+The first intent is written in the same transaction as the invitation.
+BusinessImage attaches one processed TenantMediaObject. Durable command
+receipts handle replays. TenantAuditEvent records append-only business events
+with server-generated correlation IDs and minimal metadata.
+
+The database enforces membership uniqueness, at most one active owner, one
+pending invitation per tenant/destination, unique delivery generations,
+profession pairs, receipt keys, coordinate pairing and bounds, complete
+profile values, valid state, six image positions, and at most one cover.
+Services enforce the presence of an owner and complete geographic address,
+cross-tenant FK consistency, lifecycle, and authorization. Current writes use
+protected historical references. The supported removal operation deactivates
+a member and retains the historical Membership and StaffProfile.
+
+## Authorization and publication
+
+| Capability | Owner | Manager | Employee |
+| --- | --- | --- | --- |
+| Edit business identity, category, mode, timezone, submit and archive | Yes | — | — |
+| Edit description, public contact, physical location, media | Yes | Yes | — |
+| Invite, revoke and resend | Managers and employees | Employees only | — |
+| Manage member lifecycle | Non-owners | Employees, when provider flag is off | Can leave when provider flag is off |
+| Change role | Manager ↔ Employee | — | — |
+| Edit professional name and biography | Team and self | Employees and self | Self |
+| Assign professions or change provider eligibility | Yes | — | — |
+| Access owner audit projection | Yes | — | — |
+
+Every private read scopes from the current active membership. Action services
+lock and recheck the stored public session, tenant state, current membership,
+and scoped target. Nested IDs cannot select another tenant's data. Platform
+moderation uses a separate permission and read-only Admin review screens.
+Moderators approve, reject, suspend or restore through explicit state commands.
+The public projection requires APPROVED at selection time. It exposes only
+business details and non-identifying professional specializations. Account
+identifiers, invitation records, and audit records remain private.
+
+The owner owns one or more independent businesses. Starting a Team business
+requires no other members. Solo-to-Team conversion preserves all rows. An
+incomplete draft may revert to Solo before accepting other memberships, once
+all active invitations are resolved. A completed Team cannot revert to Solo
+in this release. Reactivation requires a newly accepted invitation and
+preserves the member's historical identity. Explicit owner role changes
+preserve eligibility and revoke invitations the changed role cannot support.
+
+## Locks and Bookings release gate
+
+Acquire relevant phone ownership advisory locks first in the existing Accounts
+order, then Accounts user rows in primary-key order, session, tenant, and
+scoped child rows. Geography follows the Locations Country → Region → City
+lock order shared with the importer. Invitation revocation and consent use the
+same tenant lock. Notification claims release their first delivery row lock
+before acquiring domain locks for the authenticated invitation guard and
+persisted submission start. Provider I/O occurs after that transaction.
+Media storage reserves independently, writes under its own row lock, then
+reattaches in a new tenant-locked transaction.
+
+Only the owner can set provider eligibility, which starts disabled even for
+the owner. Profession and role changes grant no eligibility or availability.
+Membership removal calls the same obligation gate. Manager removal and
+departure require the provider flag to be disabled first. Account-security
+revocation and platform moderation can still restrict access independently.
+
+A provider may be disabled today because Bookings is absent. Installing
+`apps.bookings` without wiring the authoritative check makes the transition
+fail closed. Bookings cannot ship before integrating the gate. Provider
+disablement, membership removal, and archival must check unresolved obligations
+under the same locks used for booking creation, holds, and payment confirmation.
+Lock provider Accounts rows before Tenant, Membership, and StaffProfile.
+Check only obligations for the affected tenant/provider. Cross-tenant
+availability can separately use the global provider identity for overlap
+protection. Future and overdue unresolved confirmations, in-progress
+appointments, and live capacity-reserving holds and payment obligations
+block removal. Completed, cancelled, authoritatively expired, and finalized
+no-show obligations are terminal. A past start time does not make an
+unresolved booking terminal.
+
+Return `409 provider_has_active_bookings` on conflict. Preserve the enabled
+flag and existing bookings. A failure reading authoritative booking state is
+a safe failure, never an empty result. No lifecycle transition automatically
+cancels, refunds, or reassigns an appointment. Later a drain state can stop
+new bookings while existing obligations finish. Tenant-owned Catalog services
+will hold actual pricing, duration and staff-service eligibility. Operational
+timezone, approved publication, schedule, capacity and service configuration
+remain separate prerequisites for future booking readiness.

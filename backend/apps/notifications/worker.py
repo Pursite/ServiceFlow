@@ -13,7 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .adapters import ProviderUnavailable, provider_for_route
-from .contracts import DeliveryGuardRequest, DeliveryOutcome, GuardDecision
+from .contracts import INVITATION_TEMPLATES, DeliveryGuardRequest, DeliveryOutcome, GuardDecision
 from .crypto import DeliveryKeyUnavailable, InvalidPayload, decrypt_message
 from .models import (
     CLAIMED_STATES,
@@ -239,7 +239,9 @@ def _record_outcome(row, outcome, now):
         _finish(row, State.FAILED, outcome, now)
 
 
-def process_delivery(delivery_id, *, check_guard, resolve_provider=provider_for_route):
+def process_delivery(
+    delivery_id, *, check_guard, resolve_provider=provider_for_route, check_invitation=None
+):
     if transaction.get_connection().in_atomic_block:
         raise RuntimeError("Delivery must run outside a PostgreSQL transaction.")
     row = _claim(delivery_id)
@@ -260,7 +262,8 @@ def process_delivery(delivery_id, *, check_guard, resolve_provider=provider_for_
         _resolve_claim(row, code="provider_unavailable", alert=True)
         return
 
-    if row.guard_ref is not None:
+    invitation = row.template in INVITATION_TEMPLATES
+    if row.guard_ref is not None and not invitation:
         decision = check_guard(
             DeliveryGuardRequest(
                 delivery_id=row.id,
@@ -277,7 +280,29 @@ def process_delivery(delivery_id, *, check_guard, resolve_provider=provider_for_
             _resolve_claim(row, code="guard_unavailable")
             return
 
-    started = _mark_started(row, provider)
+    if invitation:
+        if check_invitation is None or row.guard_ref is None:
+            _resolve_claim(row, code="guard_unavailable", alert=True)
+            return
+        with transaction.atomic():
+            decision = check_invitation(
+                DeliveryGuardRequest(
+                    delivery_id=row.id,
+                    guard_ref=row.guard_ref,
+                    channel=row.channel,
+                    expires_at=row.expires_at,
+                    recipient=message.destination,
+                )
+            )
+            if decision == GuardDecision.CANCEL:
+                _resolve_claim(row, state=State.CANCELLED, code="guard_cancelled")
+                return
+            if decision != GuardDecision.SEND:
+                _resolve_claim(row, code="guard_unavailable")
+                return
+            started = _mark_started(row, provider)
+    else:
+        started = _mark_started(row, provider)
     if started is None:
         return
     now = timezone.now()

@@ -8,7 +8,12 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from .adapters import delivery_route
-from .contracts import NoticeMessageContext, OtpMessageContext
+from .contracts import (
+    INVITATION_TEMPLATES,
+    InvitationMessageContext,
+    NoticeMessageContext,
+    OtpMessageContext,
+)
 from .crypto import (
     FORMAT_VERSION,
     DeliveryKeyUnavailable,
@@ -17,7 +22,7 @@ from .crypto import (
     transport_payload,
 )
 from .models import Channel, Locale, NotificationDedupe, NotificationDelivery
-from .rendering import EmailTemplate, render_email, render_sms
+from .rendering import EmailTemplate, render_email, render_invitation_sms, render_sms
 
 
 class NotificationDedupeConflict(Exception):
@@ -33,6 +38,8 @@ def _build_message(delivery, recipient, context):
         "locale": delivery.locale,
         "app_name": context.app_name,
     }
+    if isinstance(context, InvitationMessageContext):
+        return render_invitation_sms(**common, landing_url=context.landing_url)
     if delivery.channel == Channel.EMAIL and delivery.template == EmailTemplate.SECURITY_NOTICE:
         if not isinstance(context, NoticeMessageContext):
             raise ValueError("Security notice requires its typed context.")
@@ -95,7 +102,12 @@ def enqueue_notification(
         for value in (correlation_id, dedupe_key, guard_ref, delivery_id)
     ):
         raise ValueError("Notification references must be UUIDs.")
-    if not isinstance(context, (OtpMessageContext, NoticeMessageContext)):
+    invitation = isinstance(context, InvitationMessageContext)
+    if invitation != (template in INVITATION_TEMPLATES):
+        raise ValueError("Invitation template requires its typed context.")
+    if invitation and (channel != Channel.SMS or guard_ref is None or dedupe_key is None):
+        raise ValueError("Invitation delivery requires SMS, a guard and a dedupe key.")
+    if not isinstance(context, (OtpMessageContext, NoticeMessageContext, InvitationMessageContext)):
         raise ValueError("A typed notification context is required.")
     if isinstance(context, OtpMessageContext) and guard_ref is None:
         raise ValueError("OTP notifications require a guard reference.")
@@ -104,7 +116,9 @@ def enqueue_notification(
     now = timezone.now()
     if not isinstance(expires_at, datetime) or timezone.is_naive(expires_at):
         raise ValueError("Notification expiry must include a timezone.")
-    maximum = timedelta(minutes=5) if guard_ref is not None else timedelta(hours=1)
+    maximum = (
+        timedelta(minutes=5) if guard_ref is not None and not invitation else timedelta(hours=1)
+    )
     if expires_at > now + maximum:
         raise ValueError("Notification expiry is outside the allowed lifetime.")
 
