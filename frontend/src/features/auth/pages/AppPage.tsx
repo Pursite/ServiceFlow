@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Notice, PrimaryButton } from '../../../components/auth/controls'
 import { errorMessage } from '../api/errors'
+import { AccountSecurity } from '../components/AccountSecurity'
 import { FormHeader } from '../components/content'
 import { useSession } from '../hooks/session-context'
 
@@ -25,6 +26,7 @@ export function AppPage({ profileComplete }: { profileComplete: boolean }) {
           ? 'You’re signed in.'
           : 'You’re signed in. Add your name and a verified phone number to complete your profile.'}
       </FormHeader>
+      <AccountSecurity />
       {error && <Notice>{error}</Notice>}
       <PrimaryButton type="button" pending={busy} onClick={() => void signOut()}>
         {busy ? 'Signing Out…' : 'Sign Out'}

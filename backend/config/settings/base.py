@@ -109,6 +109,13 @@ CELERY_TASK_SOFT_TIME_LIMIT = 12
 CELERY_TASK_TIME_LIMIT = 15
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+SPECTACULAR_SETTINGS = {
+    "ENUM_NAME_OVERRIDES": {
+        "PasswordReauthPurpose": ["change_phone"],
+        "PhoneReauthPurpose": ["change_phone", "set_password"],
+    },
+}
+
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 LOGGING = {
     "version": 1,
@@ -323,6 +330,9 @@ def _email_and_sms_settings(env, *, mode):
         "SMS_SENDER_ID": sms.sender_id,
         "SMS_API_BASE_URL": sms.api_base_url,
         "SMS_TIMEOUT_SECONDS": sms.timeout,
+        "ACCOUNTS_PHONE_RECOVERY_ENABLED": env.bool(
+            "ACCOUNTS_PHONE_RECOVERY_ENABLED", default=False
+        ),
         "NOTIFICATIONS_DISPATCH_ENABLED": env.bool("NOTIFICATIONS_DISPATCH_ENABLED", default=False),
     }
 

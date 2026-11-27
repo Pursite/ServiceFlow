@@ -1,23 +1,19 @@
 # ServiceFlow authentication frontend
 
-The React SPA publicly offers email/password sign-in, email registration with
-code verification, and password recovery by email. The protected `/app` shows
-the signed-in placeholder or profile completion prompt based on Django's
-session response.
+Email/password signup and sign-in open a session without an OTP. The SPA
+confirms that session before opening `/app`. Its Account Security panel supports
+email edits and ordinary password changes with the current password, plus
+optional email verification to enable Email Recovery.
 
 ## Phone OTP availability
 
-The phone option remains visible while public phone OTP sign-in, phone-first
-registration, and SMS password recovery are paused. The method control
-announces availability on focus and shows the same message on hover or tap.
-The frontend also gates phone/SMS start, verify, and resend before sending an
-API request. Django continues to serve the existing endpoints, and email
-verification and recovery remain available.
-
-To re-enable phone OTP, set `phoneOtpPublicEnabled` to `true` in
-[`src/features/auth/availability.ts`](src/features/auth/availability.ts), rebuild
-the frontend, and reload open clients. This flag ships with the frontend bundle.
-The automated tests exercise both flag settings with mocked API responses.
+The Phone OTP Login and Signup option is visible and unavailable by default.
+To enable those two public flows, set `phoneOtpPublicEnabled` to `true` in
+[`availability.ts`](src/features/auth/availability.ts) and rebuild the frontend.
+Phone Recovery is independent. Forgot Password reads configured Email and
+Phone availability from Django. Each eligible verified contact can be used
+when its route is available. Users with neither verified contact cannot
+self-recover. See [delivery setup](../docs/engineering/authentication-delivery.md).
 
 ## Local development
 
@@ -35,8 +31,9 @@ npm --prefix frontend run dev
 ```
 
 Open `http://127.0.0.1:5173/login`. Vite listens on `127.0.0.1:5173` and proxies
-`/api` to Django at `http://127.0.0.1:8001` without rewriting the path. Use the
-same loopback hostname throughout. The Django landing placeholder remains
+`/api` to Django at `http://127.0.0.1:8001` without rewriting the path. Open Django Admin separately at
+`http://localhost:8001/admin/` so the browser keeps the Admin cookie off the
+public SPA host. Different ports on one hostname share the cookie boundary. The Django landing placeholder remains
 available at `http://127.0.0.1:8001/`.
 
 ### Proxy, cookies, and CSRF
@@ -57,19 +54,10 @@ before rendering a protected route. An explicit CSRF rejection can cause one
 retry after a fresh bootstrap. Ambiguous failures trigger a session check
 without replaying the mutation.
 
-The default proxy was checked against the running development server with
-an anonymous session GET. The CSRF bootstrap and rejection checks used the
-same proxy behavior with an isolated Django process, in-memory sessions,
-and a disabled database connection. A matching origin, cookie, and masked
-token reached serializer validation. Missing tokens and foreign origins
-returned `403 csrf_failed`, and both cookies had the expected flags.
-Frontend and browser workflow checks use controlled API responses.
-
-For a future production deployment, serve the built SPA and Django APIs
-under one HTTPS origin. Forward `/api/` to Django and configure SPA history
-fallback for the React routes. The development Vite proxy applies only to
-local development. Django's production cookie and proxy configuration comes
-from its existing production settings.
+In production, serve the SPA and public API on one HTTPS hostname and
+Django Admin on a separate HTTPS hostname. Restrict Admin routes at ingress,
+keep the session and CSRF cookies host-only, and configure trusted proxy
+headers and explicit hosts. The Vite proxy is for local development.
 
 ## Accounts API
 
@@ -83,15 +71,21 @@ These paths are relative to the SPA origin. The
 | GET | `/api/v1/account/auth/session/` |
 | POST | `/api/v1/account/auth/login/email/` |
 | POST | `/api/v1/account/auth/register/email/` |
-| POST | `/api/v1/account/auth/email/verify/` |
-| POST | `/api/v1/account/auth/email/resend/` |
 | POST | `/api/v1/account/auth/phone/start/` |
 | POST | `/api/v1/account/auth/phone/verify/` |
 | POST | `/api/v1/account/auth/phone/resend/` |
+| GET | `/api/v1/account/auth/password/recovery/options/` |
 | POST | `/api/v1/account/auth/password/recovery/start/` |
 | POST | `/api/v1/account/auth/password/recovery/verify/` |
 | POST | `/api/v1/account/auth/password/recovery/resend/` |
+| POST | `/api/v1/account/auth/password/recovery/complete/` |
 | POST | `/api/v1/account/auth/logout/` |
+| GET | `/api/v1/account/me/` |
+| POST | `/api/v1/account/me/email/change/` |
+| POST | `/api/v1/account/me/email/ownership/{start,resend,verify}/` |
+| POST | `/api/v1/account/me/password/change/` |
+| POST | `/api/v1/account/me/reauth/phone/{start,resend,verify}/` |
+| POST | `/api/v1/account/me/password/set/` |
 
 Django's Locations routes remain under `/api/v1/locations/`.
 
@@ -103,7 +97,8 @@ and resets only the verification input and related feedback. The
 `expires_in` is an upper bound on code lifetime. The API can return the
 same error for expired, invalid, and exhausted codes. An accepted request
 acknowledges submission and may produce a delivery. Password recovery
-returns the browser to an anonymous session and requires a fresh sign-in.
+opens the password form after OTP verification. The short-lived proof authorizes
+a single reset and the SPA returns to Login after completion.
 
 Verification receipts, OTPs, passwords, and masked CSRF tokens stay in
 memory. Refreshing the page restores the cookie-backed session and
@@ -118,7 +113,8 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-The production assets are written to `frontend/dist/`.
+The production assets are written to `frontend/dist/`. The required frontend
+CI job runs the same checks on Node 24.
 
 ## Shared visual asset
 

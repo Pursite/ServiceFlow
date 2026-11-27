@@ -37,17 +37,17 @@ def test_envelope_failure_stops_before_guard_or_provider(monkeypatch, error, cod
 
 
 def test_local_route_refuses_real_providers(settings):
-    from apps.notifications.adapters import ProviderUnavailable, resolve_local_provider
+    from apps.notifications.adapters import ProviderUnavailable, provider_for_route
     from apps.notifications.provider_settings import SMTP_EMAIL_BACKEND
 
     settings.EMAIL_BACKEND = SMTP_EMAIL_BACKEND
     settings.EMAIL_ENABLED = True
     with pytest.raises(ProviderUnavailable):
-        resolve_local_provider("test-email")
+        provider_for_route("test-email")
     settings.SMS_PROVIDER = "real-sms"
     settings.SMS_ENABLED = True
     with pytest.raises(ProviderUnavailable):
-        resolve_local_provider("fake-sms")
+        provider_for_route("fake-sms")
 
 
 def test_celery_task_checks_flag_and_accepts_only_uuid(settings, monkeypatch):

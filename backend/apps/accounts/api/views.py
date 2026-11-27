@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from ..models import RecoveryPurpose
 from ..services import (
     authentication,
-    identity_changes,
+    password_recovery,
     profile,
     registration,
 )
@@ -107,6 +107,15 @@ csrf_header = OpenApiParameter(
 )
 
 
+class RecoveryOptionsView(AccountsView):
+    permission_classes = (permissions.AllowAny,)
+    serializer_class = forms.RecoveryOptionsResponse
+
+    @extend_schema(responses=forms.RecoveryOptionsResponse)
+    def get(self, request):
+        return Response(password_recovery.options())
+
+
 class ProfileView(AccountsView, RetrieveUpdateAPIView):
     http_method_names = ["get", "patch", "head", "options"]
     serializer_class = forms.ProfileResponse
@@ -177,24 +186,24 @@ def action(
 def anonymous_flow(request, *, operation, purpose=None, **data):
     contact = data.pop("email", None) or data.pop("phone_number", None)
     if purpose is None:
-        purpose = {
-            "email": RecoveryPurpose.EMAIL,
-            "sms": RecoveryPurpose.PHONE,
-        }[data.pop("channel")]
+        channel = data.pop("channel")
+        purpose = password_recovery.RECOVERY_CHANNELS[channel]
+        if operation != registration.verify:
+            password_recovery.check_recovery_delivery(channel, contact)
     result = operation(request, purpose, contact, **data)
-    if operation == registration.verify:
-        return None if purpose in RecoveryPurpose.values else session_data(result)
+    if operation == registration.verify and purpose not in RecoveryPurpose.values:
+        return session_data(result)
     return result
 
 
-@sensitive_variables()
-def contact_flow(request, *, purpose, **data):
-    contact = data.pop("email", None) or data.pop("phone_number", None)
-    return identity_changes.change_contact(request, purpose, contact, **data)
-
-
 def anonymous_action(name, form, operation, purpose=None, *, status=202):
-    response = {202: forms.FlowResponse, 200: forms.SessionResponse, 204: None}[status]
+    response = (
+        forms.FlowResponse
+        if status == 202
+        else forms.ProofResponse
+        if purpose is None
+        else forms.SessionResponse
+    )
     return action(
         name,
         form,
@@ -202,15 +211,4 @@ def anonymous_action(name, form, operation, purpose=None, *, status=202):
         access="anonymous",
         status=status,
         response=response,
-    )
-
-
-def contact_action(name, form, purpose, *, verify=False):
-    return action(
-        name,
-        form,
-        partial(contact_flow, purpose=purpose),
-        status=200 if verify else 202,
-        response=forms.ProfileResponse if verify else forms.QueuedResponse,
-        representation=(lambda user: forms.ProfileResponse(user).data) if verify else None,
     )

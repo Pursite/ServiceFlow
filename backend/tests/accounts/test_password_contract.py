@@ -29,9 +29,9 @@ FLOWS = (
         "new_password",
     ),
     (
-        "verify-recovery",
-        serializers.RecoveryVerifyInput,
-        {"channel": "email", **CONTACT, **OTP},
+        "complete-recovery",
+        serializers.RecoveryCompleteInput,
+        {"channel": "email", "flow_id": OTP["flow_id"], "proof": "A" * 43},
         "new_password",
     ),
 )
@@ -95,5 +95,10 @@ def test_openapi_requires_write_only_confirmation_only_on_password_creation_rout
         assert {chosen, "confirm_password"} <= set(model["required"])
         assert model["properties"][chosen]["writeOnly"]
         assert model["properties"]["confirm_password"]["writeOnly"]
-    for form in (serializers.EmailLoginInput, serializers.PasswordReauthInput):
+    for form in (
+        serializers.EmailLoginInput,
+        serializers.PasswordReauthInput,
+        serializers.RecoveryVerifyInput,
+        serializers.EmailChangeInput,
+    ):
         assert "confirm_password" not in form().fields

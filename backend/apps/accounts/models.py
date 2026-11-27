@@ -50,14 +50,8 @@ class User(AbstractUser):
                     | (
                         Q(email__isnull=False, email=Lower(Trim("email")), email__contains="@")
                         & (
-                            Q(
-                                email_verified_at__isnull=False,
-                                email_confirmation_expires_at__isnull=True,
-                            )
-                            | Q(
-                                email_verified_at__isnull=True,
-                                email_confirmation_expires_at__isnull=False,
-                            )
+                            Q(email_confirmation_expires_at__isnull=True)
+                            | Q(email_verified_at__isnull=True)
                         )
                     )
                 ),
@@ -108,6 +102,26 @@ class User(AbstractUser):
         return self.email is not None and self.email_verified_at is not None
 
     @property
+    def has_permanent_email(self):
+        return self.email is not None and self.email_confirmation_expires_at is None
+
+    def password_recovery_contact(self, purpose):
+        if (
+            not self.is_active
+            or self.is_staff
+            or self.is_superuser
+            or self.retired_at is not None
+            or self.email_confirmation_expires_at is not None
+            or not self.has_usable_password()
+        ):
+            return None
+        if purpose == RecoveryPurpose.EMAIL and self.has_verified_email:
+            return self.email
+        if purpose == RecoveryPurpose.PHONE and self.has_verified_phone:
+            return self.phone_number
+        return None
+
+    @property
     def has_verified_phone(self):
         return self.phone_number is not None and self.phone_verified_at is not None
 
@@ -144,13 +158,28 @@ class RecoveryPurpose(models.TextChoices):
     PHONE = "reset_password_phone", "Recover password by verified phone"
 
 
-RECEIPT_PURPOSES = [*ChallengePurpose.choices, *RecoveryPurpose.choices]
+VERIFY_EMAIL_OWNER = "verify_email_owner"
+RECEIPT_PURPOSES = [
+    *ChallengePurpose.choices,
+    *RecoveryPurpose.choices,
+    (VERIFY_EMAIL_OWNER, "Verify current email ownership"),
+]
 
 
 class ProofPurpose(models.TextChoices):
     CHANGE_PHONE = "change_phone", "Attach or replace phone"
     CHANGE_EMAIL = "change_email", "Attach or replace email"
     SET_PASSWORD = "set_password", "Set password"
+    RESET_EMAIL = "reset_email", "Complete password reset by email"
+    RESET_PHONE = "reset_phone", "Complete password reset by phone"
+
+
+PUBLIC_REAUTH_PURPOSES = (ProofPurpose.CHANGE_PHONE, ProofPurpose.SET_PASSWORD)
+LEGACY_REAUTH_PURPOSES = (
+    ProofPurpose.CHANGE_PHONE,
+    ProofPurpose.CHANGE_EMAIL,
+    ProofPurpose.SET_PASSWORD,
+)
 
 
 class ChallengeState(models.TextChoices):
@@ -185,7 +214,11 @@ class OTPChallenge(models.Model):
     )
     security_version = models.PositiveBigIntegerField(null=True, blank=True)
     reservation_expires_at = models.DateTimeField(null=True, blank=True)
-    proof_purpose = models.CharField(max_length=16, choices=ProofPurpose, blank=True)
+    proof_purpose = models.CharField(
+        max_length=16,
+        choices=[(purpose.value, purpose.label) for purpose in LEGACY_REAUTH_PURPOSES],
+        blank=True,
+    )
     # Retained for an authorized resend, including a bounded expiry-only grace window.
     destination_ciphertext = models.BinaryField(null=True, editable=False)
     destination_nonce = models.BinaryField(max_length=12, null=True, editable=False)
@@ -257,7 +290,10 @@ class OTPChallenge(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(purpose=ChallengePurpose.REAUTH_PHONE, proof_purpose__in=ProofPurpose.values)
+                    Q(
+                        purpose=ChallengePurpose.REAUTH_PHONE,
+                        proof_purpose__in=[purpose.value for purpose in LEGACY_REAUTH_PURPOSES],
+                    )
                     | (~Q(purpose=ChallengePurpose.REAUTH_PHONE) & Q(proof_purpose=""))
                 ),
                 name="accounts_otp_proof_purpose_ck",

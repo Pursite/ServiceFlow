@@ -40,7 +40,11 @@ from django.utils import timezone
         "password-set",
         "password-change",
         "start-phone-change",
-        "verify-email-change",
+        "change-email",
+        "start-email-ownership",
+        "resend-email-ownership",
+        "verify-email-ownership",
+        "complete-recovery",
         "reauth-password",
     ),
 )
@@ -90,7 +94,7 @@ def test_same_origin_csrf_reaches_the_login_service(csrf_client, monkeypatch):
 
     monkeypatch.setattr(authentication, "authorize_action", lambda *args: None)
     monkeypatch.setattr(authentication, "authenticate", login)
-    monkeypatch.setattr(authentication, "establish_session", lambda *args: None)
+    monkeypatch.setattr(authentication, "establish_session", lambda *args, **kwargs: None)
     for origin, credential, expected in (
         ("https://foreign.example", token, 403),
         ("http://testserver", "x" * 64, 403),
@@ -199,17 +203,18 @@ def test_recovery_purposes_expand_receipts_only_and_are_bound_in_the_digest():
     legacy = dict(OTPChallenge._meta.get_field("purpose").choices)
     receipt = dict(OtpRedemptionReceipt._meta.get_field("purpose").choices)
     assert legacy.keys() == set(ChallengePurpose.values)
-    assert receipt.keys() - legacy.keys() == set(RecoveryPurpose.values)
+    assert receipt.keys() - legacy.keys() == {*RecoveryPurpose.values, "verify_email_owner"}
     key = b"test key"
     challenge = uuid4()
     common = ("1" * 64, "2" * 64)
     contexts = [
         OtpContext(RecoveryPurpose.EMAIL, *common),
         OtpContext(RecoveryPurpose.PHONE, *common),
+        OtpContext("verify_email_owner", *common),
         OtpContext(ChallengePurpose.REAUTH_PHONE, *common, proof_purpose="change_phone"),
         OtpContext(ChallengePurpose.REAUTH_PHONE, *common, proof_purpose="set_password"),
     ]
-    assert len({otp_digest(key, challenge, context, "012345") for context in contexts}) == 4
+    assert len({otp_digest(key, challenge, context, "012345") for context in contexts}) == 5
 
 
 def test_forward_migration_preserves_the_historical_otp_schema():
@@ -226,6 +231,10 @@ def test_forward_migration_preserves_the_historical_otp_schema():
     old_choices = dict(old_receipt._meta.get_field("purpose").choices)
     new_choices = dict(new_receipt._meta.get_field("purpose").choices)
     assert new_choices == {**old_choices, **dict(RecoveryPurpose.choices)}
+    updated = loader.project_state([("accounts", "0004_password_first_authentication")])
+    assert after.models["accounts", "otpchallenge"] == updated.models["accounts", "otpchallenge"]
+    receipt = updated.apps.get_model("accounts", "OtpRedemptionReceipt")
+    assert "verify_email_owner" in dict(receipt._meta.get_field("purpose").choices)
 
 
 def test_default_backend_is_the_serviceflow_backend():
@@ -264,7 +273,7 @@ def test_full_session_rejects_missing_and_restricted_assurance():
 @pytest.mark.parametrize(
     ("identity", "assurance", "public_state", "registration_status"),
     (
-        ("anonymous", None, "anonymous", 202),
+        ("anonymous", None, "anonymous", 201),
         ("public", "full", "authenticated", 403),
         ("public", None, "anonymous", 403),
         ("public", "restricted", "anonymous", 403),
@@ -297,8 +306,8 @@ def test_signup_browser_session_boundary(
     session_url = reverse("accounts_api:session")
     csrf_url = reverse("accounts_api:csrf")
     register_url = reverse("accounts_api:register-email")
-    receipt = {"flow_id": str(uuid4()), "challenge_id": str(uuid4()), "expires_in": 300}
-    register = Mock(return_value=receipt)
+    session = {"state": "authenticated", "profile_complete": False}
+    register = Mock(return_value=User())
     monkeypatch.setitem(resolve(register_url).func.view_initkwargs, "handler", register)
     response = client.get(session_url)
     assert response.status_code == 200
@@ -321,7 +330,7 @@ def test_signup_browser_session_boundary(
     response = client.post(register_url, payload, content_type="application/json", **headers)
     assert response.status_code == registration_status
     if identity == "anonymous":
-        assert response.json() == receipt
+        assert response.json() == session
         register.assert_called_once()
         return
 
@@ -343,6 +352,6 @@ def test_signup_browser_session_boundary(
         headers["HTTP_X_CSRFTOKEN"] = client.get(csrf_url).json()["csrf_token"]
         assert client.get(session_url).json() == {"state": "anonymous", "profile_complete": None}
         response = client.post(register_url, payload, content_type="application/json", **headers)
-        assert response.status_code == 202
-        assert response.json() == receipt
+        assert response.status_code == 201
+        assert response.json() == session
         register.assert_called_once()

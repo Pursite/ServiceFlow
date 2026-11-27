@@ -10,7 +10,7 @@ pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db")]
 PASSWORD = "Candle-Forest-Harbor-197!"
 
 
-def test_email_authentication_requires_a_verified_active_public_user():
+def test_email_authentication_requires_a_permanent_active_public_user():
     now = timezone.now()
     pending = User.objects.create_user(
         email="pending@example.com",
@@ -19,10 +19,13 @@ def test_email_authentication_requires_a_verified_active_public_user():
     )
     assert authenticate(username=pending.username, password=PASSWORD) is None
     assert authenticate(email=pending.email, password=PASSWORD) is None
-    pending.email_verified_at = now
     pending.email_confirmation_expires_at = None
     pending.save()
     assert authenticate(email=" PENDING@example.com ", password=PASSWORD) == pending
+    assert not pending.has_verified_email
+    pending.email_verified_at = now
+    pending.save(update_fields=["email_verified_at"])
+    assert authenticate(email=pending.email, password=PASSWORD) == pending
     assert authenticate(email=pending.email, password="Incorrect-password-238") is None
     assert authenticate(username=pending.username, password=PASSWORD) is None
     pending.is_active = False

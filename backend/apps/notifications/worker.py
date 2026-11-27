@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .adapters import ProviderUnavailable, resolve_local_provider
+from .adapters import ProviderUnavailable, provider_for_route
 from .contracts import DeliveryGuardRequest, DeliveryOutcome, GuardDecision
 from .crypto import DeliveryKeyUnavailable, InvalidPayload, decrypt_message
 from .models import (
@@ -239,7 +239,7 @@ def _record_outcome(row, outcome, now):
         _finish(row, State.FAILED, outcome, now)
 
 
-def process_delivery(delivery_id, *, check_guard, resolve_provider=resolve_local_provider):
+def process_delivery(delivery_id, *, check_guard, resolve_provider=provider_for_route):
     if transaction.get_connection().in_atomic_block:
         raise RuntimeError("Delivery must run outside a PostgreSQL transaction.")
     row = _claim(delivery_id)

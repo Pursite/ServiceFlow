@@ -69,11 +69,11 @@ ServiceFlow/
 **Status: Authentication SPA, Accounts API, Notifications outbox, and GeoNames Locations catalog**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
-OTP, and the PostgreSQL Notifications outbox. Email registration is anonymous
-until verification. See the [Accounts API contract](docs/api/accounts.md).
-Accounts migration 0003 requires owner review and application on each target
-before running recovery or the PostgreSQL integration suite. Real provider
-integrations remain outside this checkpoint.
+OTP, and the PostgreSQL Notifications outbox. Email/password signup and login
+open a public session immediately. Users may verify email later in Account
+Security to enable Email Recovery. See the [Accounts API contract](docs/api/accounts.md).
+Review Accounts migration 0004 before applying it to each target. SMTP and
+Twilio SMS are opt-in production routes. See the [provider runbook](docs/engineering/authentication-delivery.md).
 
 The public Django root route `/` serves a minimal ServiceFlow landing page.
 The React authentication SPA serves `/login`, `/signup`, `/forgot-password`,
@@ -131,9 +131,10 @@ Security is a core project requirement.
 
 The Accounts API uses database-backed sessions, explicit CSRF on unsafe
 requests, request validation, Redis-backed OTP and durable rate limits, and
-PostgreSQL identity constraints. Public email login requires verification.
+PostgreSQL identity constraints. Public email login accepts permanent email identities.
 Username login serves Django Admin staff. Phone-first accounts can remain
-passwordless. Password recovery and contact changes require trusted proof.
+passwordless. Recovery requires a previously verified contact. Email edits and
+ordinary password changes require the current password.
 When a user chooses a new password, send the identical value as
 `confirm_password`. The profile's `has_usable_password` flag selects the
 Set Password or Change Password flow.
@@ -142,9 +143,8 @@ Start at `/api/v1/account/auth/csrf/` and fetch the OpenAPI document at
 `/api/v1/schema/`. For registration, phone login, resend, identity changes,
 passwords, and session handling, follow the
 [Accounts API reference](docs/api/accounts.md).
-Email/password is the regular email login flow; email OTP verifies registration.
-Phone OTP supports login and phone-first signup. Email OTP login is not
-currently available.
+Email signup and login use passwords. Phone OTP supports login and phone-first
+signup. Email OTP supports optional ownership verification and password recovery.
 
 Secrets and credentials must never be committed to version control.
 

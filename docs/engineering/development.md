@@ -59,7 +59,8 @@ Django tests use locmem email and fake SMS. Use synthetic recipients. For
 file email use `install -d -m 700 .local/mail` and start the worker with
 `umask 077`. The fake SMS adapter stores values in process for controlled tests.
 Use [the Accounts API guide](../api/accounts.md) to bootstrap CSRF, maintain
-cookies and exercise the session, OTP and recovery endpoints.
+cookies and exercise the session, OTP and recovery endpoints. For production
+routes and configuration, see the [provider runbook](authentication-delivery.md).
 
 ## Development tooling
 

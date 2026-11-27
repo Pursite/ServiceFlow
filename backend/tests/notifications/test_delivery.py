@@ -217,3 +217,71 @@ def test_disabled_email_never_opens_connection(settings, email_context, monkeypa
     monkeypatch.setattr("apps.notifications.adapters.get_connection", unexpected_connection)
     message = render_email(**email_context, template=EmailTemplate.CONFIRM_EMAIL, locale="en")
     assert DjangoEmailProvider().send(message) == DeliveryOutcome.PERMANENT_REJECTION
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    (
+        (201, b'{"sid":"SMtest","status":"queued"}', DeliveryOutcome.ACCEPTED),
+        (201, b'{"sid":"SMtest","status":"failed"}', DeliveryOutcome.UNKNOWN),
+        (201, b"invalid JSON", DeliveryOutcome.UNKNOWN),
+        (302, b"", DeliveryOutcome.UNKNOWN),
+        (400, b"", DeliveryOutcome.PERMANENT_REJECTION),
+        (429, b"", DeliveryOutcome.RETRYABLE_REJECTION),
+        (503, b"", DeliveryOutcome.UNKNOWN),
+        (None, b"", DeliveryOutcome.UNKNOWN),
+    ),
+)
+def test_twilio_submits_only_to_pinned_origin_and_classifies_outcomes(
+    sms_context,
+    settings,
+    monkeypatch,
+    status,
+    body,
+    expected,
+):
+    from dataclasses import replace
+    from unittest.mock import Mock
+    from urllib.parse import parse_qs
+
+    from apps.notifications.adapters import TwilioSMSProvider
+
+    settings.SMS = replace(
+        settings.SMS,
+        api_key="fake-test-key",
+        api_secret="fake-test-secret",
+        sender_id="ServiceFlow",
+        twilio_account_sid="AC" + "0" * 32,
+        twilio_allowed_regions=frozenset({"US"}),
+    )
+    transport = Mock()
+    connection = transport.return_value
+    if status is None:
+        connection.getresponse.side_effect = TimeoutError
+    else:
+        connection.getresponse.return_value.status = status
+        connection.getresponse.return_value.read.return_value = body
+    monkeypatch.setattr("apps.notifications.adapters.HTTPSConnection", transport)
+    message = render_sms(**sms_context, template=SMSTemplate.PHONE_LOGIN, locale="fa")
+    assert TwilioSMSProvider().send(message) == expected
+    transport.assert_called_once_with("api.twilio.com", timeout=settings.SMS.timeout)
+    method, path, content, headers = connection.request.call_args.args
+    assert method == "POST"
+    assert path == f"/2010-04-01/Accounts/{settings.SMS.twilio_account_sid}/Messages.json"
+    assert parse_qs(content) == {
+        "To": [message.destination],
+        "From": ["ServiceFlow"],
+        "Body": [message.text],
+    }
+    assert headers["Authorization"].startswith("Basic ")
+    connection.close.assert_called_once()
+
+
+def test_twilio_does_not_submit_unsupported_destinations(sms_context, settings):
+    from dataclasses import replace
+
+    from apps.notifications.adapters import TwilioSMSProvider
+
+    settings.SMS = replace(settings.SMS, twilio_allowed_regions=frozenset({"DE"}))
+    message = render_sms(**sms_context, template=SMSTemplate.PHONE_LOGIN, locale="en")
+    assert TwilioSMSProvider().send(message) == DeliveryOutcome.PERMANENT_REJECTION

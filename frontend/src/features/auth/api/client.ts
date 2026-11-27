@@ -1,7 +1,7 @@
-import type { AuthSession, FlowReceipt, RecoveryContact, VerificationContact } from './types'
-import { authAvailability, isPhoneOtpContact } from '../availability'
+import type { AccountProfile, AuthSession, FlowReceipt, ProofReceipt, QueuedReceipt, RecoveryContact, RecoveryOptions, VerificationContact } from './types'
+import { authAvailability } from '../availability'
 
-const authPrefix = '/api/v1/account/auth/'
+const accountPrefix = '/api/v1/account/'
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
 function object(value: unknown): Record<string, unknown> | undefined {
@@ -53,27 +53,47 @@ function readError(response: Response, body: unknown) {
   )
 }
 
-function flowReceipt(value: unknown, flowId?: string): FlowReceipt {
-  const { flow_id, challenge_id, expires_in } = object(value) ?? {}
+function queuedReceipt(value: unknown): QueuedReceipt {
+  const { challenge_id, expires_in } = object(value) ?? {}
   if (
-    typeof flow_id !== 'string' || !uuid.test(flow_id) ||
     typeof challenge_id !== 'string' || !uuid.test(challenge_id) ||
-    (flowId !== undefined && flowId !== flow_id) ||
     typeof expires_in !== 'number' || !Number.isInteger(expires_in) || expires_in < 0
-  ) {
+  ) throw new AuthApiError('invalid_response')
+  return { challenge_id, expires_in }
+}
+
+function flowReceipt(value: unknown, flowId?: string): FlowReceipt {
+  const { flow_id } = object(value) ?? {}
+  if (typeof flow_id !== 'string' || !uuid.test(flow_id) || (flowId !== undefined && flowId !== flow_id)) {
     throw new AuthApiError('invalid_response')
   }
-  return { flow_id, challenge_id, expires_in }
+  return { ...queuedReceipt(value), flow_id }
+}
+
+function proofReceipt(value: unknown): ProofReceipt {
+  const { proof, expires_in } = object(value) ?? {}
+  if (typeof proof !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(proof) ||
+    typeof expires_in !== 'number' || !Number.isInteger(expires_in) || expires_in <= 0) {
+    throw new AuthApiError('invalid_response')
+  }
+  return { proof, expires_in }
+}
+
+function accountProfile(value: unknown): AccountProfile {
+  const { email, phone_number, has_verified_email, has_verified_phone, has_usable_password } = object(value) ?? {}
+  if ((email !== null && typeof email !== 'string') ||
+    (phone_number !== null && typeof phone_number !== 'string') ||
+    typeof has_verified_email !== 'boolean' || typeof has_verified_phone !== 'boolean' ||
+    typeof has_usable_password !== 'boolean') throw new AuthApiError('invalid_response')
+  return { email, phone_number, has_verified_email, has_verified_phone, has_usable_password }
 }
 
 function verificationRequest(flow: VerificationContact) {
   switch (flow.kind) {
-    case 'registration':
-      return { path: 'email', body: { email: flow.email } }
     case 'phone':
-      return { path: 'phone', body: { phone_number: flow.phone_number } }
+      return { path: 'auth/phone', body: { phone_number: flow.phone_number } }
     case 'recovery':
-      return { path: 'password/recovery', body: flow.contact }
+      return { path: 'auth/password/recovery', body: flow.contact }
   }
 }
 
@@ -83,7 +103,7 @@ export class AuthClient {
   private async request(path: string, expected: number, post?: object): Promise<unknown> {
     let response: Response
     try {
-      response = await fetch(authPrefix + path + '/', {
+      response = await fetch(accountPrefix + path + '/', {
         method: post === undefined ? 'GET' : 'POST',
         credentials: 'include',
         cache: 'no-store',
@@ -112,7 +132,7 @@ export class AuthClient {
 
   async refreshCsrf() {
     this.clearCsrf()
-    const token = object(await this.request('csrf', 200))?.csrf_token
+    const token = object(await this.request('auth/csrf', 200))?.csrf_token
     if (typeof token !== 'string' || !token) throw new AuthApiError('invalid_response')
     this.csrfToken = token
   }
@@ -136,54 +156,104 @@ export class AuthClient {
   }
 
   async session(): Promise<AuthSession> {
-    const { state, profile_complete } = object(await this.request('session', 200)) ?? {}
+    const { state, profile_complete } = object(await this.request('auth/session', 200)) ?? {}
     if (state === 'anonymous' && profile_complete === null) return { state, profile_complete }
     if (state === 'authenticated' && typeof profile_complete === 'boolean') return { state, profile_complete }
     throw new AuthApiError('invalid_response')
   }
 
   async login(email: string, password: string) {
-    await this.post('login/email', 200, { email, password })
+    await this.post('auth/login/email', 200, { email, password })
   }
 
   async register(email: string, password: string, confirm_password: string) {
-    const body = { email, password, confirm_password, locale: 'en' }
-    return flowReceipt(await this.post('register/email', 202, body, false))
+    await this.post('auth/register/email', 201, { email, password, confirm_password }, false)
   }
 
   async startPhone(phone_number: string) {
     requirePhoneOtp(true)
-    return flowReceipt(await this.post('phone/start', 202, { phone_number, locale: 'en' }))
+    return flowReceipt(await this.post('auth/phone/start', 202, { phone_number, locale: 'en' }))
   }
 
   async startRecovery(contact: RecoveryContact) {
-    requirePhoneOtp(contact.channel === 'sms')
-    return flowReceipt(await this.post('password/recovery/start', 202, { ...contact, locale: 'en' }))
+    return flowReceipt(await this.post('auth/password/recovery/start', 202, { ...contact, locale: 'en' }))
   }
 
   async verify(flow: Exclude<VerificationContact, { kind: 'recovery' }>, receipt: FlowReceipt, code: string) {
-    requirePhoneOtp(isPhoneOtpContact(flow))
-    const { path, body } = verificationRequest(flow)
+    requirePhoneOtp(true)
     const { flow_id, challenge_id } = receipt
-    await this.post(path + '/verify', 200, { ...body, flow_id, challenge_id, code })
+    await this.post('auth/phone/verify', 200, { phone_number: flow.phone_number, flow_id, challenge_id, code })
   }
 
-  async resetPassword(contact: RecoveryContact, receipt: FlowReceipt, code: string, new_password: string, confirm_password: string) {
-    requirePhoneOtp(contact.channel === 'sms')
+  async recoveryOptions(): Promise<RecoveryOptions> {
+    const { email_available, phone_available } = object(await this.request('auth/password/recovery/options', 200)) ?? {}
+    if (typeof email_available !== 'boolean' || typeof phone_available !== 'boolean') {
+      throw new AuthApiError('invalid_response')
+    }
+    return { email_available, phone_available }
+  }
+
+  async verifyRecovery(contact: RecoveryContact, receipt: FlowReceipt, code: string) {
     const { flow_id, challenge_id } = receipt
-    await this.post('password/recovery/verify', 204, {
-      ...contact, flow_id, challenge_id, code, new_password, confirm_password,
+    return proofReceipt(await this.post('auth/password/recovery/verify', 200, {
+      ...contact, flow_id, challenge_id, code,
+    }))
+  }
+
+  async resetPassword(channel: RecoveryContact['channel'], flow_id: string, proof: string, new_password: string, confirm_password: string) {
+    await this.post('auth/password/recovery/complete', 204, {
+      channel, flow_id, proof, new_password, confirm_password,
     })
   }
 
+  async profile() {
+    return accountProfile(await this.request('me', 200))
+  }
+
+  async changeEmail(email: string, current_password: string) {
+    return accountProfile(await this.post('me/email/change', 200, { email, current_password }))
+  }
+
+  async changePassword(current_password: string, new_password: string, confirm_password: string) {
+    await this.post('me/password/change', 204, { current_password, new_password, confirm_password })
+  }
+
+  async startEmailOwnership(current_password: string) {
+    return queuedReceipt(await this.post('me/email/ownership/start', 202, { current_password }))
+  }
+
+  async resendEmailOwnership(challenge_id: string) {
+    return queuedReceipt(await this.post('me/email/ownership/resend', 202, { challenge_id }))
+  }
+
+  async verifyEmailOwnership(challenge_id: string, code: string) {
+    return accountProfile(await this.post('me/email/ownership/verify', 200, { challenge_id, code }))
+  }
+
+  async startFirstPassword() {
+    return queuedReceipt(await this.post('me/reauth/phone/start', 202, { purpose: 'set_password' }))
+  }
+
+  async resendFirstPassword(challenge_id: string) {
+    return queuedReceipt(await this.post('me/reauth/phone/resend', 202, { purpose: 'set_password', challenge_id }))
+  }
+
+  async verifyFirstPassword(challenge_id: string, code: string) {
+    return proofReceipt(await this.post('me/reauth/phone/verify', 200, { purpose: 'set_password', challenge_id, code }))
+  }
+
+  async setPassword(proof: string, new_password: string, confirm_password: string) {
+    await this.post('me/password/set', 204, { proof, new_password, confirm_password })
+  }
+
   async resend(flow: VerificationContact, receipt: FlowReceipt) {
-    requirePhoneOtp(isPhoneOtpContact(flow))
+    requirePhoneOtp(flow.kind === 'phone')
     const { path, body } = verificationRequest(flow)
     const { flow_id, challenge_id } = receipt
     return flowReceipt(await this.post(path + '/resend', 202, { ...body, flow_id, challenge_id }), flow_id)
   }
 
   async logout() {
-    await this.post('logout', 204, {})
+    await this.post('auth/logout', 204, {})
   }
 }

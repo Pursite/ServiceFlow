@@ -17,6 +17,7 @@ MESSAGES = {
     "authentication_required": "Sign in to continue.",
     "forbidden": "This operation is unavailable in the current session.",
     "csrf_failed": "The request could not be verified.",
+    "email_verification_unavailable": "This email is unavailable for ownership verification.",
     "invalid_credentials": "The credentials are invalid.",
     "invalid_otp": "The code is invalid or expired.",
     "invalid_flow": "Start a new verification flow.",

@@ -1,5 +1,10 @@
 # ADR 0007 Accounts session assurance and password recovery
 
+Superseded in part by [ADR 0008](0008-password-first-authentication.md). The
+provisional registration and reclaim design below applies only to legacy
+reservations. ADR 0008 defines current login, email editing, ownership verification,
+and recovery eligibility.
+
 ## Decision
 
 Use an anonymous database-backed session for provisional email registration.

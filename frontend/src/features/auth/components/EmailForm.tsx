@@ -3,16 +3,14 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Field, Notice, PrimaryButton } from '../../../components/auth/controls'
 import { AnonymousSessionConflict } from '../api/errors'
-import type { FlowReceipt } from '../api/types'
 import { useFormFeedback } from '../hooks/useFormFeedback'
 import { useSession } from '../hooks/session-context'
 import { checkEmail, checkPasswords, passwordHint } from '../validation'
 import { FormHeader, WaitingPeriod } from './content'
 
-export function EmailForm({ signup, initialEmail = '', onRegistered }: {
+export function EmailForm({ signup, initialEmail = '' }: {
   signup: boolean
   initialEmail?: string
-  onRegistered: (email: string, receipt: FlowReceipt) => void
 }) {
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
@@ -45,8 +43,7 @@ export function EmailForm({ signup, initialEmail = '', onRegistered }: {
     setPending(true)
     try {
       if (signup) {
-        const receipt = await mutate((api) => api.register(address, password, confirmation))
-        onRegistered(address, receipt)
+        await mutate((api) => api.register(address, password, confirmation), 'authenticate')
       } else {
         await mutate((api) => api.login(address, password), 'authenticate')
       }

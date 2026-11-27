@@ -12,7 +12,7 @@ BACKEND = "apps.accounts.auth_backends.AccountsBackend"
 
 
 class AccountsBackend(ModelBackend):
-    """Public password login uses verified email. Username is reserved for staff."""
+    """Public password login uses permanent email. Username is reserved for staff."""
 
     def user_can_authenticate(self, user):
         return super().user_can_authenticate(user) and user.retired_at is None
@@ -45,7 +45,7 @@ class AccountsBackend(ModelBackend):
             return None
         user = User.objects.filter(
             email=email,
-            email_verified_at__isnull=False,
+            email_confirmation_expires_at__isnull=True,
             is_staff=False,
             is_superuser=False,
             is_active=True,
@@ -65,7 +65,7 @@ class AccountsBackend(ModelBackend):
                 and self.user_can_authenticate(current)
                 and not current.is_staff
                 and not current.is_superuser
-                and current.has_verified_email
+                and current.has_permanent_email
                 and current.email == email
                 and current.password == user.password
                 and current.security_version == version

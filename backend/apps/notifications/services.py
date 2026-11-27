@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .adapters import local_route
+from .adapters import delivery_route
 from .contracts import NoticeMessageContext, OtpMessageContext
 from .crypto import (
     FORMAT_VERSION,
@@ -66,9 +66,9 @@ def _verify_dedupe(existing, delivery, payload, explicit_id):
     return existing.delivery_id
 
 
-def check_delivery_configuration(channel):
-    """Check local delivery prerequisites without contacting a provider."""
-    local_route(channel)
+def check_delivery_configuration(channel, *, recipient=None):
+    """Check configured delivery prerequisites without contacting a provider."""
+    delivery_route(channel, recipient=recipient)
     key = settings.AUTH_DELIVERY_KEYS.get(settings.AUTH_DELIVERY_ACTIVE_KEY_ID)
     if not isinstance(key, bytes) or len(key) != 32:
         raise DeliveryKeyUnavailable()
@@ -115,7 +115,7 @@ def enqueue_notification(
         locale=locale,
         correlation_id=correlation_id,
         guard_ref=guard_ref,
-        provider_route=local_route(channel),
+        provider_route=delivery_route(channel, recipient=recipient),
         created_at=now,
         expires_at=expires_at,
         next_attempt_at=now,

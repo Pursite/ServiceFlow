@@ -60,7 +60,7 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
     <>
       <FormHeader title={title}>
         {recovery
-          ? (email ? 'Enter the verified email address associated with your account.' : 'Use your verified phone number if your account has no verified email.')
+          ? (email ? 'Enter the verified email address associated with your account.' : 'Enter the verified phone number associated with your account.')
           : 'Enter your phone number to receive a verification code.'}
       </FormHeader>
       <form className="auth-form start-form" noValidate onSubmit={submit}>

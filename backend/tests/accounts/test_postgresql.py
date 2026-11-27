@@ -90,7 +90,12 @@ def test_email_uniqueness_and_case_are_enforced(pending_user):
 def test_database_rejects_inconsistent_email_and_phone_trust():
     assert_constraint(
         "accounts_user_email_state_ck",
-        lambda: User.objects.create(username="state-email", email="no-proof@example.org"),
+        lambda: User.objects.create(
+            username="state-email",
+            email="no-proof@example.org",
+            email_confirmation_expires_at=timezone.now(),
+            email_verified_at=timezone.now(),
+        ),
     )
     assert_constraint(
         "accounts_user_phone_state_ck",

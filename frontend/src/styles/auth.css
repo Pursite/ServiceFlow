@@ -62,22 +62,13 @@ a:hover { color: var(--accent); }
   position: relative;
   isolation: isolate;
   padding: clamp(1.25rem, 3.4vw, 3rem);
-  background:
-    radial-gradient(ellipse at 96% 12%, #e3eadb, transparent 57%),
-    radial-gradient(ellipse at 5% 92%, #e8eddf, transparent 55%),
-    radial-gradient(ellipse at 51% 30%, #fffdf8, transparent 74%),
-    var(--page);
-}
-
-.auth-page::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 78% 88% at 107% 102%, transparent 68%, #fffdf8a0 91%, transparent 100%),
-    radial-gradient(ellipse 46% 72% at -4% 17%, #fffcf4a0, transparent 88%);
+  background: linear-gradient(
+    180deg,
+    #dfe9d9 0%,
+    #edf2e8 40%,
+    #f7f8f3 72%,
+    #fffdf9 100%
+  );
 }
 
 .auth-shell {

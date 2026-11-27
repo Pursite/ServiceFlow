@@ -1,12 +1,15 @@
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import validate_email
+from phonenumbers import SUPPORTED_REGIONS
 
 FILE_EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
 LOCMEM_EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 SMTP_EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+TWILIO_API_BASE_URL = "https://api.twilio.com"
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,8 @@ class SMSSettings:
     sender_id: str
     api_base_url: str = field(repr=False)
     timeout: int
+    twilio_account_sid: str
+    twilio_allowed_regions: frozenset[str]
 
 
 def load_email_settings(env, *, mode, project_root):
@@ -85,7 +90,9 @@ def load_sms_settings(env, *, mode):
         api_key=env.str("SMS_API_KEY", default=""),
         api_secret=env.str("SMS_API_SECRET", default=""),
         sender_id=env.str("SMS_SENDER_ID", default=""),
-        api_base_url=env.str("SMS_API_BASE_URL", default=""),
+        api_base_url=env.str("SMS_API_BASE_URL", default="") or TWILIO_API_BASE_URL,
+        twilio_account_sid=env.str("SMS_TWILIO_ACCOUNT_SID", default=""),
+        twilio_allowed_regions=frozenset(env.list("SMS_TWILIO_ALLOWED_REGIONS", default=[])),
         timeout=env.int("SMS_TIMEOUT_SECONDS", default=5),
     )
     if not 1 <= settings.timeout <= 5:
@@ -93,5 +100,21 @@ def load_sms_settings(env, *, mode):
     if mode != "production" and settings.provider != "fake":
         raise ImproperlyConfigured("Development and tests require the fake SMS provider.")
     if mode == "production" and settings.enabled:
-        raise ImproperlyConfigured("Production SMS requires a registered real provider.")
+        if settings.provider != "twilio":
+            raise ImproperlyConfigured("Production SMS requires a registered real provider.")
+        if (
+            settings.api_base_url != TWILIO_API_BASE_URL
+            or not re.fullmatch(r"AC[0-9a-fA-F]{32}", settings.twilio_account_sid)
+            or not re.fullmatch(r"SK[0-9a-fA-F]{32}", settings.api_key)
+            or not re.fullmatch(r"[!-~]{1,128}", settings.api_secret)
+            or not re.fullmatch(
+                r"(?:\+[1-9][0-9]{7,14}|[A-Za-z][A-Za-z0-9 ]{0,10})", settings.sender_id
+            )
+            or not settings.twilio_allowed_regions
+            or not settings.twilio_allowed_regions <= SUPPORTED_REGIONS
+            or "IR" in settings.twilio_allowed_regions
+        ):
+            raise ImproperlyConfigured(
+                "Production Twilio settings require valid credentials, sender, and supported regions."
+            )
     return settings
