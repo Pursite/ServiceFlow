@@ -54,11 +54,29 @@ class Tenant(Record):
     moderation_code = models.CharField(max_length=32, blank=True, default="")
     moderation_note = models.CharField(max_length=500, blank=True, default="")
     revision = models.PositiveBigIntegerField(default=1)
+    service_currency_code = models.CharField(
+        max_length=3, db_collation="C", null=True, blank=True, default=None
+    )
+    service_currency_minor_units = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=None
+    )
 
     class Meta:
         permissions = [("moderate_tenant", "Can moderate tenant publication")]
         indexes = [models.Index(fields=["status", "status_changed_at"], name="tenants_review_idx")]
         constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    service_currency_code__isnull=True, service_currency_minor_units__isnull=True
+                )
+                | Q(
+                    service_currency_code__isnull=False,
+                    service_currency_minor_units__isnull=False,
+                    service_currency_code__regex=r"\A[A-Z]{3}\Z",
+                    service_currency_minor_units__in=(0, 2, 3),
+                ),
+                name="tenant_service_currency_ck",
+            ),
             models.CheckConstraint(
                 condition=Q(status__in=TenantStatus.values, revision__gte=1),
                 name="tenants_state_revision_ck",
@@ -178,6 +196,7 @@ class Membership(Record):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["tenant", "user"], name="tenant_member_once"),
+            models.UniqueConstraint(fields=["id", "tenant"], name="membership_id_tenant_key"),
             models.UniqueConstraint(
                 fields=["tenant"],
                 condition=Q(role=Role.OWNER, status=MemberStatus.ACTIVE),

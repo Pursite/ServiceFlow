@@ -4,8 +4,10 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.contrib.sessions.models import Session
 from django.db import transaction
+from django.db.models import Q
 from django.middleware.csrf import rotate_token
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -33,6 +35,20 @@ def public_user(user):
             user.has_verified_email
             or user.has_verified_phone
             or (user.has_permanent_email and user.has_usable_password())
+        )
+    )
+
+
+def public_users():
+    """Accounts eligible for the public application, independent of a stored session."""
+    return User.objects.filter(
+        is_active=True, is_staff=False, is_superuser=False, retired_at__isnull=True
+    ).filter(
+        Q(email__isnull=False, email_verified_at__isnull=False)
+        | Q(phone_number__isnull=False, phone_verified_at__isnull=False)
+        | (
+            Q(email__isnull=False, email_confirmation_expires_at__isnull=True)
+            & ~Q(password__startswith=UNUSABLE_PASSWORD_PREFIX)
         )
     )
 

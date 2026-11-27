@@ -1,9 +1,19 @@
+from uuid import UUID
+
 from django import forms
 from django.contrib import admin, messages
 from django.db import IntegrityError
+from django.db.models import Q
 from django.http import HttpResponseRedirect
 
-from .models import TEMPLATE_NAME_CONSTRAINT, BusinessCategory, Profession, ServiceTemplate
+from .models import (
+    TEMPLATE_NAME_CONSTRAINT,
+    BusinessCategory,
+    Profession,
+    Service,
+    ServiceTemplate,
+    StaffService,
+)
 from .text import normalized_text
 
 
@@ -62,3 +72,97 @@ class ServiceTemplateAdmin(CatalogAdmin):
     list_display = (*CatalogAdmin.list_display, "suggested_duration_minutes")
     list_filter = (*CatalogAdmin.list_filter, "business_categories", "professions")
     filter_horizontal = ("business_categories", "professions")
+
+
+class OfferingInspection(admin.ModelAdmin):
+    actions = None
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm(f"catalog.view_{self.opts.model_name}")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Service)
+class ServiceInspection(OfferingInspection):
+    fields = (
+        "id",
+        "tenant",
+        "kind",
+        "template",
+        "name",
+        "name_fa",
+        "description",
+        "description_fa",
+        "created_at",
+        "updated_at",
+    )
+    readonly_fields = fields
+    list_display = ("id", "tenant", "name", "kind", "updated_at")
+    list_filter = ("kind",)
+    search_fields = ("name",)
+
+    def get_search_results(self, request, queryset, search_term):
+        try:
+            identifier = UUID(search_term)
+        except ValueError:
+            return super().get_search_results(request, queryset, search_term)
+        return queryset.filter(Q(pk=identifier) | Q(tenant_id=identifier)), False
+
+
+@admin.register(StaffService)
+class StaffServiceInspection(OfferingInspection):
+    fields = (
+        "id",
+        "tenant",
+        "provider_reference",
+        "service",
+        "is_active",
+        "price_minor_units",
+        "currency",
+        "duration_minutes",
+        "buffer_before_minutes",
+        "buffer_after_minutes",
+        "revision",
+        "created_at",
+        "updated_at",
+    )
+    readonly_fields = fields
+    list_display = (
+        "id",
+        "tenant",
+        "provider_reference",
+        "is_active",
+        "price_minor_units",
+        "currency",
+        "updated_at",
+    )
+    list_filter = ("is_active", "definition_kind")
+    list_select_related = ("tenant",)
+    search_fields = ("id",)
+
+    def get_search_results(self, request, queryset, search_term):
+        if not search_term:
+            return queryset, False
+        try:
+            identifier = UUID(search_term)
+        except ValueError:
+            return queryset.none(), False
+        return queryset.filter(
+            Q(pk=identifier) | Q(tenant_id=identifier) | Q(staff_profile_id=identifier)
+        ), False
+
+    @admin.display(description="Provider UUID")
+    def provider_reference(self, obj):
+        return obj.staff_profile_id
+
+    @admin.display(description="Operational currency")
+    def currency(self, obj):
+        return obj.tenant.service_currency_code

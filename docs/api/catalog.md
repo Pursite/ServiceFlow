@@ -69,3 +69,61 @@ are supported. Write methods return `405 method_not_allowed`. An unsupported
   }
 }
 ```
+
+## Tenant service catalog
+
+The management prefix is `/api/v1/tenants/{tenant_id}/catalog/`. All
+identifiers in these routes are UUIDs except template slugs and currency
+codes. Use an eligible full Accounts session, JSON for writes, and
+`X-CSRFToken` for unsafe methods. Bodies and query strings reject unknown
+and duplicate fields. Responses follow the existing structured
+`{"error":{"code":"…","message":"…","fields":{}}}` envelope.
+
+| Method and relative route | Payload or query | Result |
+| --- | --- | --- |
+| GET `currency/` | None | Currency code and exponent or null, lock state, tenant revision, and owner-only currency choices in `supported_currencies`. |
+| PUT `currency/` | `{"code":"EUR"}` and tenant `If-Match` | Owner configuration with updated tenant ETag. |
+| GET `me/templates/` | `scope=recommended\|all`, `search`, `lang=en\|fa`, `page` | Active templates with match flags and an existing offering ID or null. |
+| GET `me/offerings/` | `cursor`, `is_active=true\|false` | Personal offerings. |
+| POST `me/offerings/from-template/` | Creation terms, `template_slug`, optional personal override fields, and UUID `Idempotency-Key` | New offering, 201, or existing offering, 200. |
+| POST `me/offerings/custom/` | Creation terms, required `name`, optional `name_fa`, `description`, `description_fa`, and UUID `Idempotency-Key` | New offering, 201, or existing offering, 200. |
+| GET `me/offerings/{offering_id}/` | None | Personal offering with an offering ETag. |
+| PATCH `me/offerings/{offering_id}/` | Nonempty price, duration, buffers, or text fields and offering `If-Match` | Updated personal offering with ETag. |
+| PUT `me/offerings/{offering_id}/activation/` | `{"is_active":true}` or false and offering `If-Match` | Updated personal offering with ETag. |
+| GET `providers/offerings/` | `provider_id`, `is_active`, `cursor` | Owner's tenant or manager's own and employee offerings. |
+| PATCH `providers/{provider_id}/offerings/{offering_id}/commercial-terms/` | Nonempty subset of `price_amount` and `duration_minutes`, and offering `If-Match` | Owner override of another eligible active member in this tenant. Overall provider eligibility is independent. |
+
+Creation requires currency, price and duration. For example
+`{"template_slug":"mens-haircut","currency":"EUR","price_amount":"20.00","duration_minutes":30,"buffer_after_minutes":5,"is_active":true}`.
+Amounts are decimal strings with currency-specific precision. Zero prices
+are valid. Duration is 1–720 minutes. Both buffers default to zero and take
+whole values from 0–180. Activation defaults to false. Template creation
+overrides are `name_override`, `name_fa_override`, `description_override`,
+and `description_fa_override`. PATCH uses the four unsuffixed field names.
+Null inherits on templates. Blank Persian names fall back to English.
+Blank description overrides clear that language. Custom offerings edit
+their own definition, so their primary name cannot be blank or null.
+
+The private offering carries `id`, `service_id`, `provider_id`,
+`provider_display_name`, `provider_membership_status`, `definition_kind`,
+`template_slug`, `base_text`, `overrides`, effective
+`name` and `description`, `price_amount`, `currency`, `currency_minor_units`,
+`duration_minutes`, both buffers, `is_active`, `revision`,
+`configuration_revision`, `created_at`, and `updated_at`.
+Offering revisions are decimal strings. Use them quoted in `If-Match`.
+Listings use 25 results and `next`, `previous`, `results`. Template lists
+also include `count`.
+
+Decimal-string spelling is part of the normalized request fingerprint.
+An identical authorized creation retry returns the current offering even
+after edits or retirement of the global template. A different request for the
+same key returns `409 idempotency_conflict`. Other conflicts are
+`offering_exists`, `template_unavailable`, `service_currency_required`,
+`currency_changed`, `currency_locked`, and `invalid_transition`.
+Missing `If-Match` returns `428 revision_required`. Stale ETags return
+`412 stale_revision`. Invalid input returns `400 validation_error`.
+Out-of-scope objects return `404 not_found`. Authentication, CSRF and role
+failures follow the common 403 responses. Database failures return
+`503 tenant_unavailable`. API responses use `Cache-Control: no-store`.
+
+For provider-first public routes see [Tenant API](tenants.md#public-provider-service-menu).

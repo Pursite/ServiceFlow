@@ -1,0 +1,561 @@
+from uuid import uuid4
+
+import pytest
+from apps.accounts.models import User
+from apps.accounts.services.authentication import public_user, public_users
+from apps.catalog.models import (
+    BusinessCategory,
+    Profession,
+    Service,
+    ServiceKind,
+    ServiceTemplate,
+    StaffService,
+)
+from apps.catalog.tenant_selectors import public_provider_list
+from apps.tenants.models import (
+    BusinessLocation,
+    Membership,
+    Role,
+    StaffProfile,
+    Tenant,
+    TenantAuditEvent,
+)
+from django.db import IntegrityError, connection, transaction
+from django.db.models.deletion import ProtectedError
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from tests.tenants.test_tenants_postgresql import (
+    accept,
+    account,
+    draft,
+    invite,
+    public_session,
+    write,
+)
+
+pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db")]
+
+
+def provision(tenant, user, role):
+    member = Membership.objects.create(tenant=tenant, user=user, role=role)
+    return StaffProfile.objects.create(membership=member)
+
+
+def terms(**overrides):
+    return {"currency": "EUR", "price_amount": "20.00", "duration_minutes": 30, **overrides}
+
+
+def enable_currency(browser, base, etag, code="EUR"):
+    response = write(browser, "put", base + "currency/", {"code": code}, etag=etag)
+    assert response.status_code == 200, response.content
+    return response
+
+
+def add_offering(browser, base, slug=None, *, key=None, **overrides):
+    path = "me/offerings/custom/"
+    extra = {"name": "Special cut"}
+    if slug:
+        path = "me/offerings/from-template/"
+        extra = {"template_slug": slug}
+    return write(browser, "post", base + path, terms(**(extra | overrides)), key=key or uuid4())
+
+
+def assert_error(response, status, code):
+    assert response.status_code == status, response.content
+    assert response.json()["error"]["code"] == code
+
+
+@pytest.fixture
+def workspace():
+    owner = public_session(account())
+    item, etag = draft(owner)
+    tenant = Tenant.objects.get(pk=item["id"])
+    return owner, tenant, f"{tenant.pk}/catalog/", etag
+
+
+@pytest.fixture
+def template():
+    return ServiceTemplate.objects.create(
+        slug=f"test-{uuid4().hex}", name="Test provider haircut", name_fa="کوتاهی مو"
+    )
+
+
+def add_publishable_address(tenant, category):
+    from apps.locations.models import City, Country, Region
+    from django.utils import timezone
+
+    country = Country.objects.create(code="ZZ", name="Test country")
+    region = Region.objects.create(country=country, name="Test region")
+    city = City.objects.create(region=region, name="Test city")
+    BusinessLocation.objects.create(
+        tenant=tenant, city=city, region=region, address="1 Example Street"
+    )
+    tenant.name = "Test salon"
+    tenant.description = "Test business"
+    tenant.contact_phone = "+12025550120"
+    tenant.mode = "TEAM"
+    tenant.category = category
+    tenant.registration_completed_at = timezone.now()
+    tenant.status = "APPROVED"
+    tenant.save(
+        update_fields=[
+            "name",
+            "description",
+            "contact_phone",
+            "mode",
+            "category",
+            "registration_completed_at",
+            "status",
+        ]
+    )
+
+
+def test_independent_terms_owner_override_and_public_menu(workspace, template):
+    owner, tenant, base, etag = workspace
+    currency = enable_currency(owner, base, etag)
+    tenant.refresh_from_db()
+    category = BusinessCategory.objects.create(slug="test-provider-category", name="Test category")
+    unrelated = BusinessCategory.objects.create(slug="test-provider-other", name="Other category")
+    template.business_categories.add(unrelated)
+    profession = Profession.objects.create(
+        slug="test-provider-barber", name="Barber", name_fa="آرایشگر"
+    )
+    template.professions.add(profession)
+    add_publishable_address(tenant, category)
+    employee = account()
+    employee_profile = provision(tenant, employee, Role.EMPLOYEE)
+    employee_profile.professions.add(profession, through_defaults={})
+    employee_browser = public_session(employee)
+    manager = account()
+    manager_profile = provision(tenant, manager, Role.MANAGER)
+    manager_browser = public_session(manager)
+    recommendation = employee_browser.get("/api/v1/tenants/" + base + "me/templates/")
+    assert recommendation.status_code == 200, recommendation.content
+    assert [
+        (row["slug"], row["category_match"], row["profession_match"])
+        for row in recommendation.json()["results"]
+    ] == [(template.slug, False, True)]
+    first = add_offering(
+        employee_browser, base, template.slug, buffer_after_minutes=5, is_active=True
+    )
+    second = add_offering(
+        manager_browser,
+        base,
+        template.slug,
+        price_amount="30.00",
+        duration_minutes=40,
+        buffer_before_minutes=5,
+        buffer_after_minutes=10,
+        is_active=True,
+    )
+    assert first.status_code == second.status_code == 201, (first.content, second.content)
+    one, two = first.json(), second.json()
+    assert one["service_id"] == two["service_id"] and one["id"] != two["id"]
+    assert one["price_amount"] == "20.00" and two["price_amount"] == "30.00"
+    override_path = (
+        base + f"providers/{employee_profile.pk}/offerings/{one['id']}/commercial-terms/"
+    )
+    assert_error(
+        write(manager_browser, "patch", override_path, {"price_amount": "21"}, etag=first["ETag"]),
+        403,
+        "forbidden",
+    )
+    assert_error(
+        write(owner, "patch", override_path, {"buffer_after_minutes": 0}, etag=first["ETag"]),
+        400,
+        "validation_error",
+    )
+    changed = write(
+        owner,
+        "patch",
+        override_path,
+        {"price_amount": "25", "duration_minutes": 35},
+        etag=first["ETag"],
+    )
+    assert changed.status_code == 200, changed.content
+    assert changed.json()["buffer_after_minutes"] == 5
+    assert not employee_profile.is_provider_enabled
+    assert Tenant.objects.get(pk=tenant.pk).revision == currency.json()["revision"]
+    event = TenantAuditEvent.objects.get(
+        tenant=tenant, event_type="service_offering_owner_override"
+    )
+    assert str(event.target_id) == one["id"]
+    assert event.actor_id == tenant.memberships.get(role=Role.OWNER).user_id
+    assert event.metadata["provider_id"] == str(employee_profile.pk)
+    assert event.metadata["changes"] == {
+        "price_amount": {"previous": "20.00", "current": "25.00", "currency": "EUR"},
+        "duration_minutes": {"previous": 30, "current": 35},
+    }
+    assert StaffService.objects.get(pk=two["id"]).price_minor_units == 3000
+    noop = write(owner, "patch", override_path, {"price_amount": "25.00"}, etag=changed["ETag"])
+    assert noop["ETag"] == changed["ETag"]
+    assert TenantAuditEvent.objects.filter(tenant=tenant, event_type=event.event_type).count() == 1
+    assert_error(
+        write(owner, "patch", override_path, {"duration_minutes": 38}, etag=first["ETag"]),
+        412,
+        "stale_revision",
+    )
+    assert_error(
+        write(owner, "patch", override_path, {"duration_minutes": 38}), 428, "revision_required"
+    )
+    assert_error(
+        write(owner, "put", base + "currency/", {"code": "JPY"}, etag=currency["ETag"]),
+        409,
+        "currency_locked",
+    )
+    portal = f"/api/v1/tenants/public/{tenant.pk}/"
+    anonymous = Client()
+    assert anonymous.get(portal + "providers/").json()["results"] == []
+
+    for profile in (employee_profile, manager_profile):
+        response = write(
+            owner,
+            "put",
+            f"{tenant.pk}/members/{profile.pk}/provider-eligibility/",
+            {"enabled": True},
+        )
+        assert response.status_code == 200, response.content
+    with CaptureQueriesContext(connection) as queries:
+        rows = list(public_provider_list(tenant.pk))
+        assert all(isinstance(row.public_professions, list) for row in rows)
+    assert len(queries) == 2
+    providers = anonymous.get(portal + "providers/?lang=fa").json()["results"]
+    assert {row["id"] for row in providers} == {str(employee_profile.pk), str(manager_profile.pk)}
+    assert all(set(row) == {"id", "display_name", "biography", "professions"} for row in providers)
+    assert all("ارائه‌دهنده" in row["display_name"] for row in providers)
+    employee_path = portal + f"providers/{employee_profile.pk}/services/"
+    manager_path = portal + f"providers/{manager_profile.pk}/services/"
+    emp = anonymous.get(employee_path + "?lang=fa").json()["results"][0]
+    mgr = anonymous.get(manager_path).json()["results"][0]
+    assert emp["name"] == template.name_fa and mgr["name"] == template.name
+    assert (emp["price_amount"], emp["duration_minutes"]) == ("25.00", 35)
+    assert (mgr["price_amount"], mgr["duration_minutes"]) == ("30.00", 40)
+    assert "buffer_after_minutes" not in emp and "bookable" not in emp
+    assert anonymous.get(portal).json()["profession_slugs"] == [profession.slug]
+    User.objects.filter(pk=employee.pk).update(is_active=False)
+    assert_error(anonymous.get(employee_path), 404, "not_found")
+    assert anonymous.get(portal).json()["profession_slugs"] == []
+
+
+def test_replay_retains_identity_after_mutations_and_requires_current_access(workspace, template):
+    owner, tenant, base, etag = workspace
+    enable_currency(owner, base, etag)
+    key = uuid4()
+    original = add_offering(owner, base, template.slug, key=key)
+    assert original.status_code == 201, original.content
+    offering = base + f"me/offerings/{original.json()['id']}/"
+    changed = write(
+        owner,
+        "patch",
+        offering,
+        {"price_amount": "22.00", "name": "My version"},
+        etag=original["ETag"],
+    )
+    assert changed.status_code == 200, changed.content
+    active = write(
+        owner, "put", offering + "activation/", {"is_active": True}, etag=changed["ETag"]
+    )
+    inactive = write(
+        owner, "put", offering + "activation/", {"is_active": False}, etag=active["ETag"]
+    )
+    assert inactive.status_code == 200, inactive.content
+    template.is_active = False
+    template.name = "Renamed global haircut"
+    template.save(update_fields=["is_active", "name"])
+    replay = add_offering(owner, base, template.slug, key=key)
+    assert replay.status_code == 200 and replay.json() == inactive.json()
+    assert replay.json()["base_text"]["name"] == "Test provider haircut"
+    assert replay.json()["name"] == "My version"
+    assert_error(
+        add_offering(owner, base, template.slug, key=key, price_amount="22.00"),
+        409,
+        "idempotency_conflict",
+    )
+    assert_error(add_offering(owner, base, template.slug), 409, "template_unavailable")
+    assert_error(
+        add_offering(Client(), base, template.slug, key=key), 403, "authentication_required"
+    )
+    custom_key = uuid4()
+    new = add_offering(owner, base, key=custom_key, price_amount="0")
+    assert new.status_code == 201, new.content
+    replay_custom = add_offering(owner, base, key=custom_key, price_amount="0")
+    assert replay_custom.status_code == 200 and replay_custom.json()["id"] == new.json()["id"]
+    assert Service.objects.filter(tenant=tenant, kind=ServiceKind.CUSTOM).count() == 1
+    Tenant.objects.filter(pk=tenant.pk).update(status="ARCHIVED")
+    assert_error(
+        add_offering(owner, base, key=custom_key, price_amount="0"), 409, "invalid_transition"
+    )
+
+
+def test_post_acceptance_offering_and_cross_tenant_authorization(workspace):
+    owner, tenant, base, etag = workspace
+    item = write(owner, "put", f"{tenant.pk}/mode/", {"mode": "TEAM"}, etag=etag)
+    assert item.status_code == 200, item.content
+    ena = enable_currency(owner, base, item["ETag"])
+    tenant.refresh_from_db()
+    category = BusinessCategory.objects.create(slug="test-accepted-provider", name="Test category")
+    add_publishable_address(tenant, category)
+    phone = "+12025550124"
+    employee = public_session(account(phone))
+    invited = invite(owner, tenant.pk, phone, Role.EMPLOYEE)
+    assert invited.status_code == 201, invited.content
+    invitation_id = invited.json()[0]["id"]
+    assert_error(add_offering(employee, base), 404, "not_found")
+    assert accept(employee, invitation_id).status_code == 200
+    result = add_offering(employee, base)
+    assert result.status_code == 201, result.content
+    assert_error(
+        write(owner, "put", base + "currency/", {"code": "JPY"}, etag=ena["ETag"]),
+        409,
+        "currency_locked",
+    )
+    outsider = public_session(account())
+    own, _ = draft(outsider)
+    other_base = own["id"] + "/catalog/"
+    assert_error(outsider.get("/api/v1/tenants/" + base + "providers/offerings/"), 404, "not_found")
+    path = (
+        other_base
+        + f"providers/{result.json()['provider_id']}/offerings/{result.json()['id']}/commercial-terms/"
+    )
+    assert_error(
+        write(outsider, "patch", path, {"price_amount": "21"}, etag=result["ETag"]),
+        404,
+        "not_found",
+    )
+
+
+def test_postgresql_constraints_defend_direct_writes(workspace, template):
+    owner, tenant, base, etag = workspace
+    enable_currency(owner, base, etag)
+
+    def rejects(name, action):
+        with pytest.raises(IntegrityError) as error, transaction.atomic():
+            action()
+        assert error.value.__cause__.diag.constraint_name == name
+
+    for code, scale in (("EUR", None), (None, 2), ("eur", 2), ("EUR", 1)):
+        rejects(
+            "tenant_service_currency_ck",
+            lambda code=code, scale=scale: Tenant.objects.filter(pk=tenant.pk).update(
+                service_currency_code=code, service_currency_minor_units=scale
+            ),
+        )
+    first = add_offering(owner, base)
+    assert first.status_code == 201, first.content
+    row = StaffService.objects.get(pk=first.json()["id"])
+    own_employee = provision(tenant, account(), Role.EMPLOYEE)
+    other_tenant = Tenant.objects.create()
+    foreign = provision(other_tenant, account(), Role.EMPLOYEE)
+    another_service = Service.objects.create(
+        tenant=other_tenant, kind=ServiceKind.CUSTOM, name="Other"
+    )
+    rejects(
+        "offering_member_tenant_fk",
+        lambda: StaffService.objects.filter(pk=row.pk).update(staff_profile=foreign),
+    )
+    rejects(
+        "offering_service_tenant_kind_fk",
+        lambda: StaffService.objects.filter(pk=row.pk).update(service=another_service),
+    )
+    rejects(
+        "offering_service_tenant_kind_fk",
+        lambda: StaffService.objects.filter(pk=row.pk).update(definition_kind=ServiceKind.TEMPLATE),
+    )
+    rejects(
+        "offering_custom_once",
+        lambda: StaffService.objects.create(
+            tenant=tenant,
+            service=row.service,
+            definition_kind=row.definition_kind,
+            price_minor_units=1,
+            duration_minutes=1,
+            staff_profile=own_employee,
+            creation_key=uuid4(),
+            creation_fingerprint="a" * 64,
+        ),
+    )
+    for bounds in (
+        {"price_minor_units": 10**12},
+        {"duration_minutes": 0},
+        {"duration_minutes": 721},
+        {"revision": 0},
+        {"buffer_before_minutes": 181},
+        {"buffer_after_minutes": 181},
+    ):
+        rejects(
+            "offering_commercial_bounds_ck",
+            lambda bounds=bounds: StaffService.objects.filter(pk=row.pk).update(**bounds),
+        )
+    with pytest.raises(ProtectedError):
+        row.service.delete()
+    with pytest.raises(ProtectedError):
+        row.staff_profile.delete()
+    second = add_offering(owner, base, template.slug)
+    assert second.status_code == 201, second.content
+    shared = StaffService.objects.get(pk=second.json()["id"])
+    rejects(
+        "service_template_once",
+        lambda: Service.objects.create(
+            tenant=tenant, template=template, kind=ServiceKind.TEMPLATE, name="Duplicate"
+        ),
+    )
+    rejects(
+        "offering_staff_service_once",
+        lambda: StaffService.objects.create(
+            tenant=tenant,
+            service=shared.service,
+            definition_kind=ServiceKind.TEMPLATE,
+            price_minor_units=1,
+            duration_minutes=1,
+            staff_profile=shared.staff_profile,
+            creation_key=uuid4(),
+            creation_fingerprint="b" * 64,
+        ),
+    )
+    with pytest.raises(ProtectedError):
+        template.delete()
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT conname, convalidated, condeferrable
+            FROM pg_constraint WHERE conrelid = 'catalog_staffservice'::regclass
+            AND conname IN ('offering_member_tenant_fk', 'offering_service_tenant_kind_fk')
+            ORDER BY conname
+        """)
+        assert cursor.fetchall() == [
+            ("offering_member_tenant_fk", True, False),
+            ("offering_service_tenant_kind_fk", True, False),
+        ]
+
+
+def test_accounts_projection_matches_existing_eligibility():
+    users = [account(), account(), account()]
+    users[1].is_active = False
+    users[1].save(update_fields=["is_active"])
+    users[2].email_verified_at = None
+    users[2].save(update_fields=["email_verified_at"])
+    users.append(
+        User.objects.create_user(
+            email=f"{uuid4().hex}@example.invalid", password="Example-password-395!"
+        )
+    )
+    assert set(
+        public_users().filter(pk__in=[user.pk for user in users]).values_list("pk", flat=True)
+    ) == {user.pk for user in users if public_user(user)}
+
+
+def test_owner_terms_and_operator_inspection_are_scoped(workspace, template):
+    owner, tenant, base, etag = workspace
+    enable_currency(owner, base, etag)
+    people = [account() for _ in range(3)]
+    first_manager = provision(tenant, people[0], Role.MANAGER)
+    second_manager = provision(tenant, people[1], Role.MANAGER)
+    employee = provision(tenant, people[2], Role.EMPLOYEE)
+    manager_browser, peer_browser, employee_browser = [public_session(user) for user in people]
+    manager = add_offering(manager_browser, base, template.slug, buffer_before_minutes=7)
+    peer = add_offering(peer_browser, base, template.slug)
+    employee_offering = add_offering(employee_browser, base, template.slug)
+    assert [r.status_code for r in (manager, peer, employee_offering)] == [201] * 3
+    listing = "/api/v1/tenants/" + base + "providers/offerings/"
+    assert {row["provider_id"] for row in manager_browser.get(listing).json()["results"]} == {
+        str(first_manager.pk),
+        str(employee.pk),
+    }
+    assert_error(
+        manager_browser.get(listing + f"?provider_id={second_manager.pk}"), 404, "not_found"
+    )
+    assert_error(employee_browser.get(listing), 403, "forbidden")
+
+    item_id = manager.json()["id"]
+    change = write(
+        owner,
+        "patch",
+        base + f"providers/{first_manager.pk}/offerings/{item_id}/commercial-terms/",
+        {"price_amount": "0", "duration_minutes": 60},
+        etag=manager["ETag"],
+    )
+    assert change.status_code == 200, change.content
+    data = change.json()
+    assert data["price_amount"] == "0.00" and data["duration_minutes"] == 60
+    assert data["buffer_before_minutes"] == 7 and not data["is_active"]
+    scoped = base + f"me/offerings/{peer.json()['id']}/"
+    assert_error(
+        write(manager_browser, "patch", scoped, {"duration_minutes": 20}, etag=peer["ETag"]),
+        404,
+        "not_found",
+    )
+
+    browser = Client(enforce_csrf_checks=True)
+    browser.cookies = manager_browser.cookies.copy()
+    assert_error(
+        write(
+            browser,
+            "patch",
+            base + f"me/offerings/{item_id}/",
+            {"duration_minutes": 15},
+            etag=change["ETag"],
+        ),
+        403,
+        "csrf_failed",
+    )
+
+
+def test_audit_failure_rolls_back_definition_and_offering_changes(workspace, monkeypatch):
+    from apps.catalog import offerings
+    from django.db import DatabaseError
+
+    owner, tenant, base, etag = workspace
+    enable_currency(owner, base, etag)
+    created = add_offering(owner, base)
+    assert created.status_code == 201, created.content
+
+    def fail_audit(*args, **kwargs):
+        raise DatabaseError("Test audit persistence failure")
+
+    monkeypatch.setattr(offerings, "audit", fail_audit)
+    path = base + f"me/offerings/{created.json()['id']}/"
+    rejected = write(
+        owner, "patch", path, {"name": "Other name", "price_amount": "50"}, etag=created["ETag"]
+    )
+    assert_error(rejected, 503, "tenant_unavailable")
+    row = StaffService.objects.get(pk=created.json()["id"])
+    assert row.price_minor_units == 2000 and row.service.name == "Special cut" and row.revision == 1
+    assert (
+        TenantAuditEvent.objects.filter(
+            tenant=tenant, event_type="service_offering_updated"
+        ).count()
+        == 0
+    )
+
+
+def test_same_account_keeps_distinct_offerings_across_tenants(workspace, template):
+    owner, tenant, base, etag = workspace
+    enable_currency(owner, base, etag)
+    member = account()
+    provision(tenant, member, Role.EMPLOYEE)
+    browser = public_session(member)
+    first = add_offering(browser, base, template.slug, price_amount="12.00")
+    new_team, second_etag = draft(owner)
+    other_tenant = Tenant.objects.get(pk=new_team["id"])
+    provision(other_tenant, member, Role.MANAGER)
+    other_base = f"{other_tenant.pk}/catalog/"
+    enable_currency(owner, other_base, second_etag, "JPY")
+    second = add_offering(
+        browser, other_base, template.slug, currency="JPY", price_amount="2500", duration_minutes=51
+    )
+    assert first.status_code == second.status_code == 201, (first.content, second.content)
+    first_row, second_row = first.json(), second.json()
+    assert first_row["service_id"] != second_row["service_id"]
+    assert first_row["provider_id"] != second_row["provider_id"]
+    assert (first_row["currency"], first_row["price_amount"]) == ("EUR", "12.00")
+    assert (second_row["currency"], second_row["price_amount"]) == ("JPY", "2500")
+    assert_error(
+        write(
+            browser,
+            "patch",
+            other_base + f"me/offerings/{first_row['id']}/",
+            {"duration_minutes": 22},
+            etag=first["ETag"],
+        ),
+        404,
+        "not_found",
+    )

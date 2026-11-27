@@ -100,3 +100,18 @@ new bookings while existing obligations finish. Tenant-owned Catalog services
 will hold actual pricing, duration and staff-service eligibility. Operational
 timezone, approved publication, schedule, capacity and service configuration
 remain separate prerequisites for future booking readiness.
+
+## Provider service catalog integration
+
+Catalog uses the existing transactional Tenant authorization and profile
+scope. Active membership permits optional personal configuration even while
+provider eligibility is disabled. An owner can change another active
+eligible member's price or duration. Managers can inspect their own and
+employee offerings. Provider removal remains a separate owner-authorized
+operation with the fail-closed Booking release gate. Individual offering
+deactivation retains the commercial history. The owner sets tenant currency
+before first use.
+
+The public profession summary derives from providers who meet actual
+Catalog visibility rules, including eligible Accounts user and at least one
+active offering. [Catalog architecture](catalog.md#tenant-service-catalog)

@@ -141,3 +141,12 @@ upholstered bench and cushions low on the right. Soft natural morning
 light, believable materials, quiet muted sage and warm cream palette,
 closely follow the attached reference's photographed background
 arrangement.”
+
+## Service configuration and public menu
+
+The business workspace includes **My Services** and scoped **Provider
+Services**. The public menu at `/businesses/:tenantId/services` loads providers
+before offerings and works anonymously. The existing API client handles
+session assurance and CSRF. Offering revisions are sent in quoted
+`If-Match` headers. Creation retries reuse the key for the same form
+submission. See the [provider guide](../docs/product/provider-services.md).

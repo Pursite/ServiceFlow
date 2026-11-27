@@ -169,10 +169,13 @@ schema. See the [Catalog architecture](docs/architecture/catalog.md).
 
 Tenants owns onboarding, memberships, staff eligibility, invitations, and business publication. See the [Tenant architecture](docs/architecture/tenants.md) for role and future Booking safeguards.
 
-Future work proceeds through tenant-owned Catalog services, Scheduling and Availability, Bookings,
-Payments, Reporting, Billing, and Reviews. Implement each only when explicitly
-requested. Tenant-owned Catalog functionality will extend the existing
-Catalog app.
+Tenant-owned Catalog services extend the existing Catalog app. Providers own their
+offerings and commercial terms. Tenants retains membership and provider eligibility.
+See the [Catalog architecture](docs/architecture/catalog.md#tenant-service-catalog).
+
+Future work proceeds through Scheduling and Availability, Bookings, Payments,
+Reporting, Billing, and Reviews. Implement each only when explicitly requested.
+External mapping is outside the active roadmap.
 
 ## Manual schema ownership
 

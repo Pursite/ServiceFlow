@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { AuthApiError, AuthClient } from '../auth/api/client'
 import { errorMessage } from '../auth/api/errors'
 import { useSession } from '../auth/hooks/session-context'
+import { MyServices, ProviderServices } from './services'
 import './workspace.css'
 
 const prefix = '/api/v1/tenants/'
@@ -265,7 +266,7 @@ function AddressForm({ workspace, save }: { workspace: Workspace; save: Mutation
       <label>Postal code (optional)<input name="postal_code" defaultValue={loc?.postal_code} maxLength={32} /></label>
       <button type="submit">Save address</button>
     </form>
-    <p>Exact map coordinates are optional. Google Maps selection will be available in a later release.</p>
+    <p>Exact coordinates are optional.</p>
   </section>
 }
 
@@ -388,7 +389,7 @@ function WorkspacePage({ id }: { id: string }) {
   const [invites, setInvites] = useState<Page<Invitation>>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState<'details' | 'team' | 'gallery'>('details')
+  const [tab, setTab] = useState<'details' | 'team' | 'gallery' | 'my-services' | 'provider-services'>('details')
   const path = prefix + id + '/'
 
   const load = useCallback(async () => {
@@ -444,11 +445,20 @@ function WorkspacePage({ id }: { id: string }) {
       <p>{statusLabel(workspace.status)} · {statusLabel(workspace.role)}</p>
       {workspace.moderation_note && <p>{workspace.moderation_note}</p>}
       {canEdit && workspace.status === 'APPROVED' && <p className="tenant-warning">Saving changes to public information or images will hide this listing until it is approved again.</p>}
+      {workspace.status === 'APPROVED' && <p><Link to={'/businesses/' + id + '/services'}>View public service menu</Link></p>}
       <nav aria-label="Business sections">
         <button aria-pressed={tab === 'details'} onClick={() => setTab('details')}>Business details</button>
         <button aria-pressed={tab === 'team'} onClick={() => setTab('team')}>Team and invitations</button>
+        {workspace.capabilities?.includes('configure_services') && <button aria-pressed={tab === 'my-services'} onClick={() => setTab('my-services')}>My Services</button>}
+        {workspace.capabilities?.includes('view_provider_offerings') && <button aria-pressed={tab === 'provider-services'} onClick={() => setTab('provider-services')}>Provider Services</button>}
         {canEdit && <button aria-pressed={tab === 'gallery'} onClick={() => setTab('gallery')}>Images</button>}
       </nav>
+      {tab === 'my-services' && workspace.capabilities?.includes('configure_services') && <MyServices tenantId={id} providerEnabled={Boolean(ownMember?.is_provider_enabled)} />}
+      {tab === 'provider-services' && workspace.capabilities?.includes('view_provider_offerings') && <ProviderServices
+        tenantId={id} memberId={workspace.membership_id}
+        canOverride={workspace.capabilities.includes('override_provider_terms')}
+        canSetCurrency={workspace.capabilities.includes('manage_service_currency')}
+        onCurrencyChanged={() => void load().catch((failure) => setError(tenantError(failure)))} />}
       <fieldset disabled={busy} className="tenant-panel" key={workspace.revision ?? workspace.status}>
         {tab === 'details' && <>
           {canEdit && <><ProfileForm workspace={workspace} categories={categories} save={save} /><AddressForm workspace={workspace} save={save} /></>}
