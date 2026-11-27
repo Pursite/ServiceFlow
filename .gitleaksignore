@@ -1,0 +1,6 @@
+# The generic API key rule joined a test UUID variable with the next price literal.
+# These fingerprints cover only the four historical test calls.
+f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:270
+f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:279
+f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:281
+f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:286

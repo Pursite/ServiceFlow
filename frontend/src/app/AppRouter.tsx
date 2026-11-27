@@ -9,6 +9,7 @@ import { useSession } from '../features/auth/hooks/session-context'
 import { AppPage } from '../features/auth/pages/AppPage'
 import { AuthPage } from '../features/auth/pages/AuthPage'
 import { BusinessList, BusinessWorkspace, InvitationInbox } from '../features/tenants/pages'
+import { PublicServiceMenu } from '../features/tenants/services'
 
 function SessionStatus() {
   const { sessionError, busy, refreshSession } = useSession()
@@ -75,6 +76,9 @@ export function AppRouter() {
         </Route>
         <Route path="/app/businesses" element={<ProtectedRoute><BusinessList /></ProtectedRoute>} />
         <Route path="/app/businesses/:workspaceId" element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>} />
+        <Route path="/businesses/:tenantId/services" element={<PageTitle title="Service menu" />}>
+          <Route index element={<PublicServiceMenu />} />
+        </Route>
         <Route path="/app/invitations" element={<ProtectedRoute><InvitationInbox /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

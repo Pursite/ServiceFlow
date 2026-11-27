@@ -140,7 +140,7 @@ export class AuthClient {
   async tenantRequest<T>(path: string, options: {
     method?: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
     body?: object
-    revision?: number
+    revision?: number | string
     idempotencyKey?: string
   } = {}): Promise<T> {
     const url = new URL(path, window.location.origin)

@@ -132,3 +132,6 @@ target's migration plan.
 Only the authorized owner or operator applies local migrations. The tests
 never create, migrate, flush, or drop a database. CI has separate
 [ephemeral provisioning rules](ci-cd.md).
+
+For tenant service schema and constraint verification, including the
+composite foreign keys, use the [Tenant Service Catalog runbook](tenant-service-catalog.md).

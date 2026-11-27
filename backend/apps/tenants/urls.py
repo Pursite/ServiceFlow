@@ -1,9 +1,13 @@
-from django.urls import path
+from django.urls import include, path
+
+from apps.catalog.api.offering_urls import public_patterns
 
 from . import api
 
 app_name = "tenants"
 urlpatterns = [
+    *public_patterns,
+    path("<uuid:tenant_id>/catalog/", include("apps.catalog.api.offering_urls")),
     path("me/workspaces/", api.WorkspaceList.as_view(), name="workspaces"),
     path("me/invitations/", api.PersonalInvitations.as_view(), name="personal_invitations"),
     path("me/invitations/<uuid:invitation_id>/accept/", api.Accept.as_view(), name="accept"),

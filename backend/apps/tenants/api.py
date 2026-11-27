@@ -22,6 +22,7 @@ from apps.accounts.api.permissions import FullSession
 from apps.accounts.api.serializers import ErrorResponse
 from apps.accounts.api.views import BoundedJSONParser
 from apps.catalog.models import Profession
+from apps.catalog.tenant_selectors import eligible_providers
 
 from . import invitations, media
 from . import serializers as s
@@ -275,6 +276,12 @@ def detail(tenant, member):
         can_edit or is_owner and tenant.status == TenantStatus.SUSPENDED
     ):
         capabilities.extend(["edit_location", "edit_profile", "manage_images"])
+    if can_edit:
+        capabilities.append("configure_services")
+    if (can_edit and member.role in svc.OPERATORS) or is_owner:
+        capabilities.append("view_provider_offerings")
+    if can_edit and is_owner:
+        capabilities.extend(["override_provider_terms", "manage_service_currency"])
     if can_edit and member.role in svc.OPERATORS:
         capabilities.extend(["list_team", "invite_employees"])
     if is_owner and can_edit:
@@ -846,9 +853,7 @@ class PublicDetail(PublicView):
         professions = (
             Profession.objects.filter(
                 is_active=True,
-                tenant_staff_profiles__membership__tenant=tenant,
-                tenant_staff_profiles__membership__status=MemberStatus.ACTIVE,
-                tenant_staff_profiles__is_provider_enabled=True,
+                tenant_staff_profiles__in=eligible_providers(tenant.pk),
             )
             .order_by("slug")
             .values_list("slug", flat=True)

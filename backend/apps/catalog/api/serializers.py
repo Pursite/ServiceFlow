@@ -5,7 +5,7 @@ from rest_framework import serializers
 from apps.accounts.api.serializers import StrictInput, Text
 
 from ..models import SLUG_PATTERN
-from ..text import normalized_text
+from ..text import localized_name, normalized_text
 
 
 class CatalogSearch(Text):
@@ -46,7 +46,7 @@ class CatalogEntryResponse(serializers.Serializer):
     display_description = serializers.SerializerMethodField()
 
     def get_display_name(self, entry) -> str:
-        return (entry.name_fa or entry.name) if self.context.get("lang") == "fa" else entry.name
+        return localized_name(entry, self.context.get("lang"))
 
     def get_display_description(self, entry) -> str:
         if self.context.get("lang") == "fa":

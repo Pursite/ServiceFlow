@@ -98,3 +98,161 @@ describe('tenant workspace', () => {
     }))
   })
 })
+
+const catalog = root + 'biz/catalog/'
+const currencyConfig = {
+  currency: { code: 'EUR', minor_units: 2 }, locked: false, revision: 8,
+  supported_currencies: [{ code: 'EUR', minor_units: 2 }],
+}
+const ownedOffering = {
+  id: 'offering', service_id: 'service', provider_id: 'member', template_slug: null,
+  provider_display_name: '', provider_membership_status: 'ACTIVE',
+  definition_kind: 'CUSTOM', name: 'Detailed haircut', description: '',
+  price_amount: '20.00', currency: 'EUR', duration_minutes: 30,
+  buffer_before_minutes: 0, buffer_after_minutes: 5, is_active: true,
+  revision: '2', base_text: { name: 'Detailed haircut', name_fa: '', description: '', description_fa: '' },
+  overrides: { name: null, name_fa: null, description: null, description_fa: null },
+}
+
+function servicesEndpoints(extra: Record<string, unknown> = {}) {
+  return endpoints({
+    [root + 'biz/']: {
+      ...tenant, capabilities: [...tenant.capabilities, 'configure_services', 'view_provider_offerings',
+        'override_provider_terms', 'manage_service_currency'],
+    },
+    [catalog + 'currency/']: currencyConfig,
+    [catalog + 'me/offerings/']: { results: [], next: null },
+    [catalog + 'me/templates/?search=&scope=recommended&lang=en']: { results: [], next: null },
+    [catalog + 'me/templates/?search=&scope=all&lang=en']: { results: [
+      { slug: 'mens-haircut', display_name: "Men's Haircut", suggested_duration_minutes: 35, existing_offering_id: null },
+    ], next: null },
+    ...extra,
+  })
+}
+
+describe('provider services', () => {
+  it('offers the complete template list and prefills suggested duration only', async () => {
+    open('/app/businesses/biz', servicesEndpoints(), () => undefined)
+    fireEvent.click(await screen.findByRole('button', { name: 'My Services' }))
+    expect(await screen.findByText(/Service setup is optional/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Template scope'), { target: { value: 'all' } })
+    fireEvent.click(await screen.findByRole('button', { name: "Men's Haircut" }))
+    expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(35)
+    expect(screen.getByLabelText('Price (EUR)')).toHaveValue('')
+  })
+
+  it('reuses the same CSRF-protected creation key when a response is lost', async () => {
+    const responses = servicesEndpoints({ [root + 'biz/members/member/']: { ...ownProfile, is_provider_enabled: false } })
+    const destination = catalog + 'me/offerings/custom/'
+    let calls = 0
+    const fetch = open('/app/businesses/biz', responses, (path, init) => {
+      if (path !== destination || init?.method !== 'POST') return undefined
+      calls += 1
+      if (calls === 1) throw new Error('Response lost')
+      responses[catalog + 'me/offerings/'] = { results: [ownedOffering], next: null }
+      return reply(ownedOffering)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'My Services' }))
+    expect(await screen.findByText(/Your provider eligibility is disabled/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add custom service' }))
+    fireEvent.change(screen.getByLabelText('Service name'), { target: { value: 'Detailed haircut' } })
+    fireEvent.change(screen.getByLabelText('Price (EUR)'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '30' } })
+    fireEvent.change(screen.getByLabelText('Recovery (minutes)'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save new offering' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save new offering' }))
+    expect(await screen.findByText('Offering saved.')).toBeInTheDocument()
+    const writes = fetch.mock.calls.filter(([path]) => path === destination)
+    expect(writes).toHaveLength(2)
+    expect(writes[0][1]?.headers).toEqual(writes[1][1]?.headers)
+    expect(writes[0][1]?.headers).toEqual(expect.objectContaining({
+      'Idempotency-Key': expect.any(String), 'X-CSRFToken': 'masked-test-csrf',
+    }))
+    expect(JSON.parse(String(writes[1][1]?.body))).toMatchObject({ price_amount: '0', buffer_after_minutes: 5 })
+  })
+
+  it('preserves unsaved input after stale revision and leaves unrelated terms out of the retry', async () => {
+    const detail = catalog + 'me/offerings/offering/'
+    const fresh = { ...ownedOffering, price_amount: '25.00', revision: '3' }
+    const responses = servicesEndpoints({
+      [catalog + 'me/offerings/']: { results: [ownedOffering], next: null },
+      [detail]: fresh,
+    })
+    let calls = 0
+    const fetch = open('/app/businesses/biz', responses, (path, init) => {
+      if (path !== detail || init?.method !== 'PATCH') return undefined
+      calls += 1
+      return calls === 1 ? reply({ error: { code: 'stale_revision' } }, 412)
+        : reply({ ...fresh, duration_minutes: 45, revision: '4' })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'My Services' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Detailed haircut' }))
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '45' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save offering' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load latest values' }))
+    expect(await screen.findByText(/Your unsaved inputs/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(45)
+    expect(screen.getByLabelText('Price (EUR)')).toHaveValue('25.00')
+    fireEvent.click(screen.getByRole('button', { name: 'Save offering' }))
+    expect(await screen.findByText('Changes saved.')).toBeInTheDocument()
+    const writes = fetch.mock.calls.filter(([path, init]) => path === detail && init?.method === 'PATCH')
+    expect(writes[1][1]?.headers).toMatchObject({ 'If-Match': '"3"' })
+    expect(JSON.parse(String(writes[1][1]?.body))).toEqual({ duration_minutes: 45 })
+  })
+
+  it('shows no override controls for managers inspecting employee offerings', async () => {
+    const lookup = catalog + 'providers/offerings/'
+    open('/app/businesses/biz', servicesEndpoints({
+      [root + 'biz/']: { ...tenant, role: 'MANAGER', capabilities: ['view_provider_offerings', 'configure_services'] },
+      [lookup]: { results: [{ ...ownedOffering, provider_id: 'employee' }], next: null },
+    }), () => undefined)
+    fireEvent.click(await screen.findByRole('button', { name: 'Provider Services' }))
+    expect(await screen.findByText(/Detailed haircut · Provider employee/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Edit price or duration/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set currency' })).not.toBeInTheDocument()
+  })
+
+  it('lets the owner save only another provider’s price and duration', async () => {
+    const list = catalog + 'providers/offerings/'
+    const endpoint = catalog + 'providers/employee/offerings/offering/commercial-terms/'
+    const employeeOffering = { ...ownedOffering, provider_id: 'employee', provider_display_name: 'Employee provider' }
+    const fetch = open('/app/businesses/biz', servicesEndpoints({
+      [list]: { results: [employeeOffering], next: null },
+    }), (path, init) => path === endpoint && init?.method === 'PATCH'
+      ? reply({ ...employeeOffering, duration_minutes: 50, revision: '3' }) : undefined)
+    fireEvent.click(await screen.findByRole('button', { name: 'Provider Services' }))
+    expect(await screen.findByRole('button', { name: 'Set currency' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit price or duration for Detailed haircut' }))
+    expect(await screen.findByLabelText('Duration (minutes)')).toHaveValue(30)
+    expect(screen.queryByLabelText('Recovery (minutes)')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save price and duration' }))
+    expect(await screen.findByText('Changes saved.')).toBeInTheDocument()
+    const [, request] = fetch.mock.calls.find(([path]) => path === endpoint)!
+    expect(request?.headers).toMatchObject({ 'If-Match': '"2"', 'X-CSRFToken': 'masked-test-csrf' })
+    expect(JSON.parse(String(request?.body))).toEqual({ duration_minutes: 50 })
+  })
+
+  it('loads only the chosen public provider’s offerings and switches to independent terms', async () => {
+    const prefix = root + 'public/biz/providers/'
+    const fetch = open('/businesses/biz/services', endpoints({
+      '/api/v1/account/auth/session/': { state: 'anonymous' },
+      [prefix + '?lang=en']: { results: [
+        { id: 'provider-a', display_name: 'Provider A', biography: '', professions: [] },
+        { id: 'provider-b', display_name: 'Provider B', biography: '', professions: [] },
+      ], next: null },
+      [prefix + 'provider-a/services/?lang=en']: { results: [ownedOffering], next: null },
+      [prefix + 'provider-b/services/?lang=en']: { results: [
+        { ...ownedOffering, id: 'offering-b', price_amount: '30.00', duration_minutes: 40 },
+      ], next: null },
+    }), () => undefined)
+    const first = await screen.findByRole('button', { name: 'Provider A' })
+    expect(fetch.mock.calls.some(([path]) => path.includes('/services/'))).toBe(false)
+    fireEvent.click(first)
+    expect(await screen.findByText('20.00 EUR · 30 min')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Provider B' }))
+    expect(await screen.findByText('30.00 EUR · 40 min')).toBeInTheDocument()
+    expect(screen.queryByText('20.00 EUR · 30 min')).not.toBeInTheDocument()
+  })
+})

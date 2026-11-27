@@ -62,3 +62,25 @@ the provider and the bookings unchanged. The current Booking fail-closed
 gate returns `provider_booking_check_unavailable` if an installed Booking
 domain lacks the integration. Expected external delivery problems do not
 fail a persisted invitation. [Authority and lifecycle](../architecture/tenants.md)
+
+## Public provider service menu
+
+- Anonymous `GET /api/v1/tenants/public/{tenant_id}/providers/` returns provider
+  UUID, professional display name, biography, and active professions containing
+  a slug and localized display name. Without a professional name, the response
+  uses a localized generic label and a short public reference.
+- Anonymous `GET /api/v1/tenants/public/{tenant_id}/providers/{provider_id}/services/`
+  returns the selected provider's offering IDs, service IDs, localized names
+  and descriptions, decimal-string prices, currency, duration in minutes and
+  string `configuration_revision`. Preparation and recovery are private
+  operational metadata.
+
+Both collections accept `lang=en|fa` (default English) and `cursor`. Each
+returns up to 25 entries as `{next,previous,results}`. The same eligibility
+predicate governs the existing business detail response's `profession_slugs`
+field. Unpublished businesses and unavailable providers return a structured
+404. An approved business can have an empty list. Invalid parameters return
+400. Neither projection contains private Accounts identifiers or contacts.
+The menu displays current offerings without promising appointment availability.
+
+[Private service management](catalog.md#tenant-service-catalog)

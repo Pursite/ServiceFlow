@@ -15,7 +15,7 @@ address before submission when the geographic catalog disagrees with it.
 
 Exact coordinates are optional. The API accepts paired latitude and
 longitude for later use by the map picker, including zero. It makes no
-verification claim. Google Maps is a separate feature. An IANA timezone is
+verification claim. External mapping is outside the active roadmap. An IANA timezone is
 copied if the city has one. A missing timezone does not block onboarding.
 Owners can correct it through settings before scheduling is introduced.
 
@@ -41,5 +41,10 @@ during review. The current release uses one private editable revision.
 
 An approved listing may display no images and no enabled providers.
 Professional activity needs explicit owner enablement. Actual booking
-availability will be decided by future Catalog, scheduling and booking
+availability will be decided by future scheduling and booking
 workflows. [Tenant architecture](../architecture/tenants.md)
+
+
+After creating a draft or joining a workspace, providers can optionally set
+up [My Services](provider-services.md). Setup does not affect registration,
+review or invitation acceptance.

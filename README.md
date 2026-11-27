@@ -1,7 +1,7 @@
 
 # ServiceFlow
 
-ServiceFlow is a multi-tenant appointment booking and service management platform in development. The backend uses Django REST Framework. The authentication frontend uses React and Vite.
+ServiceFlow is a multi-tenant appointment booking and service management platform in development. The backend uses Django REST Framework. The web frontend uses React and Vite.
 
 The platform is designed for barbershops, beauty salons, massage studios, and other personal-service businesses.
 
@@ -92,6 +92,12 @@ the reviewed Catalog schema and use the [initialization runbook](docs/engineerin
 to publish the starter taxonomy. Platform staff can curate it in Django Admin.
 
 The [Tenant workspace](docs/product/business-onboarding.md) supports business registration, platform review, and team invitations. See the [Tenant operations guide](docs/engineering/tenant-operations.md) for private media, invitation maintenance, and isolated PostgreSQL setup.
+
+The [Tenant Service Catalog](docs/architecture/catalog.md#tenant-service-catalog)
+supports provider-owned offers, prices, durations, buffers, and a public
+provider-first menu. Owners set the operating currency and can override another
+active provider's price or duration. See the [provider guide](docs/product/provider-services.md)
+and [migration runbook](docs/engineering/tenant-service-catalog.md).
 
 ## Native development on Ubuntu
 
