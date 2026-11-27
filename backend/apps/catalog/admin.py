@@ -1,0 +1,64 @@
+from django import forms
+from django.contrib import admin, messages
+from django.db import IntegrityError
+from django.http import HttpResponseRedirect
+
+from .models import TEMPLATE_NAME_CONSTRAINT, BusinessCategory, Profession, ServiceTemplate
+from .text import normalized_text
+
+
+class CatalogTextField(forms.CharField):
+    def to_python(self, value):
+        return normalized_text(
+            super().to_python(value), multiline=isinstance(self.widget, forms.Textarea)
+        )
+
+
+class CatalogAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug", "is_active", "sort_order")
+    list_filter = ("is_active",)
+    search_fields = ("slug", "name", "name_fa")
+    readonly_fields = ("id", "created_at", "updated_at")
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.readonly_fields if obj is None else (*self.readonly_fields, "slug")
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name in {"name", "name_fa", "description", "description_fa"}:
+            kwargs["form_class"] = CatalogTextField
+            if db_field.name.startswith("description"):
+                kwargs["widget"] = forms.Textarea
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        try:
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        except IntegrityError as error:
+            constraint = getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
+            slug_constraint = f"{self.model._meta.db_table}_slug_uniq"
+            if constraint not in {slug_constraint, TEMPLATE_NAME_CONSTRAINT}:
+                raise
+            self.message_user(
+                request, "An entry with this slug or name already exists.", level=messages.ERROR
+            )
+            return HttpResponseRedirect(request.path)
+
+
+@admin.register(BusinessCategory)
+class BusinessCategoryAdmin(CatalogAdmin):
+    filter_horizontal = ("professions",)
+
+
+@admin.register(Profession)
+class ProfessionAdmin(CatalogAdmin):
+    pass
+
+
+@admin.register(ServiceTemplate)
+class ServiceTemplateAdmin(CatalogAdmin):
+    list_display = (*CatalogAdmin.list_display, "suggested_duration_minutes")
+    list_filter = (*CatalogAdmin.list_filter, "business_categories", "professions")
+    filter_horizontal = ("business_categories", "professions")

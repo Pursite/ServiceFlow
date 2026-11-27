@@ -48,12 +48,11 @@ inserting missing rows atomically. Identical records are skipped, conflicts
 abort the operation, and the command leaves existing activation states and
 customer preferences intact. Django startup does not run this command.
 
-## Public landing and future frontend
+## Public landing and frontend
 
 Django renders a small public page at `/` without database or session access.
-`/login`, `/signup`, and `/app` are future frontend routes. The landing page has
-no navigation to them. A future deployment can delegate those paths and `/`
-to React/Vite while Django continues to serve `/api/v1/` and `/admin/`.
+The React authentication frontend serves `/login`, `/signup`,
+`/forgot-password`, and `/app`. Django serves `/api/v1/` and `/admin/`.
 
 ## Future tenancy and discovery
 
@@ -67,7 +66,8 @@ paginated results ordered by a documented sort key with a stable ID
 tiebreaker. The frontend can default to the customer’s available preference,
 refetch after a change, and display an empty page when a city has no matches.
 Without a usable preference, the frontend can offer a city prompt or general
-discovery. Business and service discovery endpoints belong to the future catalog.
+discovery. Future discovery endpoints can combine Locations, Tenants, and
+Catalog data. Global Catalog provides classifications and service suggestions.
 
 ## Schema review and testing
 
