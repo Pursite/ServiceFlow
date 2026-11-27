@@ -1,0 +1,1096 @@
+{
+  "business_categories": [
+    {
+      "slug": "mens-barbershop",
+      "name": "Men's Barbershop",
+      "name_fa": "آرایشگاه مردانه",
+      "sort_order": 10,
+      "is_active": true,
+      "professions": ["barber", "hairstylist", "hair-colorist", "esthetician"]
+    },
+    {
+      "slug": "womens-beauty-salon",
+      "name": "Women's Beauty Salon",
+      "name_fa": "آرایشگاه زنانه",
+      "sort_order": 20,
+      "is_active": true,
+      "professions": ["hairstylist", "hair-colorist", "makeup-artist", "bridal-makeup-artist", "eyebrow-specialist", "eyelash-technician", "nail-technician", "esthetician"]
+    },
+    {
+      "slug": "nail-studio",
+      "name": "Nail Studio",
+      "name_fa": "سالن ناخن",
+      "sort_order": 30,
+      "is_active": true,
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "massage-studio",
+      "name": "Massage Studio",
+      "name_fa": "مرکز ماساژ",
+      "sort_order": 40,
+      "is_active": true,
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "skin-care-center",
+      "name": "Skin Care Center",
+      "name_fa": "مرکز مراقبت از پوست",
+      "sort_order": 50,
+      "is_active": true,
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "spa-and-wellness",
+      "name": "Spa and Wellness",
+      "name_fa": "مرکز اسپا و تندرستی",
+      "sort_order": 60,
+      "is_active": true,
+      "professions": ["spa-therapist", "massage-therapist", "esthetician"]
+    },
+    {
+      "slug": "tattoo-studio",
+      "name": "Tattoo Studio",
+      "name_fa": "استودیوی تتو",
+      "sort_order": 70,
+      "is_active": true,
+      "professions": ["tattoo-artist"]
+    },
+    {
+      "slug": "other-personal-services",
+      "name": "Other Personal Services",
+      "name_fa": "سایر خدمات فردی",
+      "sort_order": 80,
+      "is_active": true,
+      "professions": []
+    }
+  ],
+  "professions": [
+    {
+      "slug": "barber",
+      "name": "Barber",
+      "name_fa": "سلمانی مردانه",
+      "sort_order": 10,
+      "is_active": true
+    },
+    {
+      "slug": "hairstylist",
+      "name": "Hairstylist",
+      "name_fa": "آرایشگر مو",
+      "sort_order": 20,
+      "is_active": true
+    },
+    {
+      "slug": "hair-colorist",
+      "name": "Hair Colorist",
+      "name_fa": "متخصص رنگ مو",
+      "sort_order": 30,
+      "is_active": true
+    },
+    {
+      "slug": "makeup-artist",
+      "name": "Makeup Artist",
+      "name_fa": "آرایشگر چهره",
+      "sort_order": 40,
+      "is_active": true
+    },
+    {
+      "slug": "bridal-makeup-artist",
+      "name": "Bridal Makeup Artist",
+      "name_fa": "آرایشگر عروس",
+      "sort_order": 50,
+      "is_active": true
+    },
+    {
+      "slug": "nail-technician",
+      "name": "Nail Technician",
+      "name_fa": "ناخن‌کار",
+      "sort_order": 60,
+      "is_active": true
+    },
+    {
+      "slug": "eyebrow-specialist",
+      "name": "Eyebrow Specialist",
+      "name_fa": "متخصص ابرو",
+      "sort_order": 70,
+      "is_active": true
+    },
+    {
+      "slug": "eyelash-technician",
+      "name": "Eyelash Technician",
+      "name_fa": "مژه‌کار",
+      "sort_order": 80,
+      "is_active": true
+    },
+    {
+      "slug": "esthetician",
+      "name": "Esthetician",
+      "name_fa": "متخصص مراقبت از پوست",
+      "sort_order": 90,
+      "is_active": true
+    },
+    {
+      "slug": "massage-therapist",
+      "name": "Massage Therapist",
+      "name_fa": "ماساژور",
+      "sort_order": 100,
+      "is_active": true
+    },
+    {
+      "slug": "spa-therapist",
+      "name": "Spa Therapist",
+      "name_fa": "متخصص خدمات اسپا",
+      "sort_order": 110,
+      "is_active": true
+    },
+    {
+      "slug": "tattoo-artist",
+      "name": "Tattoo Artist",
+      "name_fa": "تتوکار",
+      "sort_order": 120,
+      "is_active": true
+    }
+  ],
+  "service_templates": [
+    {
+      "slug": "mens-haircut",
+      "name": "Men's Haircut",
+      "name_fa": "کوتاهی موی مردانه",
+      "sort_order": 10,
+      "is_active": true,
+      "suggested_duration_minutes": 30,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "beard-trim",
+      "name": "Beard Trim",
+      "name_fa": "کوتاهی و مرتب کردن ریش",
+      "sort_order": 20,
+      "is_active": true,
+      "suggested_duration_minutes": 15,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "haircut-and-beard-trim",
+      "name": "Haircut and Beard Trim",
+      "name_fa": "کوتاهی مو و مرتب کردن ریش",
+      "sort_order": 30,
+      "is_active": true,
+      "suggested_duration_minutes": 45,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "head-shave",
+      "name": "Head Shave",
+      "name_fa": "تراشیدن موی سر",
+      "sort_order": 40,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "face-shave",
+      "name": "Face Shave",
+      "name_fa": "اصلاح کامل صورت با تیغ",
+      "sort_order": 50,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "fade-haircut",
+      "name": "Fade Haircut",
+      "name_fa": "کوتاهی مو به سبک فید",
+      "sort_order": 60,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "childrens-haircut",
+      "name": "Children's Haircut",
+      "name_fa": "کوتاهی موی کودکان",
+      "sort_order": 70,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "hair-wash",
+      "name": "Hair Wash",
+      "name_fa": "شست‌وشوی مو",
+      "sort_order": 80,
+      "is_active": true,
+      "suggested_duration_minutes": 10,
+      "business_categories": ["mens-barbershop", "womens-beauty-salon"],
+      "professions": ["barber", "hairstylist"]
+    },
+    {
+      "slug": "hair-styling",
+      "name": "Hair Styling",
+      "name_fa": "حالت‌دهی مو",
+      "sort_order": 90,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop", "womens-beauty-salon"],
+      "professions": ["barber", "hairstylist"]
+    },
+    {
+      "slug": "hair-coloring",
+      "name": "Hair Coloring",
+      "name_fa": "رنگ کردن مو",
+      "sort_order": 100,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop", "womens-beauty-salon"],
+      "professions": ["barber", "hair-colorist"]
+    },
+    {
+      "slug": "beard-coloring",
+      "name": "Beard Coloring",
+      "name_fa": "رنگ کردن ریش",
+      "sort_order": 110,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber", "hair-colorist"]
+    },
+    {
+      "slug": "hot-towel-shave",
+      "name": "Hot Towel Shave",
+      "name_fa": "اصلاح با حوله گرم",
+      "sort_order": 120,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "facial-cleansing",
+      "name": "Facial Cleansing",
+      "name_fa": "پاک‌سازی پوست صورت",
+      "sort_order": 130,
+      "is_active": true,
+      "suggested_duration_minutes": 30,
+      "business_categories": ["mens-barbershop", "skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "mens-facial",
+      "name": "Men's Facial",
+      "name_fa": "فیشیال آقایان",
+      "sort_order": 140,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "hair-and-scalp-care",
+      "name": "Hair and Scalp Care",
+      "name_fa": "مراقبت از مو و پوست سر",
+      "sort_order": 150,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["mens-barbershop"],
+      "professions": ["barber"]
+    },
+    {
+      "slug": "womens-haircut",
+      "name": "Women's Haircut",
+      "name_fa": "کوتاهی موی زنانه",
+      "sort_order": 160,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "hair-trimming",
+      "name": "Hair Trimming",
+      "name_fa": "نوک‌گیری مو",
+      "sort_order": 170,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "blow-dry",
+      "name": "Blow Dry",
+      "name_fa": "براشینگ مو با سشوار",
+      "sort_order": 180,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "root-touch-up",
+      "name": "Root Touch-Up",
+      "name_fa": "رنگ ریشه مو",
+      "sort_order": 190,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hair-colorist"]
+    },
+    {
+      "slug": "highlights",
+      "name": "Highlights",
+      "name_fa": "هایلایت روشن مو",
+      "sort_order": 200,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hair-colorist"]
+    },
+    {
+      "slug": "lowlights",
+      "name": "Lowlights",
+      "name_fa": "لولایت تیره مو",
+      "sort_order": 210,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hair-colorist"]
+    },
+    {
+      "slug": "balayage",
+      "name": "Balayage",
+      "name_fa": "بالیاژ مو",
+      "sort_order": 220,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hair-colorist"]
+    },
+    {
+      "slug": "ombre",
+      "name": "Ombre",
+      "name_fa": "آمبره مو",
+      "sort_order": 230,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hair-colorist"]
+    },
+    {
+      "slug": "hair-bleaching",
+      "name": "Hair Bleaching",
+      "name_fa": "دکلره مو",
+      "sort_order": 240,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hair-colorist"]
+    },
+    {
+      "slug": "hair-toner",
+      "name": "Hair Toner",
+      "name_fa": "رنگساژ مو",
+      "sort_order": 250,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hair-colorist"]
+    },
+    {
+      "slug": "keratin-treatment",
+      "name": "Keratin Treatment",
+      "name_fa": "کراتینه مو",
+      "sort_order": 260,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "hair-protein-treatment",
+      "name": "Hair Protein Treatment",
+      "name_fa": "پروتئین‌تراپی مو",
+      "sort_order": 270,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "hair-repair-treatment",
+      "name": "Hair Repair Treatment",
+      "name_fa": "مراقبت ترمیمی مو",
+      "sort_order": 280,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "hair-straightening",
+      "name": "Hair Straightening",
+      "name_fa": "صاف کردن مو",
+      "sort_order": 290,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "hair-curling",
+      "name": "Hair Curling",
+      "name_fa": "فر کردن مو",
+      "sort_order": 300,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "hair-extensions",
+      "name": "Hair Extensions",
+      "name_fa": "اکستنشن مو",
+      "sort_order": 310,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "hair-updo",
+      "name": "Hair Updo",
+      "name_fa": "شینیون مو",
+      "sort_order": 320,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "bridal-hairstyling",
+      "name": "Bridal Hairstyling",
+      "name_fa": "آرایش موی عروس",
+      "sort_order": 330,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["hairstylist"]
+    },
+    {
+      "slug": "everyday-makeup",
+      "name": "Everyday Makeup",
+      "name_fa": "آرایش روزانه",
+      "sort_order": 340,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["makeup-artist"]
+    },
+    {
+      "slug": "evening-makeup",
+      "name": "Evening Makeup",
+      "name_fa": "آرایش مجلسی",
+      "sort_order": 350,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["makeup-artist"]
+    },
+    {
+      "slug": "bridal-makeup",
+      "name": "Bridal Makeup",
+      "name_fa": "آرایش عروس",
+      "sort_order": 360,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["makeup-artist", "bridal-makeup-artist"]
+    },
+    {
+      "slug": "eyebrow-shaping",
+      "name": "Eyebrow Shaping",
+      "name_fa": "فرم‌دهی ابرو",
+      "sort_order": 370,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyebrow-specialist"]
+    },
+    {
+      "slug": "eyebrow-threading",
+      "name": "Eyebrow Threading",
+      "name_fa": "اصلاح ابرو با نخ",
+      "sort_order": 380,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyebrow-specialist"]
+    },
+    {
+      "slug": "eyebrow-tinting",
+      "name": "Eyebrow Tinting",
+      "name_fa": "رنگ ابرو",
+      "sort_order": 390,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyebrow-specialist"]
+    },
+    {
+      "slug": "brow-lamination",
+      "name": "Brow Lamination",
+      "name_fa": "لمینت ابرو",
+      "sort_order": 400,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyebrow-specialist"]
+    },
+    {
+      "slug": "eyelash-extensions",
+      "name": "Eyelash Extensions",
+      "name_fa": "اکستنشن مژه",
+      "sort_order": 410,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyelash-technician"]
+    },
+    {
+      "slug": "lash-extension-refill",
+      "name": "Lash Extension Refill",
+      "name_fa": "ترمیم اکستنشن مژه",
+      "sort_order": 420,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyelash-technician"]
+    },
+    {
+      "slug": "lash-extension-removal",
+      "name": "Lash Extension Removal",
+      "name_fa": "برداشتن اکستنشن مژه",
+      "sort_order": 430,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyelash-technician"]
+    },
+    {
+      "slug": "lash-lift",
+      "name": "Lash Lift",
+      "name_fa": "لیفت مژه",
+      "sort_order": 440,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyelash-technician"]
+    },
+    {
+      "slug": "eyelash-tinting",
+      "name": "Eyelash Tinting",
+      "name_fa": "رنگ مژه",
+      "sort_order": 450,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["eyelash-technician"]
+    },
+    {
+      "slug": "facial-hair-threading",
+      "name": "Facial Hair Threading",
+      "name_fa": "بند انداختن صورت",
+      "sort_order": 460,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "facial-waxing",
+      "name": "Facial Waxing",
+      "name_fa": "اصلاح موهای صورت با وکس",
+      "sort_order": 470,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["womens-beauty-salon"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "classic-manicure",
+      "name": "Classic Manicure",
+      "name_fa": "مانیکور کلاسیک",
+      "sort_order": 480,
+      "is_active": true,
+      "suggested_duration_minutes": 30,
+      "business_categories": ["nail-studio", "womens-beauty-salon"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "classic-pedicure",
+      "name": "Classic Pedicure",
+      "name_fa": "پدیکور کلاسیک",
+      "sort_order": 490,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio", "womens-beauty-salon"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "spa-manicure",
+      "name": "Spa Manicure",
+      "name_fa": "مانیکور اسپا",
+      "sort_order": 500,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "spa-pedicure",
+      "name": "Spa Pedicure",
+      "name_fa": "پدیکور اسپا",
+      "sort_order": 510,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "gel-polish",
+      "name": "Gel Polish",
+      "name_fa": "لاک ژل",
+      "sort_order": 520,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio", "womens-beauty-salon"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "gel-polish-removal",
+      "name": "Gel Polish Removal",
+      "name_fa": "پاک کردن لاک ژل",
+      "sort_order": 530,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "acrylic-nail-extensions",
+      "name": "Acrylic Nail Extensions",
+      "name_fa": "کاشت ناخن با پودر",
+      "sort_order": 540,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "gel-nail-extensions",
+      "name": "Gel Nail Extensions",
+      "name_fa": "کاشت ناخن با ژل",
+      "sort_order": 550,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "nail-infill",
+      "name": "Nail Infill",
+      "name_fa": "ترمیم رشد ناخن کاشته‌شده",
+      "sort_order": 560,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "nail-extension-removal",
+      "name": "Nail Extension Removal",
+      "name_fa": "برداشتن کاشت ناخن",
+      "sort_order": 570,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "nail-repair",
+      "name": "Nail Repair",
+      "name_fa": "ترمیم ناخن آسیب‌دیده",
+      "sort_order": 580,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "nail-art",
+      "name": "Nail Art",
+      "name_fa": "طراحی ناخن",
+      "sort_order": 590,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "french-manicure",
+      "name": "French Manicure",
+      "name_fa": "مانیکور فرانسوی",
+      "sort_order": 600,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "nail-strengthening",
+      "name": "Nail Strengthening",
+      "name_fa": "تقویت ناخن",
+      "sort_order": 610,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "nail-shaping",
+      "name": "Nail Shaping",
+      "name_fa": "فرم‌دهی ناخن",
+      "sort_order": 620,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "cuticle-care",
+      "name": "Cuticle Care",
+      "name_fa": "مراقبت از پوست دور ناخن",
+      "sort_order": 630,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["nail-studio"],
+      "professions": ["nail-technician"]
+    },
+    {
+      "slug": "relaxation-massage",
+      "name": "Relaxation Massage",
+      "name_fa": "ماساژ آرامش‌بخش",
+      "sort_order": 640,
+      "is_active": true,
+      "suggested_duration_minutes": 60,
+      "business_categories": ["massage-studio", "spa-and-wellness"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "swedish-massage",
+      "name": "Swedish Massage",
+      "name_fa": "ماساژ سوئدی",
+      "sort_order": 650,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "deep-tissue-massage",
+      "name": "Deep Tissue Massage",
+      "name_fa": "ماساژ بافت عمیق",
+      "sort_order": 660,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "sports-massage",
+      "name": "Sports Massage",
+      "name_fa": "ماساژ ورزشی",
+      "sort_order": 670,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "thai-massage",
+      "name": "Thai Massage",
+      "name_fa": "ماساژ تایلندی",
+      "sort_order": 680,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "hot-stone-massage",
+      "name": "Hot Stone Massage",
+      "name_fa": "ماساژ سنگ داغ",
+      "sort_order": 690,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio", "spa-and-wellness"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "aromatherapy-massage",
+      "name": "Aromatherapy Massage",
+      "name_fa": "ماساژ با روغن معطر",
+      "sort_order": 700,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "full-body-massage",
+      "name": "Full Body Massage",
+      "name_fa": "ماساژ تمام بدن",
+      "sort_order": 710,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "back-massage",
+      "name": "Back Massage",
+      "name_fa": "ماساژ پشت",
+      "sort_order": 720,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "head-massage",
+      "name": "Head Massage",
+      "name_fa": "ماساژ سر",
+      "sort_order": 730,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "head-and-neck-massage",
+      "name": "Head and Neck Massage",
+      "name_fa": "ماساژ سر و گردن",
+      "sort_order": 740,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "shoulder-massage",
+      "name": "Shoulder Massage",
+      "name_fa": "ماساژ شانه",
+      "sort_order": 750,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "foot-massage",
+      "name": "Foot Massage",
+      "name_fa": "ماساژ پا",
+      "sort_order": 760,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "hand-massage",
+      "name": "Hand Massage",
+      "name_fa": "ماساژ دست",
+      "sort_order": 770,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["massage-studio"],
+      "professions": ["massage-therapist"]
+    },
+    {
+      "slug": "basic-facial",
+      "name": "Basic Facial",
+      "name_fa": "فیشیال پایه",
+      "sort_order": 780,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "hydrating-facial",
+      "name": "Hydrating Facial",
+      "name_fa": "فیشیال آبرسان",
+      "sort_order": 790,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center", "spa-and-wellness"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "deep-cleansing-facial",
+      "name": "Deep Cleansing Facial",
+      "name_fa": "فیشیال پاک‌سازی عمیق",
+      "sort_order": 800,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "facial-exfoliation",
+      "name": "Facial Exfoliation",
+      "name_fa": "لایه‌برداری پوست صورت",
+      "sort_order": 810,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "facial-mask",
+      "name": "Facial Mask",
+      "name_fa": "ماسک صورت",
+      "sort_order": 820,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "facial-massage",
+      "name": "Facial Massage",
+      "name_fa": "ماساژ صورت",
+      "sort_order": 830,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "non-invasive-skin-care-consultation",
+      "name": "Non-invasive Skin Care Consultation",
+      "name_fa": "مشاوره مراقبت غیرتهاجمی از پوست",
+      "sort_order": 840,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "blackhead-extraction",
+      "name": "Blackhead Extraction",
+      "name_fa": "تخلیه جوش‌های سرسیاه",
+      "sort_order": 850,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["skin-care-center"],
+      "professions": ["esthetician"]
+    },
+    {
+      "slug": "body-scrub",
+      "name": "Body Scrub",
+      "name_fa": "اسکراب بدن",
+      "sort_order": 860,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["spa-and-wellness"],
+      "professions": ["spa-therapist"]
+    },
+    {
+      "slug": "body-wrap",
+      "name": "Body Wrap",
+      "name_fa": "بسته‌بندی بدن با مواد مراقبتی",
+      "sort_order": 870,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["spa-and-wellness"],
+      "professions": ["spa-therapist"]
+    },
+    {
+      "slug": "aromatherapy-session",
+      "name": "Aromatherapy Session",
+      "name_fa": "جلسه رایحه‌درمانی",
+      "sort_order": 880,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["spa-and-wellness"],
+      "professions": ["spa-therapist"]
+    },
+    {
+      "slug": "spa-hand-care",
+      "name": "Spa Hand Care",
+      "name_fa": "مراقبت اسپا از دست‌ها",
+      "sort_order": 890,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["spa-and-wellness"],
+      "professions": ["spa-therapist"]
+    },
+    {
+      "slug": "spa-foot-care",
+      "name": "Spa Foot Care",
+      "name_fa": "مراقبت اسپا از پاها",
+      "sort_order": 900,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["spa-and-wellness"],
+      "professions": ["spa-therapist"]
+    },
+    {
+      "slug": "tattoo-consultation",
+      "name": "Tattoo Consultation",
+      "name_fa": "مشاوره تتو",
+      "sort_order": 910,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["tattoo-studio"],
+      "professions": ["tattoo-artist"]
+    },
+    {
+      "slug": "small-tattoo",
+      "name": "Small Tattoo",
+      "name_fa": "تتوی کوچک",
+      "sort_order": 920,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["tattoo-studio"],
+      "professions": ["tattoo-artist"]
+    },
+    {
+      "slug": "custom-tattoo",
+      "name": "Custom Tattoo",
+      "name_fa": "تتو با طرح سفارشی",
+      "sort_order": 930,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["tattoo-studio"],
+      "professions": ["tattoo-artist"]
+    },
+    {
+      "slug": "tattoo-touch-up",
+      "name": "Tattoo Touch-Up",
+      "name_fa": "ترمیم تتو",
+      "sort_order": 940,
+      "is_active": true,
+      "suggested_duration_minutes": null,
+      "business_categories": ["tattoo-studio"],
+      "professions": ["tattoo-artist"]
+    }
+  ]
+}

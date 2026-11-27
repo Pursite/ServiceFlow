@@ -10,7 +10,7 @@ Current environment:
 - Django 5.2 LTS
 - Django REST Framework
 - Native PostgreSQL and Redis for local development
-- React + Vite (planned)
+- React + TypeScript + Vite authentication frontend
 
 Architecture: Modular Monolith.
 
@@ -162,17 +162,16 @@ Keep README.md accurate as the project evolves.
 
 ## 10. Current Scope
 
-The immediate priority is:
+Accounts, Locations, Notifications, and Global Catalog form the backend
+foundation. Catalog owns business categories, professions, and global service
+templates. Publish its starter data explicitly after applying the reviewed
+schema. See the [Catalog architecture](docs/architecture/catalog.md).
 
-1. Project foundation.
-2. Custom User model.
-3. Email/password authentication.
-4. Phone OTP authentication.
-5. Profile completion and updates.
-6. Secure password setup and change.
-7. Authentication and security tests.
-
-Do not implement booking, payments, business discovery, or staff scheduling until explicitly requested.
+Future work proceeds through Tenant Foundation and Business Onboarding,
+tenant-owned Catalog services, Scheduling and Availability, Bookings,
+Payments, Reporting, Billing, and Reviews. Implement each only when explicitly
+requested. Tenant-owned Catalog functionality will extend the existing
+Catalog app.
 
 ## Manual schema ownership
 

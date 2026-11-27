@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "apps.accounts.apps.AccountsConfig",
+    "apps.catalog.apps.CatalogConfig",
     "apps.locations.apps.LocationsConfig",
     "apps.notifications.apps.NotificationsConfig",
 ]

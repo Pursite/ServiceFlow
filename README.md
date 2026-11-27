@@ -51,6 +51,7 @@ ServiceFlow/
 ├── backend/
 │   ├── apps/
 │   │   ├── accounts/
+│   │   ├── catalog/
 │   │   ├── common/
 │   │   ├── locations/
 │   │   └── notifications/
@@ -66,7 +67,7 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Authentication SPA, Accounts API, Notifications outbox, and GeoNames Locations catalog**
+**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, and Global Catalog**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email/password signup and login
@@ -83,6 +84,11 @@ The [Locations API](docs/api/locations.md) defines country and city lookup and a
 optional customer preference. The worldwide dataset is loaded by an explicit
 [GeoNames import](docs/engineering/geonames-import.md) after schema application.
 Customers can register, sign in, and use their account without a location.
+
+The [Global Catalog API](docs/api/catalog.md) exposes platform-managed business
+categories, professions, and service templates in English and Persian. Apply
+the reviewed Catalog schema and use the [initialization runbook](docs/engineering/catalog-initialization.md)
+to publish the starter taxonomy. Platform staff can curate it in Django Admin.
 
 ## Native development on Ubuntu
 
@@ -111,7 +117,7 @@ Run `make check` for static checks and `make test` for the local unit and
 isolated Redis lanes. The [development tooling guide](docs/engineering/development.md#development-tooling)
 covers pre-commit setup and manual checks.
 
-The full suite requires approved Accounts, Locations, and Notifications
+The full suite requires approved Accounts, Catalog, Locations, and Notifications
 migrations on dedicated test databases. The committed worker and concurrency tests require
 `serviceflow_test_notifications`. The Accounts Security commit/restart tests
 require `serviceflow_test_security`. Use each database's matching limited role
@@ -152,10 +158,14 @@ Secrets and credentials must never be committed to version control.
 
 - [Accounts and Notifications architecture](docs/architecture/accounts.md)
 - [Accounts API reference](docs/api/accounts.md)
+- [Global Catalog architecture](docs/architecture/catalog.md)
+- [Global Catalog API](docs/api/catalog.md) and [initialization runbook](docs/engineering/catalog-initialization.md)
 - [Locations architecture and seed data](docs/architecture/locations.md)
 - [Locations API and signup integration](docs/api/locations.md)
 - [ADR 0006 Redis OTP and Notifications](docs/adr/0006-redis-otp-and-notifications.md)
 - [ADR 0007 Sessions and recovery](docs/adr/0007-accounts-session-assurance-and-recovery.md)
+- [ADR 0008 Password-first authentication](docs/adr/0008-password-first-authentication.md)
+- [ADR 0009 Global Catalog](docs/adr/0009-global-catalog.md)
 - [Native development and test setup](docs/engineering/development.md)
 - [CI and repository controls](docs/engineering/ci-cd.md)
 - [Release candidate guide](docs/engineering/release.md)
