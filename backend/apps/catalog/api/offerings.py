@@ -9,6 +9,7 @@ from .. import offerings as commands
 from .. import tenant_selectors as reads
 from ..currency import format_price
 from ..models import ServiceKind
+from ..text import localized_name
 from . import offering_serializers as s
 
 LANG = OpenApiParameter("lang", str, enum=["en", "fa"])
@@ -77,7 +78,7 @@ def public_provider(profile, lang):
         "display_name": profile.display_name.strip() or fallback,
         "biography": profile.biography,
         "professions": [
-            {"slug": row.slug, "display_name": tenant_api.label(row, lang)}
+            {"slug": row.slug, "display_name": localized_name(row, lang)}
             for row in profile.public_professions
         ],
     }

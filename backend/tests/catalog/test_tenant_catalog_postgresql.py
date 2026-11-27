@@ -120,11 +120,15 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
     profession = Profession.objects.create(
         slug="test-provider-barber", name="Barber", name_fa="آرایشگر"
     )
+    fallback_profession = Profession.objects.create(slug="test-provider-stylist", name="Stylist")
+    inactive_profession = Profession.objects.create(
+        slug="test-provider-retired", name="Retired profession", is_active=False
+    )
     template.professions.add(profession)
     add_publishable_address(tenant, category)
     employee = account()
     employee_profile = provision(tenant, employee, Role.EMPLOYEE)
-    employee_profile.professions.add(profession, through_defaults={})
+    employee_profile.professions.add(profession, fallback_profession, inactive_profession)
     employee_browser = public_session(employee)
     manager = account()
     manager_profile = provision(tenant, manager, Role.MANAGER)
@@ -219,10 +223,22 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
         rows = list(public_provider_list(tenant.pk))
         assert all(isinstance(row.public_professions, list) for row in rows)
     assert len(queries) == 2
-    providers = anonymous.get(portal + "providers/?lang=fa").json()["results"]
-    assert {row["id"] for row in providers} == {str(employee_profile.pk), str(manager_profile.pk)}
-    assert all(set(row) == {"id", "display_name", "biography", "professions"} for row in providers)
-    assert all("ارائه‌دهنده" in row["display_name"] for row in providers)
+    for lang, barber_name in (("en", "Barber"), ("fa", "آرایشگر")):
+        response = anonymous.get(portal + f"providers/?lang={lang}")
+        assert response.status_code == 200, response.content
+        providers = {row["id"]: row for row in response.json()["results"]}
+        assert set(providers) == {str(employee_profile.pk), str(manager_profile.pk)}
+        assert all(
+            set(row) == {"id", "display_name", "biography", "professions"}
+            for row in providers.values()
+        )
+        assert providers[str(employee_profile.pk)]["professions"] == [
+            {"slug": profession.slug, "display_name": barber_name},
+            {"slug": fallback_profession.slug, "display_name": "Stylist"},
+        ]
+        assert providers[str(manager_profile.pk)]["professions"] == []
+        if lang == "fa":
+            assert all("ارائه‌دهنده" in row["display_name"] for row in providers.values())
     employee_path = portal + f"providers/{employee_profile.pk}/services/"
     manager_path = portal + f"providers/{manager_profile.pk}/services/"
     emp = anonymous.get(employee_path + "?lang=fa").json()["results"][0]
@@ -231,7 +247,10 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
     assert (emp["price_amount"], emp["duration_minutes"]) == ("25.00", 35)
     assert (mgr["price_amount"], mgr["duration_minutes"]) == ("30.00", 40)
     assert "buffer_after_minutes" not in emp and "bookable" not in emp
-    assert anonymous.get(portal).json()["profession_slugs"] == [profession.slug]
+    assert anonymous.get(portal).json()["profession_slugs"] == [
+        profession.slug,
+        fallback_profession.slug,
+    ]
     User.objects.filter(pk=employee.pk).update(is_active=False)
     assert_error(anonymous.get(employee_path), 404, "not_found")
     assert anonymous.get(portal).json()["profession_slugs"] == []

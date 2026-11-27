@@ -5,7 +5,7 @@ import pytest
 from apps.catalog.api.offering_serializers import CreateCustom, CreateTemplate, OverrideTerms
 from apps.catalog.api.offerings import public_provider
 from apps.catalog.currency import MINOR_UNITS, REGISTRY, format_price, parse_price, valid_config
-from apps.catalog.models import ServiceKind
+from apps.catalog.models import Profession, ServiceKind
 from apps.catalog.tenant_selectors import display_text
 
 
@@ -123,3 +123,23 @@ def test_provider_name_falls_back_without_reading_account_fields():
         public_provider(profile, "en")["display_name"] == f"Service provider {profile.pk.hex[:8]}"
     )
     assert public_provider(profile, "fa")["display_name"].endswith(profile.pk.hex[:8])
+    assert public_provider(profile, "en")["professions"] == []
+    assert public_provider(profile, "fa")["professions"] == []
+
+
+@pytest.mark.parametrize(("lang", "barber_name"), [("en", "Barber"), ("fa", "آرایشگر")])
+def test_public_provider_localizes_catalog_professions(lang, barber_name):
+    profile = SimpleNamespace(
+        pk=uuid4(),
+        display_name="Test provider",
+        biography="",
+        public_professions=[
+            Profession(slug="barber", name="Barber", name_fa="آرایشگر"),
+            Profession(slug="stylist", name="Stylist"),
+        ],
+    )
+
+    assert public_provider(profile, lang)["professions"] == [
+        {"slug": "barber", "display_name": barber_name},
+        {"slug": "stylist", "display_name": "Stylist"},
+    ]
