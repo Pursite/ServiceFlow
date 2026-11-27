@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>{{ tenant.name|default:"Business draft" }}</h1>
+<p>{{ tenant.status }} · Revision {{ tenant.revision }}</p>
+<p>{{ tenant.description }}</p>
+<p>Category: {{ tenant.category|default:"Not selected" }}</p>
+<p>Contact: {{ tenant.contact_phone }} {{ tenant.public_email }} {{ tenant.website }}</p>
+<ul>{% for link in tenant.social_links %}<li>{{ link }}</li>{% endfor %}</ul>
+{% if location %}
+<p>{{ location.city }} · {{ location.region|default:location.administrative_area_text }} · {{ location.region.country|default:location.fallback_country }}</p>
+<p>{{ location.address }} {{ location.address_detail }} {{ location.postal_code }}</p>
+{% if location.latitude != None %}<p>Submitted coordinates: {{ location.latitude }}, {{ location.longitude }}</p>{% endif %}
+{% endif %}
+<div>
+{% for image in images %}
+<img src="{% url 'admin:tenants_review_image' tenant.id image.id %}" width="160" alt="Submitted business image">
+{% endfor %}
+</div>
+{% if can_moderate %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Apply decision</button></form>
+{% endif %}
+{% endblock %}

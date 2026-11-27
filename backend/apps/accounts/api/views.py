@@ -38,9 +38,11 @@ def reject_constant(value):
 
 
 class BoundedJSONParser(JSONParser):
+    maximum = 16 * 1024
+
     @sensitive_variables()
     def parse(self, stream, media_type=None, parser_context=None):
-        maximum = 16 * 1024
+        maximum = self.maximum
         raw = stream.read(maximum + 1)
         if len(raw) > maximum:
             raise AccountError("request_too_large", 413)

@@ -86,3 +86,12 @@ class DeliveryGuardRequest:
     channel: str
     expires_at: datetime
     recipient: str = field(repr=False)
+
+
+INVITATION_TEMPLATES = frozenset({"business_invitation_sign_in", "business_invitation_register"})
+
+
+@dataclass(frozen=True)
+class InvitationMessageContext:
+    landing_url: str = field(repr=False)
+    app_name: str = "ServiceFlow"

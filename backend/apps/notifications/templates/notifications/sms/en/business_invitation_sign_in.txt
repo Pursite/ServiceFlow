@@ -1,0 +1,1 @@
+You have a ServiceFlow business invitation. Sign in to the account where this phone number is verified, then accept or decline in your inbox: {{ landing_url }}

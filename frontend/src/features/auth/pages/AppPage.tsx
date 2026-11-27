@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Notice, PrimaryButton } from '../../../components/auth/controls'
 import { errorMessage } from '../api/errors'
 import { AccountSecurity } from '../components/AccountSecurity'
@@ -26,6 +27,10 @@ export function AppPage({ profileComplete }: { profileComplete: boolean }) {
           ? 'You’re signed in.'
           : 'You’re signed in. Add your name and a verified phone number to complete your profile.'}
       </FormHeader>
+      <nav aria-label="Business workspace" className="tenant-nav">
+        <Link to="/app/businesses">Your businesses</Link>
+        <Link to="/app/invitations">Invitations</Link>
+      </nav>
       <AccountSecurity />
       {error && <Notice>{error}</Notice>}
       <PrimaryButton type="button" pending={busy} onClick={() => void signOut()}>

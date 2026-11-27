@@ -167,8 +167,9 @@ foundation. Catalog owns business categories, professions, and global service
 templates. Publish its starter data explicitly after applying the reviewed
 schema. See the [Catalog architecture](docs/architecture/catalog.md).
 
-Future work proceeds through Tenant Foundation and Business Onboarding,
-tenant-owned Catalog services, Scheduling and Availability, Bookings,
+Tenants owns onboarding, memberships, staff eligibility, invitations, and business publication. See the [Tenant architecture](docs/architecture/tenants.md) for role and future Booking safeguards.
+
+Future work proceeds through tenant-owned Catalog services, Scheduling and Availability, Bookings,
 Payments, Reporting, Billing, and Reviews. Implement each only when explicitly
 requested. Tenant-owned Catalog functionality will extend the existing
 Catalog app.

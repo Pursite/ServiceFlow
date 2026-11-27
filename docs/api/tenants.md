@@ -1,0 +1,64 @@
+# Tenant API
+
+Routes are under `/api/v1/tenants/` and appear in `/api/v1/schema/`.
+Private operations require the existing full public session. Get a masked
+token from `/api/v1/account/auth/csrf/` and send it in `X-CSRFToken` on
+mutations. Responses use `Cache-Control: no-store`. UUIDs in paths are scoped
+to the authorized tenant. Unavailable scopes and nested IDs return 404.
+The public endpoints accept anonymous requests.
+
+`{t}` is a tenant UUID, `{m}` is a membership UUID, `{i}` is an invitation
+UUID, and `{img}` is an image UUID. Send quoted `If-Match` revisions from
+the latest revisioned response on actions marked **revision**. Stale
+revisions get 412, and a missing required revision gets 428. Actions
+marked **key** require a UUID `Idempotency-Key`. Use the same key for retries
+of the same input. A changed input returns `idempotency_conflict`.
+Paged results use an opaque `cursor`, 25 items, and `results`, `next`, and
+`previous`. JSON is limited to 32 KiB. Multipart requests permit six MiB.
+
+| Method and path | Inputs and successful response |
+| --- | --- |
+| GET `me/workspaces/` | Cursor. Accessible workspace summaries. |
+| POST `drafts/` | Empty object, key. Tenant detail with owner membership and revision. |
+| GET `{t}/` and `{t}/onboarding/` | Workspace detail or missing fields, completion and submission status. |
+| PATCH `{t}/profile/` | Revision. Name, category slug, description, public phone, optional email, website and social links. Returns workspace. |
+| PUT `{t}/mode/` | Revision, `mode` of `SOLO` or `TEAM`. Returns workspace. |
+| GET, PUT `{t}/location/` | Primary address. PUT requires revision, country code, city UUID, region ID or nonblank administrative-area text, and textual address. Optional postal code and address detail. |
+| PUT `{t}/location/coordinates/` | Revision, latitude and longitude as finite decimals or both null. Returns address. |
+| GET, PUT `{t}/settings/` | Operational timezone and source. PUT requires revision and IANA timezone or null to reset. |
+| POST `{t}/registration/complete/`, `{t}/moderation/submit/`, `{t}/archive/` | Empty object, revision. Updated workspace. |
+| GET `{t}/members/`, `{t}/members/{m}/` | Member list (cursor, role, status) or member record. |
+| PATCH `{t}/members/{m}/professional-profile/` | Display name and biography. Returns member record. |
+| PUT `{t}/members/{m}/professions/` | `profession_slugs` array. Returns member record. |
+| PUT `{t}/members/{m}/role/` | `MANAGER` or `EMPLOYEE`. Returns member record. |
+| PUT `{t}/members/{m}/provider-eligibility/` | Boolean `enabled`. Returns member record. |
+| POST `{t}/members/{m}/deactivate/`, `{t}/members/me/leave/` | Empty object. Member record or 204 on departure. |
+| GET, POST `{t}/invitations/` | GET cursor, role and status. POST key and `items` array of 1–20 objects with `phone`, `role`, and optional `locale`. Returns redacted managed invitations. |
+| POST `{t}/invitations/{i}/revoke/`, `{t}/invitations/{i}/resend/` | Empty object, key for resend. Returns current managed invitation. |
+| GET `me/invitations/` | Cursor. Personal invitations for the currently verified phone. |
+| POST `me/invitations/{i}/accept/`, `me/invitations/{i}/decline/` | Empty object. Accepted membership or 204. |
+| GET, POST `{t}/images/` | Gallery or uploaded image. POST multipart `image`, revision and key. |
+| PUT, DELETE `{t}/images/{img}/` | Revision. PUT multipart `image` and key. Updated image or 204. |
+| PUT `{t}/images/order/`, `{t}/images/cover/` | Revision. Complete ordered `image_ids` or a nullable `image_id`. Returns gallery. |
+| GET `{t}/images/{img}/content/` | Authorized processed WebP bytes. |
+| GET `{t}/audit/` | Owner-only cursor page of sanitized action records. |
+| GET `public/{t}/` | Approved public profile, contacts, geographic and textual address, coordinate pair, gallery and cover, and aggregate profession slugs. Optional `lang=en\|fa`. |
+| GET `public/{t}/images/{img}/content/` | Approved attached WebP bytes. |
+
+A new draft, uploaded image, or batch creation returns 201. Exact replay
+returns 200 for available results. Successful reads and other response
+bodies return 200 unless specified. Public values contain no Accounts
+information or unpublished media. Managed invitations contain a masked
+destination with only the last two digits, timestamps, role, consent state,
+and truthful SMS status. `PROVIDER_ACCEPTED` means accepted by the provider,
+not receipt on the handset. Personal invitations remain separate from
+provider outcomes and require explicit consent.
+
+Validation errors use the Accounts error envelope. Role denial returns 403.
+State conflicts include `registration_incomplete`, `invitation_unavailable`,
+`invitation_conflict`, and `provider_disable_required`. A future Booking
+conflict returns 409 with `provider_has_active_bookings` and leaves both
+the provider and the bookings unchanged. The current Booking fail-closed
+gate returns `provider_booking_check_unavailable` if an installed Booking
+domain lacks the integration. Expected external delivery problems do not
+fail a persisted invitation. [Authority and lifecycle](../architecture/tenants.md)

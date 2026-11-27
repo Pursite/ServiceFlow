@@ -1,0 +1,292 @@
+from urllib.parse import urlsplit
+
+from django.core.exceptions import ValidationError
+from rest_framework import serializers
+
+from apps.accounts.api.serializers import StrictInput, Text
+from apps.catalog.models import SLUG_PATTERN
+from apps.common.contacts import normalize_phone_number
+from apps.locations.models import validate_timezone
+
+from .models import Mode, Role
+
+
+class Empty(StrictInput):
+    pass
+
+
+class Phone(Text):
+    def __init__(self, **kwargs):
+        super().__init__(max_length=64, **kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        try:
+            return normalize_phone_number(value)
+        except ValidationError:
+            self.fail("invalid")
+
+
+class Link(serializers.URLField):
+    def to_internal_value(self, data):
+        result = super().to_internal_value(data)
+        parts = urlsplit(result)
+        if parts.scheme not in {"http", "https"} or parts.username or parts.password:
+            self.fail("invalid")
+        return result
+
+
+class ProfileInput(StrictInput):
+    name = Text(max_length=160, required=False)
+    category_slug = serializers.RegexField(SLUG_PATTERN, max_length=80, required=False)
+    description = Text(max_length=4000, required=False)
+    contact_phone = Phone(required=False)
+    public_email = serializers.EmailField(required=False, allow_blank=True)
+    website = Link(max_length=500, required=False, allow_blank=True)
+    social_links = serializers.ListField(child=Link(max_length=500), max_length=10, required=False)
+
+    def validate_social_links(self, value):
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("Duplicate links.", code="duplicate")
+        return value
+
+
+class ModeInput(StrictInput):
+    mode = serializers.ChoiceField(choices=Mode.values)
+
+
+class LocationInput(StrictInput):
+    country_code = serializers.RegexField(r"\A[A-Za-z]{2}\Z", max_length=2)
+    region_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    city_id = serializers.UUIDField()
+    administrative_area_text = Text(max_length=160, required=False, allow_blank=True)
+    address = Text(max_length=500)
+    address_detail = Text(max_length=250, required=False, allow_blank=True)
+    postal_code = Text(max_length=32, required=False, allow_blank=True)
+
+    def validate_country_code(self, value):
+        return value.upper()
+
+
+class CoordinateInput(StrictInput):
+    latitude = serializers.DecimalField(
+        max_digits=8, decimal_places=6, min_value=-90, max_value=90, allow_null=True
+    )
+    longitude = serializers.DecimalField(
+        max_digits=9, decimal_places=6, min_value=-180, max_value=180, allow_null=True
+    )
+
+    def validate(self, attrs):
+        if (attrs["latitude"] is None) != (attrs["longitude"] is None):
+            raise serializers.ValidationError(
+                {"latitude": ["Supply both coordinates or neither."]}, code="coordinate_pair"
+            )
+        return attrs
+
+
+class TimezoneInput(StrictInput):
+    operational_timezone = Text(max_length=64, allow_null=True)
+
+    def validate_operational_timezone(self, value):
+        if value is not None:
+            validate_timezone(value)
+        return value
+
+
+class StaffInput(StrictInput):
+    display_name = Text(max_length=120, required=False, allow_blank=True)
+    biography = Text(max_length=1000, required=False, allow_blank=True)
+
+
+class ProfessionsInput(StrictInput):
+    profession_slugs = serializers.ListField(
+        child=serializers.RegexField(SLUG_PATTERN, max_length=80), max_length=100
+    )
+
+    def validate_profession_slugs(self, value):
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("Duplicate professions.", code="duplicate")
+        return value
+
+
+class RoleInput(StrictInput):
+    role = serializers.ChoiceField(choices=(Role.MANAGER, Role.EMPLOYEE))
+
+
+class EligibilityInput(StrictInput):
+    enabled = serializers.BooleanField()
+
+    def validate_enabled(self, value):
+        if type(self.initial_data["enabled"]) is not bool:
+            raise serializers.ValidationError("Enter a boolean.", code="invalid")
+        return value
+
+
+class InviteInput(RoleInput):
+    phone = Phone()
+    locale = serializers.ChoiceField(choices=("en", "fa"), default="en")
+
+
+class InvitationBatch(StrictInput):
+    items = InviteInput(many=True, allow_empty=False, max_length=20)
+
+    def validate_items(self, value):
+        if len({item["phone"] for item in value}) != len(value):
+            raise serializers.ValidationError(
+                "A phone can appear once per batch.", code="duplicate"
+            )
+        return value
+
+
+class UploadInput(StrictInput):
+    image = serializers.FileField()
+
+
+class OrderInput(StrictInput):
+    image_ids = serializers.ListField(child=serializers.UUIDField(), max_length=6)
+
+
+class CoverInput(StrictInput):
+    image_id = serializers.UUIDField(allow_null=True)
+
+
+class WorkspaceSummary(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField(allow_blank=True)
+    mode = serializers.CharField(allow_null=True)
+    status = serializers.CharField()
+    role = serializers.CharField()
+    membership_id = serializers.UUIDField()
+
+
+class ContactProfile(serializers.Serializer):
+    description = serializers.CharField(allow_blank=True)
+    contact_phone = serializers.CharField(allow_blank=True)
+    public_email = serializers.EmailField(allow_blank=True)
+    website = serializers.URLField(allow_blank=True)
+    social_links = serializers.ListField(child=serializers.URLField())
+
+
+class Coordinates(serializers.Serializer):
+    latitude = serializers.DecimalField(max_digits=8, decimal_places=6, allow_null=True)
+    longitude = serializers.DecimalField(max_digits=9, decimal_places=6, allow_null=True)
+
+
+class LocationOutput(Coordinates):
+    country_code = serializers.CharField()
+    country_name = serializers.CharField()
+    region_id = serializers.IntegerField(allow_null=True)
+    administrative_area = serializers.CharField()
+    administrative_area_source = serializers.ChoiceField(choices=("catalog", "provided"))
+    city_id = serializers.UUIDField()
+    city_name = serializers.CharField()
+    address = serializers.CharField()
+    address_detail = serializers.CharField(allow_blank=True)
+    postal_code = serializers.CharField(allow_blank=True)
+
+
+class SettingsOutput(serializers.Serializer):
+    operational_timezone = serializers.CharField(allow_null=True)
+    timezone_source = serializers.CharField(allow_null=True)
+
+
+class PrivateLocationOutput(LocationOutput, SettingsOutput):
+    pass
+
+
+class TenantDetail(WorkspaceSummary, ContactProfile):
+    category_slug = serializers.CharField(allow_null=True)
+    location = PrivateLocationOutput(allow_null=True)
+    moderation_code = serializers.CharField(allow_blank=True)
+    moderation_note = serializers.CharField(allow_blank=True)
+    revision = serializers.IntegerField()
+    registration_completed_at = serializers.DateTimeField(allow_null=True)
+    capabilities = serializers.ListField(child=serializers.CharField())
+
+
+class ProgressOutput(serializers.Serializer):
+    missing_fields = serializers.ListField(child=serializers.CharField())
+    location_needs_confirmation = serializers.BooleanField()
+    completed_at = serializers.DateTimeField(allow_null=True)
+    status = serializers.CharField()
+    can_complete = serializers.BooleanField()
+    can_submit = serializers.BooleanField()
+
+
+class MemberOutput(serializers.Serializer):
+    id = serializers.UUIDField()
+    role = serializers.CharField()
+    status = serializers.CharField()
+    activated_at = serializers.DateTimeField()
+    deactivated_at = serializers.DateTimeField(allow_null=True)
+    display_name = serializers.CharField(source="staff.display_name", allow_blank=True)
+    biography = serializers.CharField(source="staff.biography", allow_blank=True)
+    is_provider_enabled = serializers.BooleanField(source="staff.is_provider_enabled")
+    profession_slugs = serializers.SerializerMethodField()
+
+    def get_profession_slugs(self, member) -> list[str]:
+        return [profession.slug for profession in member.staff.professions.all()]
+
+
+class ManagedInvitationOutput(serializers.Serializer):
+    id = serializers.UUIDField()
+    role = serializers.CharField(source="requested_role")
+    status = serializers.SerializerMethodField()
+    masked_destination = serializers.SerializerMethodField()
+    delivery_status = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    expires_at = serializers.DateTimeField()
+    resolved_at = serializers.DateTimeField(allow_null=True)
+
+    def get_status(self, invitation) -> str:
+        from django.utils import timezone
+
+        if invitation.status == "PENDING" and invitation.expires_at <= timezone.now():
+            return "EXPIRED"
+        return invitation.status
+
+    def get_masked_destination(self, invitation) -> str:
+        return f"••••••{invitation.destination_tail}" if invitation.destination_tail else ""
+
+
+class PersonalInvitationOutput(serializers.Serializer):
+    id = serializers.UUIDField()
+    tenant_id = serializers.UUIDField()
+    tenant_name = serializers.CharField(source="tenant.name")
+    role = serializers.CharField(source="requested_role")
+    expires_at = serializers.DateTimeField()
+    can_accept = serializers.SerializerMethodField()
+
+    def get_can_accept(self, invitation) -> bool:
+        from .invitations import can_accept
+
+        return can_accept(invitation.tenant)
+
+
+class ImageOutput(serializers.Serializer):
+    id = serializers.UUIDField()
+    position = serializers.IntegerField()
+    is_cover = serializers.BooleanField()
+    width = serializers.IntegerField(source="media_object.width")
+    height = serializers.IntegerField(source="media_object.height")
+    content_url = serializers.CharField()
+
+
+class AuditOutput(serializers.Serializer):
+    id = serializers.IntegerField()
+    event_type = serializers.CharField()
+    target_id = serializers.UUIDField(allow_null=True)
+    correlation_id = serializers.UUIDField()
+    created_at = serializers.DateTimeField()
+    metadata = serializers.DictField()
+
+
+class PublicBusiness(ContactProfile):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    category_slug = serializers.CharField()
+    category_name = serializers.CharField()
+    location = LocationOutput()
+    images = ImageOutput(many=True)
+    cover_image = ImageOutput(allow_null=True)
+    profession_slugs = serializers.ListField(child=serializers.CharField())

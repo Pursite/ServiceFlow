@@ -175,3 +175,17 @@ def ownership_lock_id(email):
     return int.from_bytes(
         hashlib.sha256(f"accounts-email-lock:{email}".encode()).digest()[:8], "big", signed=True
     )
+
+
+def lock_public_session(request, *, other_users=()):
+    """Recheck the authenticated actor and stored session inside a domain transaction."""
+    ids = {request.user.pk, *other_users}
+    locked = {
+        user.pk: user for user in User.objects.select_for_update().filter(pk__in=ids).order_by("pk")
+    }
+    actor = locked.get(request.user.pk)
+    check_snapshot(actor, request.user)
+    _, stored = _lock_session(request)
+    if stored.get(ASSURANCE) != "full":
+        raise AccountError("session_changed", 409)
+    return actor
