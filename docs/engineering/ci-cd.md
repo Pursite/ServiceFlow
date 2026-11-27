@@ -14,6 +14,7 @@ The merge gate is the `CI required` job.
 | PostgreSQL | Constraints, rollback, legacy migration import, concurrency, backend auth and migration drift. |
 | Security | Committed Accounts workflows, protected CSRF, session and credential actions, OTP and ownership races. |
 | Notifications | Encrypted outbox, worker retry and recovery, broker outages, and provider failure boundaries. |
+| Frontend | Node 24, locked npm install, TypeScript, ESLint, Vitest, and production build. |
 
 Every lane is required. Pytest setup errors, test failures, skipped or xfailed
 cases, and empty lanes fail CI. Deselection reflects the lane partition.
@@ -24,7 +25,7 @@ raw provider artifacts are uploaded by CI.
 The static job runs the same all-files hook suite as `make pre-commit`,
 independent of whether the contributor installed the local Git hook.
 `make test` covers the local Unit and Redis lanes. The merge gate still
-requires every hosted lane and the Supply Chain job. Use the PR template
+requires every hosted lane, frontend verification, and the Supply Chain job. Use the PR template
 to report local and hosted results separately.
 
 The shared backend setup selects `SERVICEFLOW_ENV=test` through the existing

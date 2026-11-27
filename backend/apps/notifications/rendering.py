@@ -24,6 +24,7 @@ class EmailTemplate(StrEnum):
     CONFIRM_EMAIL = "confirm_email"
     RECLAIM_EMAIL = "reclaim_email"
     CHANGE_EMAIL = "change_email"
+    VERIFY_EMAIL_OWNER = "verify_email_owner"
     SECURITY_NOTICE = "security_notice"
     PASSWORD_RESET = "password_reset"
 
@@ -34,6 +35,7 @@ EMAIL_SUBJECTS = {
         EmailTemplate.CONFIRM_EMAIL: "Confirm your email address",
         EmailTemplate.RECLAIM_EMAIL: "Reclaim your email address",
         EmailTemplate.CHANGE_EMAIL: "Verify your new email address",
+        EmailTemplate.VERIFY_EMAIL_OWNER: "Verify your email for password recovery",
         EmailTemplate.SECURITY_NOTICE: "Account security notice",
     },
     "fa": {
@@ -41,6 +43,7 @@ EMAIL_SUBJECTS = {
         EmailTemplate.CONFIRM_EMAIL: "نشانی ایمیل خود را تأیید کنید",
         EmailTemplate.RECLAIM_EMAIL: "نشانی ایمیل خود را بازیابی کنید",
         EmailTemplate.CHANGE_EMAIL: "نشانی ایمیل جدید را تأیید کنید",
+        EmailTemplate.VERIFY_EMAIL_OWNER: "ایمیل خود را برای بازیابی گذرواژه تأیید کنید",
         EmailTemplate.SECURITY_NOTICE: "اطلاعیه امنیتی حساب",
     },
 }

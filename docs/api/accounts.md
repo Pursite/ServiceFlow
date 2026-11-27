@@ -9,7 +9,7 @@ Every Accounts response uses `Cache-Control: no-store`.
 Start with `GET /api/v1/account/auth/csrf/`. Django sets the HttpOnly CSRF cookie
 and returns a masked token. Keep that token in memory and send it on each
 unsafe request with its cookie. Fetch a new token after login, logout,
-password changes, or a verified contact change. Use a same-origin frontend
+password changes, email edits, or contact verification. Use a same-origin frontend
 or a same-origin development proxy.
 
 ```javascript
@@ -28,21 +28,16 @@ const response = await fetch("/api/v1/account/auth/register/email/", {
     email: "person@example.com",
     password: "a-unique-generated-passphrase",
     confirm_password: "a-unique-generated-passphrase",
-    locale: "en",
   }),
 });
 ```
 
-A `202` response acknowledges the request. An eligible request queues a message.
-Use the returned identifiers in the initiating browser.
-
-```json
-{
-  "flow_id": "ae490563-9e9e-4951-b9f2-2149965368a4",
-  "challenge_id": "68e5aeb1-e888-47f0-8fbe-b134b2407705",
-  "expires_in": 300
-}
-```
+Registration returns `201` with `{"state":"authenticated","profile_complete":false}`
+and a rotated session cookie. Confirm the session through
+`GET /api/v1/account/auth/session/` before navigating to `/app`.
+Email signup and login require a password and no OTP or delivery provider.
+A new signup email remains unverified until the user verifies it in Account
+Security.
 
 ## Routes
 
@@ -65,12 +60,12 @@ means `channel`, the matching contact, and `flow_id`. **OTP** means
 | GET `/api/v1/account/auth/session/` | Any | No body | `200`, Session |
 | POST `/api/v1/account/auth/logout/` | Any | `{}` | `204` |
 | POST `/api/v1/account/auth/logout/all/` | Full | `{}` | `204` |
-| POST `/api/v1/account/auth/register/email/` | Anonymous | `email`, `password`, `confirm_password`, optional `locale` | `202`, flow receipt |
-| POST `/api/v1/account/auth/email/verify/` | Anonymous | Email flow and OTP | `200`, Session |
-| POST `/api/v1/account/auth/email/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
-| POST `/api/v1/account/auth/email/reclaim/start/` | Anonymous | `email`, optional `locale` | `202`, flow receipt |
-| POST `/api/v1/account/auth/email/reclaim/verify/` | Anonymous | Email flow, OTP, `new_password`, `confirm_password` | `200`, Session |
-| POST `/api/v1/account/auth/email/reclaim/resend/` | Anonymous | Email flow and resend | `202`, flow receipt |
+| POST `/api/v1/account/auth/register/email/` | Anonymous | `email`, `password`, `confirm_password` | `201`, Session |
+| POST `/api/v1/account/auth/email/verify/` | Anonymous, legacy reservation | Email flow and OTP | `200`, Session |
+| POST `/api/v1/account/auth/email/resend/` | Anonymous, legacy reservation | Email flow and resend | `202`, flow receipt |
+| POST `/api/v1/account/auth/email/reclaim/start/` | Anonymous, legacy reservation | `email`, optional `locale` | `202`, flow receipt |
+| POST `/api/v1/account/auth/email/reclaim/verify/` | Anonymous, legacy reservation | Email flow, OTP, `new_password`, `confirm_password` | `200`, Session |
+| POST `/api/v1/account/auth/email/reclaim/resend/` | Anonymous, legacy reservation | Email flow and resend | `202`, flow receipt |
 | POST `/api/v1/account/auth/login/email/` | Anonymous | `email`, `password` | `200`, Session |
 | POST `/api/v1/account/auth/phone/start/` | Anonymous | `phone_number`, optional `locale` | `202`, flow receipt |
 | POST `/api/v1/account/auth/phone/verify/` | Anonymous | Phone flow and OTP | `200`, Session |
@@ -80,25 +75,26 @@ means `channel`, the matching contact, and `flow_id`. **OTP** means
 | POST `/api/v1/account/me/phone/start/` | Full | `phone_number`, `proof`, optional `locale` | `202`, challenge receipt |
 | POST `/api/v1/account/me/phone/verify/` | Full | `phone_number` and OTP | `200`, Profile |
 | POST `/api/v1/account/me/phone/resend/` | Full | `phone_number` and resend | `202`, challenge receipt |
-| POST `/api/v1/account/me/email/start/` | Full | `email`, `proof`, optional `locale` | `202`, challenge receipt |
-| POST `/api/v1/account/me/email/verify/` | Full | `email` and OTP | `200`, Profile |
-| POST `/api/v1/account/me/email/resend/` | Full | `email` and resend | `202`, challenge receipt |
+| POST `/api/v1/account/me/email/change/` | Full | `email`, `current_password` | `200`, Profile |
+| POST `/api/v1/account/me/email/ownership/start/` | Full | `current_password`, optional `locale` | `202`, challenge receipt |
+| POST `/api/v1/account/me/email/ownership/verify/` | Full | OTP | `200`, Profile |
+| POST `/api/v1/account/me/email/ownership/resend/` | Full | Latest challenge ID | `202`, challenge receipt |
 | POST `/api/v1/account/me/reauth/password/` | Full | `purpose`, `current_password` | `200`, proof receipt |
 | POST `/api/v1/account/me/reauth/phone/start/` | Full | `purpose`, optional `locale` | `202`, challenge receipt |
 | POST `/api/v1/account/me/reauth/phone/verify/` | Full | `purpose` and OTP | `200`, proof receipt |
 | POST `/api/v1/account/me/reauth/phone/resend/` | Full | `purpose` and resend | `202`, challenge receipt |
 | POST `/api/v1/account/me/password/set/` | Full | `proof`, `new_password`, `confirm_password` | `204` |
 | POST `/api/v1/account/me/password/change/` | Full | `current_password`, `new_password`, `confirm_password` | `204` |
+| GET `/api/v1/account/auth/password/recovery/options/` | Any | No body | `200`, `email_available` and `phone_available` |
 | POST `/api/v1/account/auth/password/recovery/start/` | Anonymous | `channel` and matching contact, optional `locale` | `202`, flow receipt |
-| POST `/api/v1/account/auth/password/recovery/verify/` | Anonymous | Recovery flow, OTP, `new_password`, `confirm_password` | `204`, browser stays anonymous |
+| POST `/api/v1/account/auth/password/recovery/verify/` | Anonymous | Recovery flow and OTP | `200`, reset proof receipt |
 | POST `/api/v1/account/auth/password/recovery/resend/` | Anonymous | Recovery flow and resend | `202`, flow receipt |
+| POST `/api/v1/account/auth/password/recovery/complete/` | Anonymous | `channel`, `flow_id`, `proof`, `new_password`, `confirm_password` | `204`, browser stays anonymous |
 
 ## Phone OTP login and signup
 
-Email/password is the regular email login method. Email registration is
-verified with an email OTP before account activation. Email OTP login is not
-currently supported. Phone OTP is the login method for verified phone owners
-and the signup path for new phone-first users.
+Phone OTP signs in the eligible owner of a verified phone and supports
+phone-first signup. Email sign-in always uses a password.
 
 Start a phone flow with a normalized phone number and optional locale:
 
@@ -170,11 +166,11 @@ include only the current user's fields:
 
 ## Workflow rules
 
-- **Email registration:** Complete verification in the initiating anonymous
-  browser within 15 minutes. Public password login requires a verified email.
-  If the browser flow is lost while the 24-hour reservation is still valid,
-  reclaim it by proving mailbox ownership and setting a fresh password.
-  Reclaim creates a clean verified account with no transfer of account data.
+- **Email registration:** A normalized email is claimed atomically. A
+  duplicate address returns the generic conflict response. Legacy reservations
+  can finish verification or use mailbox reclaim until they expire. Reclaim
+  creates a fresh verified account without transferring the provisional
+  account's data or password. Permanent accounts are outside reclaim.
 - **Phone login:** Use a canonicalizable international number. New accounts
   are created after verification. An existing trusted phone signs in its
   current eligible owner. A profile is complete once both names and a verified
@@ -188,20 +184,25 @@ include only the current user's fields:
   replacement. An anonymous flow can reissue an expired code while its
   authorization remains valid. An expired authenticated challenge requires
   a fresh initiation. Contact changes require another step-up proof.
-- **Contact changes:** Use an action-bound proof at start. The old contact
-  remains trusted until the replacement commits. Verification can fail on
-  an ownership conflict or a changed ownership revision. Successful changes
-  rotate the caller's session and invalidate its older proofs and other sessions.
+- **Email edit and optional ownership:** Submit the current password and the
+  proposed email to `me/email/change/`. A real change clears verification and
+  invalidates earlier sessions, proofs, and challenges. A same-address save
+  preserves verification. A passwordless user must Set Password first.
+  To opt in to Email Recovery, start ownership verification with the current
+  password, then verify the OTP sent to the stored email. Ownership operations
+  never accept a destination supplied by the client.
+- **Phone changes:** Use an action-bound proof at start. Ownership of the
+  proposed phone is confirmed by a separate OTP. Updating the phone advances
+  its ownership revision and invalidates older sessions and proofs.
 - **Passwords:** New passwords must be 15–128 characters and pass Django
-  validators. Step-up proofs are one-time, expire within five minutes, and bind
-  to the user, purpose, session, and account version. Purpose is `change_phone`,
-  `change_email`, or `set_password`. A password can grant a contact-change
-  proof. A verified-phone OTP is required for a first-password proof.
-  Change Password requires a usable password and the current password.
-- **Recovery:** Use `channel: "email"` with `email` or `channel: "sms"`
-  with `phone_number`. Email recovery requires a verified address.
-  SMS recovery is for a verified phone owner with a usable password and no
-  verified email. Recovery revokes older sessions and requires a fresh login.
+  validators. Public step-up proofs are one-time and bind to the user, purpose,
+  session, and account version for five minutes. The supported purposes are
+  `change_phone` (password or verified-phone OTP) and `set_password` (verified-phone
+  OTP). Ordinary Change Password verifies the current password and requires no OTP.
+- **Recovery:** Choose `channel: "email"` with a verified `email`, or
+  `channel: "sms"` with a verified `phone_number`. When both are verified, choose
+  either. A user with neither verified contact cannot securely self-recover a
+  forgotten password. Passwordless accounts sign in by phone and use Set Password.
 - **Sessions:** Local logout clears the cookie session presented with the
   request. Logout-all invalidates every older session for the account.
   Serialize login, logout, and credential changes in the browser so competing
@@ -211,10 +212,10 @@ include only the current user's fields:
 
 Clients must send the exact chosen value twice, including any spaces. Email
 registration uses `password` and `confirm_password`. Reclaim, Set Password,
-Change Password, and recovery verification use `new_password` and
+Change Password, and recovery completion use `new_password` and
 `confirm_password`. Confirmation is write-only and is discarded before the
 service receives the request. A missing or mismatched confirmation leaves a
-reauthentication proof or OTP unspent. Email login and current-password
+reauthentication or reset proof unspent. Email login and current-password
 reauthentication use their existing single credential.
 
 Use `GET /api/v1/account/me/` after login. A React client can display **Set
@@ -249,8 +250,9 @@ Both return `204` with an empty body on success. Refresh the CSRF token
 after the current session rotates. Reusing the authenticated current password
 returns `400 password_reuse`.
 
-**Forgot Password** uses the existing start, resend, and verify routes.
-Start returns a flow receipt. An email verification example is:
+**Forgot Password** begins with the selected channel. Options are service-wide
+and contain no account information. A `202` receipt can represent a decoy and
+does not confirm delivery. Example request to `auth/password/recovery/verify/`:
 
 ```json
 {
@@ -258,15 +260,26 @@ Start returns a flow receipt. An email verification example is:
   "email": "person@example.invalid",
   "flow_id": "ff1cceb2-9195-4684-b5ff-61ef7d1b5c54",
   "challenge_id": "1bd4ceab-0c19-4722-bf52-f586b4ad54dc",
-  "code": "123456",
+  "code": "123456"
+}
+```
+
+Verification returns `200` with `proof` and `expires_in`. In the same browser,
+submit to `auth/password/recovery/complete/`:
+
+```json
+{
+  "channel": "email",
+  "flow_id": "ff1cceb2-9195-4684-b5ff-61ef7d1b5c54",
+  "proof": "paste-the-issued-reset-proof",
   "new_password": "NewStrongPassword789!",
   "confirm_password": "NewStrongPassword789!"
 }
 ```
 
-Verification returns `204` with an empty body, leaves the browser anonymous,
-and invalidates the account's earlier sessions. A verified email is the
-recovery channel whenever one exists. See the workflow rules above for SMS.
+Completion returns `204`, invalidates old sessions, and leaves the browser
+anonymous. A verified code or proof cannot be replayed. The React application
+returns to Login so the user can establish a new session with the new password.
 
 ## Errors
 
@@ -294,7 +307,7 @@ A mismatch is a field-level validation error:
 - `403` covers `csrf_failed`, `authentication_required`, and `forbidden`.
   Cookie-session authentication uses DRF's 403 convention.
 - `409` covers safe conflicts including `identity_conflict`,
-  `session_changed`, `password_state_conflict`, and `reauthentication_unavailable`.
+  `session_changed`, `password_state_conflict`, `email_verification_unavailable`, and `reauthentication_unavailable`.
 - `405 method_not_allowed` covers unsupported methods.
 - `413` and `415` cover `request_too_large` and `unsupported_media_type`.
 - `429 rate_limited` includes `Retry-After`.
@@ -315,6 +328,6 @@ per challenge. Local logout remains available during a Redis Security outage.
 Redis checks the HMAC-SHA256 digest, challenge binding and attempt budget and
 consumes the code atomically. PostgreSQL preserves rate admissions across
 Redis restarts and commits a unique redemption receipt with the account
-change. An epoch change invalidates old codes. Notifications persists the
+change or reset-proof issuance. An epoch change invalidates old codes. Notifications persists the
 delivery payload encrypted and sends it only for an eligible challenge.
 [OTP lifecycle and recovery](../adr/0006-redis-otp-and-notifications.md)

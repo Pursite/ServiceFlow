@@ -13,7 +13,7 @@ from apps.notifications.contracts import DeliveryGuardRequest, OtpMessageContext
 from apps.notifications.rendering import EmailTemplate, SMSTemplate
 from apps.notifications.services import enqueue_notification
 
-from ..models import ChallengePurpose, ProofPurpose, RecoveryPurpose
+from ..models import VERIFY_EMAIL_OWNER, ChallengePurpose, ProofPurpose, RecoveryPurpose
 from ..security.delivery_guard import (
     canonical_destination,
     channel_for_context,
@@ -56,7 +56,7 @@ def _template(purpose, first_phone, proof_purpose):
         RecoveryPurpose.PHONE: SMSTemplate.PASSWORD_RESET,
         ChallengePurpose.CONFIRM_EMAIL: EmailTemplate.CONFIRM_EMAIL,
         ChallengePurpose.RECLAIM_EMAIL: EmailTemplate.RECLAIM_EMAIL,
-        ChallengePurpose.CHANGE_EMAIL: EmailTemplate.CHANGE_EMAIL,
+        VERIFY_EMAIL_OWNER: EmailTemplate.VERIFY_EMAIL_OWNER,
         ChallengePurpose.PHONE_LOGIN: SMSTemplate.PHONE_LOGIN,
         ChallengePurpose.CHANGE_PHONE: SMSTemplate.VERIFY_PHONE
         if first_phone

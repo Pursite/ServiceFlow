@@ -7,6 +7,7 @@ export const receipt = {
   expires_in: 300,
 }
 export const replacement = { ...receipt, challenge_id: 'aa297f6e-ff9f-4951-b4f2-2149965368a4' }
+export const proof = { proof: 'a'.repeat(43), expires_in: 300 }
 export const anonymous = { state: 'anonymous', profile_complete: null } as const
 export const authenticated = { state: 'authenticated', profile_complete: false } as const
 
@@ -28,15 +29,16 @@ export function mockAuth() {
   let csrf = 0
 
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
-    if (!path.startsWith('/api/v1/account/auth/') || !path.endsWith('/')) throw new Error('Unexpected route ' + path)
+    if (!path.startsWith('/api/v1/account/') || !path.endsWith('/')) throw new Error('Unexpected route ' + path)
     const call = {
-      path: path.slice('/api/v1/account/auth/'.length, -1),
+      path: path.slice('/api/v1/account/'.length, -1).replace(/^auth\//, ''),
       init,
       body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : undefined,
     }
     calls.push(call)
     const reply = replies.get(call.path)?.shift()
     if (reply) return reply(call)
+    if (call.path === 'password/recovery/options') return json(200, { email_available: true, phone_available: false })
     if (call.path === 'session') return json(200, session)
     if (call.path === 'csrf') return json(200, { csrf_token: 'masked-' + ++csrf })
     throw new Error('Unexpected operation ' + call.path)

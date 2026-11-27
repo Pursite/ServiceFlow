@@ -84,7 +84,7 @@ Profile completion must not be confused with Django's is_active field.
 
 Phone numbers must be verified before being assigned as trusted account identifiers.
 
-Email addresses must be verified before being trusted as newly added login or recovery identifiers.
+Permanent email addresses can identify an account for password login. Email ownership must be verified before the address can be used for recovery.
 
 Never automatically merge accounts based on submitted email or phone values.
 

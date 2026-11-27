@@ -5,13 +5,13 @@ from uuid import UUID, uuid4
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.notifications.services import check_delivery_configuration
 
-from ..models import ChallengePurpose, OtpRedemptionReceipt, RecoveryPurpose, User
+from ..models import ChallengePurpose, OtpRedemptionReceipt, ProofPurpose, RecoveryPurpose, User
 from ..security.delivery_guard import channel_for_context
 from ..security.recovery import fence_epoch, security_repository
 from ..security.redemption import InvalidOtp, advance_phone_revision
@@ -21,8 +21,8 @@ from .authentication import (
     _lock_session,
     advance_security,
     audit,
+    authorize_action,
     establish_session,
-    logout_session,
 )
 from .challenges import (
     audited_actor,
@@ -39,6 +39,7 @@ from .challenges import (
     user_for_contact,
 )
 from .errors import AccountError
+from .reauthentication import grant_proof
 
 
 @sensitive_variables()
@@ -52,6 +53,8 @@ def strong_password(password, user=None):
 
 
 def release_reservation(user):
+    if not eligible(user) or not user.email_confirmation_expires_at or user.has_verified_email:
+        raise ValueError("Only a legacy email reservation can be released.")
     user.email = None
     user.email_confirmation_expires_at = None
     fields = ["email", "email_confirmation_expires_at"]
@@ -82,12 +85,39 @@ def reservation(user):
     )
 
 
-def recovery_owner(user, purpose):
-    if not eligible(user) or not user.has_usable_password():
-        return False
-    if purpose == RecoveryPurpose.EMAIL:
-        return user.has_verified_email
-    return user.has_verified_phone and not user.has_verified_email
+RECOVERY_PROOFS = {
+    RecoveryPurpose.EMAIL: ProofPurpose.RESET_EMAIL,
+    RecoveryPurpose.PHONE: ProofPurpose.RESET_PHONE,
+}
+
+
+@sensitive_variables()
+def register_email(request, email, password):
+    authorize_action(request, email)
+    user = User(username=f"sf-{uuid4().hex}", email=email)
+    strong_password(password, user)
+    user.set_password(password)
+    try:
+        with transaction.atomic(durable=True):
+            lock_emails(email)
+            owner = user_for_contact("email", email)
+            if owner:
+                if (
+                    not eligible(owner)
+                    or not owner.email_confirmation_expires_at
+                    or owner.email_confirmation_expires_at > timezone.now()
+                ):
+                    raise AccountError("identity_conflict", 409)
+                release_reservation(owner)
+            user.save(force_insert=True)
+            audit(user, "email_registered")
+    except IntegrityError as error:
+        constraint = getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
+        if constraint == "accounts_user_email_ci_uniq":
+            raise AccountError("identity_conflict", 409) from None
+        raise
+    establish_session(request, user)
+    return user
 
 
 def _flow(request, purpose, flow_id, context):
@@ -123,21 +153,12 @@ def _check_delivery(context):
 
 
 @sensitive_variables()
-def start(request, purpose, contact, *, locale="en", password=None):
+def start(request, purpose, contact, *, locale="en"):
     flow_id = uuid4()
     deadline = milliseconds(timezone.now() + timedelta(minutes=15))
     expected = context_for(request, purpose, contact, flow_id, resend_deadline_ms=deadline)
     permit = issue_permit(request, expected)
     _check_delivery(expected)
-    confirm = purpose == ChallengePurpose.CONFIRM_EMAIL
-    if confirm:
-        strong_password(password, User(email=contact))
-        # Do comparable password hashing for both a provisional account and a decoy.
-        provisional = User(email=contact)
-        provisional.set_password(password)
-        previous = request.session.get(FLOWS, {}).get(purpose)
-        if previous and _flow(request, purpose, previous["id"], expected):
-            return previous["response"]
     with transaction.atomic(durable=True):
         fence_epoch(permit.epoch)
         if is_phone(purpose):
@@ -147,23 +168,12 @@ def start(request, purpose, contact, *, locale="en", password=None):
             lock_emails(contact)
             revision = None
             owner = user_for_contact("email", contact)
-        if confirm and owner and eligible(owner) and owner.email_confirmation_expires_at:
-            if owner.email_confirmation_expires_at <= timezone.now():
-                release_reservation(owner)
-                owner = None
-        if confirm and owner is None:
-            provisional.username = f"sf-{uuid4().hex}"
-            provisional.email_confirmation_expires_at = timezone.now() + timedelta(hours=24)
-            provisional.save(force_insert=True)
-            owner = provisional
-        if confirm:
-            allowed = owner is provisional
-        elif purpose == ChallengePurpose.RECLAIM_EMAIL:
+        if purpose == ChallengePurpose.RECLAIM_EMAIL:
             allowed = bool(reservation(owner))
         elif purpose == ChallengePurpose.PHONE_LOGIN:
             allowed = owner is None or (eligible(owner) and owner.has_verified_phone)
         else:
-            allowed = recovery_owner(owner, purpose)
+            allowed = bool(owner and owner.password_recovery_contact(purpose) == contact)
         snapshot = replace(
             expected,
             user_id=owner.pk if allowed and owner else None,
@@ -220,6 +230,10 @@ def resend(request, purpose, contact, flow_id, challenge_id):
                     raise InvalidOtp()
                 if owner and (
                     not eligible(owner) or owner.security_version != context.security_version
+                ):
+                    raise InvalidOtp()
+                if purpose in RECOVERY_PROOFS and (
+                    not owner or owner.password_recovery_contact(purpose) != contact
                 ):
                     raise InvalidOtp()
                 if context.reservation_expires_ms and (
@@ -283,14 +297,10 @@ def verify(request, purpose, contact, flow_id, challenge_id, code, *, new_passwo
             if not user.has_verified_phone or user.phone_number != contact:
                 raise InvalidOtp()
             audit(user, "phone_login", purpose)
-        elif purpose in (RecoveryPurpose.EMAIL, RecoveryPurpose.PHONE):
-            actual = user.email if purpose == RecoveryPurpose.EMAIL else user.phone_number
-            if actual != contact or not recovery_owner(user, purpose):
+        elif purpose in RECOVERY_PROOFS:
+            if user.password_recovery_contact(purpose) != contact:
                 raise InvalidOtp()
-            strong_password(new_password, user)
-            user.set_password(new_password)
-            advance_security(user, ("password",))
-            audit(user, "password_recovered", purpose)
+            return user.pk, grant_proof(request, user, RECOVERY_PROOFS[purpose], flow_id=flow_id)
         else:
             if (
                 not reservation(user)
@@ -327,8 +337,6 @@ def verify(request, purpose, contact, flow_id, challenge_id, code, *, new_passwo
             == str(challenge_id)
         ),
     )
-    if purpose in (RecoveryPurpose.EMAIL, RecoveryPurpose.PHONE):
-        logout_session(request)
-    else:
+    if purpose not in RECOVERY_PROOFS:
         establish_session(request, user)
     return user

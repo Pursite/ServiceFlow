@@ -3,7 +3,7 @@ from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 
 from ..identity import normalize_email_address, normalize_phone_number
-from ..models import ProofPurpose
+from ..models import PUBLIC_REAUTH_PURPOSES, ProofPurpose
 
 
 class StrictInput(serializers.Serializer):
@@ -84,7 +84,8 @@ class EmailStartInput(LocalizedInput):
     email = Email()
 
 
-class EmailRegistrationInput(ConfirmedPasswordInput, EmailStartInput):
+class EmailRegistrationInput(ConfirmedPasswordInput):
+    email = Email()
     password = password()
     password_field = "password"
 
@@ -169,33 +170,30 @@ class PhoneChangeResendInput(ResendInput):
     phone_number = Phone()
 
 
-class EmailChangeStartInput(EmailStartInput):
-    proof = proof()
-
-
-class EmailChangeVerifyInput(VerifyInput):
+class EmailChangeInput(StrictInput):
     email = Email()
+    current_password = password()
 
 
-class EmailChangeResendInput(ResendInput):
-    email = Email()
+class EmailOwnershipStartInput(LocalizedInput):
+    current_password = password()
 
 
 class PasswordReauthInput(StrictInput):
-    purpose = serializers.ChoiceField(choices=ProofPurpose.values)
+    purpose = serializers.ChoiceField(choices=(ProofPurpose.CHANGE_PHONE,))
     current_password = password()
 
 
 class PhoneReauthStartInput(LocalizedInput):
-    purpose = serializers.ChoiceField(choices=ProofPurpose.values)
+    purpose = serializers.ChoiceField(choices=PUBLIC_REAUTH_PURPOSES)
 
 
 class PhoneReauthVerifyInput(VerifyInput):
-    purpose = serializers.ChoiceField(choices=ProofPurpose.values)
+    purpose = serializers.ChoiceField(choices=PUBLIC_REAUTH_PURPOSES)
 
 
 class PhoneReauthResendInput(ResendInput):
-    purpose = serializers.ChoiceField(choices=ProofPurpose.values)
+    purpose = serializers.ChoiceField(choices=PUBLIC_REAUTH_PURPOSES)
 
 
 class PasswordSetInput(ConfirmedPasswordInput):
@@ -224,13 +222,24 @@ class RecoveryStartInput(RecoveryContact, LocalizedInput):
     pass
 
 
-class RecoveryVerifyInput(ConfirmedPasswordInput, RecoveryContact, VerifyInput):
+class RecoveryVerifyInput(RecoveryContact, VerifyInput):
+    flow_id = serializers.UUIDField()
+
+
+class RecoveryCompleteInput(ConfirmedPasswordInput):
+    channel = serializers.ChoiceField(choices=("email", "sms"))
+    proof = proof()
     flow_id = serializers.UUIDField()
     new_password = password()
 
 
 class RecoveryResendInput(RecoveryContact, ResendInput):
     flow_id = serializers.UUIDField()
+
+
+class RecoveryOptionsResponse(serializers.Serializer):
+    email_available = serializers.BooleanField()
+    phone_available = serializers.BooleanField()
 
 
 class CsrfResponse(serializers.Serializer):

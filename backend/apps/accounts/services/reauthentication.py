@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from ..models import ChallengePurpose, ProofPurpose, ReauthenticationProof
+from ..models import PUBLIC_REAUTH_PURPOSES, ChallengePurpose, ProofPurpose, ReauthenticationProof
 from ..security.recovery import fence_epoch, security_repository
 from ..security.redemption import InvalidOtp
 from ..security.repository import ResendUnavailable
@@ -30,9 +30,9 @@ def _proof_digest(value):
 
 
 @sensitive_variables()
-def _grant(request, user, purpose):
+def grant_proof(request, user, purpose, *, flow_id=""):
     token = secrets.token_urlsafe(32)
-    binding = session_binding(request)
+    binding = session_binding(request, flow_id)
     now = timezone.now()
     ReauthenticationProof.objects.filter(
         user=user,
@@ -55,14 +55,14 @@ def _grant(request, user, purpose):
 
 
 @sensitive_variables()
-def consume_proof(request, user, purpose, token):
+def consume_proof(request, user, purpose, token, *, flow_id=""):
     now = timezone.now()
     proof = (
         ReauthenticationProof.objects.select_for_update()
         .filter(
             digest=_proof_digest(token),
             user=user,
-            session_digest=session_binding(request),
+            session_digest=session_binding(request, flow_id),
             security_version=user.security_version,
             purpose=purpose,
             consumed_at__isnull=True,
@@ -80,19 +80,19 @@ def consume_proof(request, user, purpose, token):
 @sensitive_variables()
 def reauthenticate_with_password(request, purpose, current_password):
     authorize_action(request, request.user.pk)
-    if purpose == ProofPurpose.SET_PASSWORD or not request.user.has_usable_password():
+    if purpose != ProofPurpose.CHANGE_PHONE or not request.user.has_usable_password():
         raise AccountError("password_state_conflict", 409)
     if not check_password(current_password, request.user.password):
         raise AccountError("invalid_credentials")
     with transaction.atomic(durable=True):
-        return _grant(request, lock_actor(request.user), purpose)
+        return grant_proof(request, lock_actor(request.user), purpose)
 
 
 @sensitive_variables()
 def phone_action(request, purpose, *, locale="en", challenge_id=None, code=None):
     user = request.user
     phone = user.phone_number
-    if not user.has_verified_phone:
+    if purpose not in PUBLIC_REAUTH_PURPOSES or not user.has_verified_phone:
         raise AccountError("reauthentication_unavailable", 409)
     expected = context_for(request, ChallengePurpose.REAUTH_PHONE, phone, proof_purpose=purpose)
     if code is not None:
@@ -103,7 +103,7 @@ def phone_action(request, purpose, *, locale="en", challenge_id=None, code=None)
                 purpose == ProofPurpose.SET_PASSWORD and current.has_usable_password()
             ):
                 raise InvalidOtp()
-            return current.pk, _grant(request, current, purpose)
+            return current.pk, grant_proof(request, current, purpose)
 
         return use_code(
             request,

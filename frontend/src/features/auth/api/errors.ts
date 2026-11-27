@@ -18,11 +18,15 @@ const fieldMessages: Record<string, string> = {
   new_password: 'Enter a password between 15 and 128 characters.',
   confirm_password: 'Enter the same password again.',
   code: 'Enter the six-digit verification code.',
+  current_password: 'Enter your current password.',
 }
 
 const messages: Record<string, string> = {
   phone_otp_unavailable: phoneOtpUnavailableMessage,
   invalid_credentials: 'The email or password is incorrect.',
+  invalid_proof: 'Verification has expired or was already used. Start again.',
+  email_verification_unavailable: 'This email cannot be verified for recovery.',
+  password_state_conflict: 'This operation requires an account password.',
   invalid_otp: invalidCode,
   invalid_flow: 'This verification session has ended. Start again to request a new code.',
   invalid_challenge: 'This verification request is no longer current. Start again to request a new code.',

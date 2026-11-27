@@ -23,11 +23,11 @@ describe('Django AuthClient', () => {
 
   it('does not replay a mutating request with an uncertain outcome', async () => {
     const api = mockAuth()
-    api.reply('email/resend', apiError(503, 'security_unavailable'))
+    api.reply('me/email/ownership/resend', apiError(503, 'security_unavailable'))
     const client = new AuthClient()
-    await expect(client.resend({ kind: 'registration', email: 'person@example.invalid' }, receipt))
+    await expect(client.resendEmailOwnership(receipt.challenge_id))
       .rejects.toMatchObject({ status: 503, code: 'security_unavailable' })
-    expect(api.operations('email/resend')).toHaveLength(1)
+    expect(api.operations('me/email/ownership/resend')).toHaveLength(1)
   })
 
   it('rejects a resend response with the wrong flow ID or success status', async () => {
@@ -41,7 +41,7 @@ describe('Django AuthClient', () => {
     await expect(client.resend(contact, receipt)).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
-  it('blocks phone and SMS recovery actions before fetching CSRF or sending a request', async () => {
+  it('blocks public phone login and signup without blocking recovery requests', async () => {
     authAvailability.phoneOtpPublicEnabled = false
     const api = mockAuth()
     const client = new AuthClient()
@@ -51,13 +51,12 @@ describe('Django AuthClient', () => {
       client.startPhone(phone.phone_number),
       client.verify(phone, receipt, '012345'),
       client.resend(phone, receipt),
-      client.startRecovery(sms),
-      client.resetPassword(sms, receipt, '012345', 'Example password', 'Example password'),
-      client.resend({ kind: 'recovery', contact: sms }, receipt),
     ])
-    expect(results).toEqual(Array.from({ length: 6 }, () => ({
+    expect(results).toEqual(Array.from({ length: 3 }, () => ({
       status: 'rejected', reason: expect.objectContaining({ code: 'phone_otp_unavailable' }),
     })))
     expect(api.calls).toEqual([])
+    api.reply('password/recovery/start', json(202, receipt))
+    await expect(client.startRecovery(sms)).resolves.toEqual(receipt)
   })
 })

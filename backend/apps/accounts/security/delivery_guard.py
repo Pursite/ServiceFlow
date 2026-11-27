@@ -11,7 +11,15 @@ from django.utils import timezone
 from apps.notifications.contracts import GuardDecision
 
 from ..identity import normalize_email_address, normalize_phone_number
-from ..models import EMAIL_PURPOSES, SMS_PURPOSES, ChallengePurpose, RecoveryPurpose, User
+from ..models import (
+    EMAIL_PURPOSES,
+    PUBLIC_REAUTH_PURPOSES,
+    SMS_PURPOSES,
+    VERIFY_EMAIL_OWNER,
+    ChallengePurpose,
+    RecoveryPurpose,
+    User,
+)
 from .recovery import fence_epoch, recover_if_needed, security_repository
 from .redemption import lock_phone_ownership, phone_revision
 from .repository import SecurityUnavailable
@@ -20,7 +28,7 @@ MIN_DELIVERY_VALIDITY = timedelta(seconds=30)
 
 
 def channel_for_context(context):
-    if context.purpose in (*EMAIL_PURPOSES, RecoveryPurpose.EMAIL):
+    if context.purpose in (*EMAIL_PURPOSES, RecoveryPurpose.EMAIL, VERIFY_EMAIL_OWNER):
         return "email"
     if context.purpose in (*SMS_PURPOSES, RecoveryPurpose.PHONE):
         return "sms"
@@ -75,29 +83,24 @@ def _matches_identity(context, channel, recipient, now):
             User.objects.filter(phone_number=recipient).values_list("pk", flat=True).first()
         )
         return current_owner == context.user_id
-    if context.purpose == RecoveryPurpose.EMAIL:
+    if context.purpose in RecoveryPurpose.values:
+        return bool(user and user.password_recovery_contact(context.purpose) == recipient)
+    if context.purpose == VERIFY_EMAIL_OWNER:
         return bool(
             user
-            and user.has_verified_email
+            and user.has_permanent_email
             and user.email == recipient
-            and user.has_usable_password()
-        )
-    if context.purpose == RecoveryPurpose.PHONE:
-        return bool(
-            user
             and not user.has_verified_email
-            and user.has_verified_phone
-            and user.phone_number == recipient
             and user.has_usable_password()
         )
     if context.purpose == ChallengePurpose.REAUTH_PHONE:
         return (
-            context.proof_purpose is not None
+            context.proof_purpose in PUBLIC_REAUTH_PURPOSES
             and user is not None
             and user.has_verified_phone
             and user.phone_number == recipient
         )
-    if context.purpose in (ChallengePurpose.CHANGE_EMAIL, ChallengePurpose.CHANGE_PHONE):
+    if context.purpose == ChallengePurpose.CHANGE_PHONE:
         return user is not None
     return False
 

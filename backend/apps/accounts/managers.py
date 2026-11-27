@@ -51,8 +51,10 @@ class UserManager(DjangoUserManager):
         if email is None:
             if email_verified_at is not None or email_confirmation_expires_at is not None:
                 raise ValueError("Email state requires an email address.")
-        elif (email_verified_at is None) == (email_confirmation_expires_at is None):
-            raise ValueError("Email requires verification or a pending reservation.")
+        elif email_verified_at is not None and email_confirmation_expires_at is not None:
+            raise ValueError("A verified email cannot have a pending reservation.")
+        elif email_verified_at is None and password is None and phone_verified_at is None:
+            raise ValueError("An unverified email requires a password or verified phone.")
         if email_confirmation_expires_at is not None and (
             password is None or email_confirmation_expires_at <= timezone.now()
         ):

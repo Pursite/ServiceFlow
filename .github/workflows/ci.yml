@@ -109,6 +109,27 @@ jobs:
         if: always() && env.CI_POSTGRES_CONTAINER != ''
         run: docker rm -f "$CI_POSTGRES_CONTAINER" >/dev/null
 
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   geonames-rehearsal:
     name: GeoNames full-snapshot rehearsal
     if: github.event_name == 'workflow_dispatch' && inputs.geonames_rehearsal
@@ -144,15 +165,16 @@ jobs:
     name: CI required
     runs-on: ubuntu-24.04
     timeout-minutes: 3
-    needs: [static, supply-chain, tests]
+    needs: [static, supply-chain, tests, frontend]
     if: always()
     permissions: {}
     env:
       STATIC_RESULT: ${{ needs.static.result }}
       SUPPLY_RESULT: ${{ needs.supply-chain.result }}
       TEST_RESULT: ${{ needs.tests.result }}
+      FRONTEND_RESULT: ${{ needs.frontend.result }}
     steps:
       - run: |
-          for result in "$STATIC_RESULT" "$SUPPLY_RESULT" "$TEST_RESULT"; do
+          for result in "$STATIC_RESULT" "$SUPPLY_RESULT" "$TEST_RESULT" "$FRONTEND_RESULT"; do
             if [[ "$result" != success ]]; then exit 1; fi
           done

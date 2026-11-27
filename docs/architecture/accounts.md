@@ -12,14 +12,15 @@ The public API enforces CSRF on every unsafe route and verifies a full public
 assurance marker on protected routes. The admin user view is read-only for
 active superusers. Staff are provisioned through Django's management command.
 
-See the [API contract](../api/accounts.md) and [ADR 0007](../adr/0007-accounts-session-assurance-and-recovery.md)
-for anonymous registration, reclaim, and trusted-contact password recovery.
-Accounts migration 0003 expands receipt purposes without changing legacy SQL
-OTP constraints. Its application is separately approved per database.
+See the [API contract](../api/accounts.md) and [ADR 0008](../adr/0008-password-first-authentication.md)
+for password-first signup, voluntary email ownership verification, and
+trusted-contact recovery. Accounts migration 0004 extends the email-state,
+proof, and receipt checks while preserving the historical SQL OTP constraints.
+Schema application is separately approved per database.
 
 Accounts HTTP routes are rooted at `/api/v1/account/`; the singleton public
 profile is `/api/v1/account/me/`. Locations remains separately rooted at
-`/api/v1/locations/`. Email/password login requires a verified email. Phone OTP
+`/api/v1/locations/`. Email/password login accepts permanent emails with or without verified ownership. Phone OTP
 supports both login for the existing verified owner and phone-first account
 creation after successful, single-use redemption. Email OTP login is not
 supported.
@@ -27,8 +28,7 @@ supported.
 ## Redis Security schema review
 
 The superuser command now provisions staff by username and password. It does
-not request an email. Public account provisioning follows the existing verified
-identity and password rules.
+not request an email. Public account provisioning uses a permanent email and password or an OTP-verified phone.
 
 The Redis-first runtime is disabled by default. Migration 0002 adds the
 four runtime models below. Migration 0003 widens only the receipt purpose
@@ -77,7 +77,7 @@ application clock with timezone support.
 
 | Model | Named schema rules |
 | --- | --- |
-| `User` | `accounts_user_email_ci_uniq` on lowercase non-null email; `accounts_user_phone_uniq` on non-null phone. `accounts_user_email_state_ck` pairs canonical email with verification or pending reservation; `accounts_user_phone_state_ck` pairs E.164 with verification. `accounts_user_identity_state_ck` permits an active identity state, a staff account, or an identity-free retired public row. `accounts_user_superuser_staff_ck` requires staff status for superusers. `accounts_user_security_version_ck` requires a positive version. |
+| `User` | `accounts_user_email_ci_uniq` on lowercase non-null email; `accounts_user_phone_uniq` on non-null phone. `accounts_user_email_state_ck` permits a canonical permanent email, verified or unverified, or a legacy pending reservation; `accounts_user_phone_state_ck` pairs E.164 with verification. `accounts_user_identity_state_ck` permits an active identity state, a staff account, or an identity-free retired public row. `accounts_user_superuser_staff_ck` requires staff status for superusers. `accounts_user_security_version_ck` requires a positive version. |
 | `OTPChallenge` | `accounts_otp_open_scope_uniq` allows one open row per purpose, destination digest, and session digest. Checks: `accounts_otp_digest_format_ck` requires lowercase hex digests; `accounts_otp_channel_purpose_ck` constrains purpose to channel; `accounts_otp_user_binding_ck` pairs user and positive version for user-bound purposes; `accounts_otp_reservation_ck` requires reservation binding and bounded expiry for initial confirmation and reclaim; `accounts_otp_proof_purpose_ck` requires a proof purpose for reauthentication; `accounts_otp_attempts_ck` constrains open and exhausted attempt counts; `accounts_otp_timestamps_ck` checks expiry and closing order; `accounts_otp_resend_deadline_ck` requires the bounded deadline for identity changes; `accounts_otp_lifecycle_ck` pairs opening, closing, and encrypted destination state. Indexes: `acct_otp_expiry_idx`, partial `acct_otp_open_destination_idx`. |
 | `ReauthenticationProof` | Unique digest. `accounts_proof_digest_format_ck` requires lowercase hex digests. `accounts_proof_bounds_ck` constrains purpose, security version, expiry and consumption order. Index: `acct_proof_expiry_idx`. |
 | `RateLimitBucket` | `accounts_rate_bucket_uniq` on scope, identifier digest, and window start. `accounts_rate_window_ck` requires expiry after the window begins. `accounts_rate_digest_format_ck` requires a lowercase hex digest. Index: `acct_rate_expiry_idx`. |
@@ -108,8 +108,9 @@ synthetic recipients, and remove the messages after inspection.
 Unit tests use Django locmem email. Development uses Django's file backend.
 Development and test settings reject SMTP and real SMS provider selection.
 Production delivery is opt-in. Enabled email requires compliant SMTP settings,
-TLS, and a sender. SMS stays disabled in production until a real provider is
-registered. Secrets belong in the environment, and example values are placeholders.
+TLS, and a sender. Twilio SMS is supported in validated markets. Secrets
+belong in the environment, and example values are placeholders.
+[Provider configuration](../engineering/authentication-delivery.md)
 [Production settings and readiness](../engineering/release.md#production-settings-and-readiness)
 
 Application-owned templates support English and Persian SMS and English and
@@ -128,10 +129,10 @@ segment, compared with 160 and 153 for GSM-7. Confirm the real provider's
 counting and billing before launch. Review longer translations and branding
 against the SMS spend cap.
 
-## Original delivery foundation and planned public identity rules
+## Delivery and public identity rules
 
-- The initial migration has a PostgreSQL challenge table. The upcoming runtime
-  instead prepares OTPs in Redis and activates them after a committed encrypted
+- The initial migration retains a historical PostgreSQL challenge table. The runtime
+  prepares OTPs in Redis and activates them after a committed encrypted
   Notifications outbox row. Celery receives a delivery UUID only. Queue
   acceptance does not imply provider acceptance.
 - Persist send-started before calling a provider, with a current claim token.
@@ -143,12 +144,15 @@ against the SMS spend cap.
 - Authenticated identity resends preserve the original proof scope and deadline.
   Where needed the caller resubmits the destination and proves it matches the
   keyed binding. The live Redis challenge stores no raw destination.
-- Initial email signup creates a provisional account with a 24-hour reservation.
-  Correct unverified email/password login allows only restricted onboarding.
-  Phone-first signup creates an account after verified OTP. Account reclaim
-  requires mailbox proof and creates a clean account. It cannot inherit a prior
-  account's profile or verified phone. Trusted identity changes and password
-  operations require the approved session assurance and dedicated proof.
+- Email signup creates a permanent unverified identity and opens a FullSession
+  after commit. The same credentials allow normal login. Active reservations
+  from the prior design can still finish or be reclaimed without transferring
+  account data. Reclaim never takes over a permanent account.
+- Email edits and ordinary password changes require the current password.
+  Email ownership is verified through a separate signed-in action and is
+  required before an address can be used for Email Recovery. Phone-first
+  signup and changing a trusted phone still prove phone ownership by OTP.
+
 
 ## Notifications outbox
 
@@ -214,13 +218,13 @@ detached history and all legacy tables until a separate retirement review.
 
 The test harness checks each target's migration history and limited role.
 It never creates, migrates, flushes, or drops a database. The current graph
-requires Accounts 0003 and Notifications 0002 before the integration suite runs.
+requires Accounts 0004 and Notifications 0002 before the integration suite runs.
 
 ## Password creation boundary
 
 Serializers compare exact password confirmation and drop it before passing
 the selected password into a service. A missing or mismatched confirmation
-never spends a proof or an OTP. Set Password validates strength before
+never spends a password-update proof. Set Password validates strength before
 consuming its verified-phone proof under the same user row lock. Change
 Password authenticates a snapshot and rechecks the user, password hash, and
 security version under lock before rejecting reuse or saving. See the
@@ -287,8 +291,7 @@ for bounded housekeeping once the target schema is approved.
 ### Authentication and consistency
 
 The custom Django backend restricts username authentication to active,
-non-retired staff. Public email login requires verified ownership and a
-usable password. Public permissions also require the full assurance marker
+non-retired staff. Public email login requires a permanent email and a usable password. Public permissions also require the full assurance marker
 created by the Accounts session service. Django validates its session hash
 against the password, security version, and retirement state. An
 administrative status change should advance the security version when a
@@ -303,10 +306,12 @@ before looking up the account to avoid an availability-based existence signal.
 
 PostgreSQL locks email ownership or phone revisions before final checks.
 Redis atomically consumes the code. The database commits the receipt alongside
-the user mutation. A failure after Redis consumption burns the code. An
+the user mutation or reset-proof issuance. A failure after Redis consumption burns the code. An
 ambiguous SQL commit cannot establish a session. Separate recovery purposes
-bind each reset to its channel and verified identity; contact changes also
-require a session-bound, purpose-bound one-time proof.
+bind each reset to its selected channel and verified identity. A separate
+one-time proof authorizes the password update under a fresh locked check.
+A user with neither verified contact cannot self-recover. See
+[ADR 0008](../adr/0008-password-first-authentication.md).
 
 The application enforces durable limits on password, OTP, and sensitive
 actions. Bootstrap/session read limits and profile-write limits are ingress

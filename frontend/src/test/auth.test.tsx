@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRouter } from '../app/AppRouter'
 import { authAvailability } from '../features/auth/availability'
-import { anonymous, apiError, authenticated, json, mockAuth, receipt, replacement } from './mockAuth'
+import { anonymous, apiError, authenticated, json, mockAuth, proof, receipt, replacement } from './mockAuth'
 
 const email = 'person@example.invalid'
 const password = 'a generous checkout phrase'
@@ -94,36 +94,19 @@ describe('email and session routes', () => {
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/login')
   })
 
-  it('uses the existing anonymous registration receipt and verifies the email code', async () => {
+  it('confirms the session and opens the app after password signup', async () => {
     const api = mockAuth()
-    api.reply('register/email', json(202, receipt))
-    api.reply('email/verify', () => {
+    api.reply('register/email', () => {
       api.setSession(authenticated)
-      return json(200, authenticated)
+      return json(201, authenticated)
     })
     const user = userEvent.setup()
-    open()
-    const marketing = await screen.findByText('Your personal services,', { exact: false })
-    const shell = screen.getByRole('main').querySelector('.auth-shell')
-    const image = shell?.querySelector('.marketing > .marketing-image')
-    expect(image).toHaveAttribute('aria-hidden', 'true')
-    expect(shell?.querySelector('.marketing > .marketing-content .wordmark')).toHaveTextContent('ServiceFlow')
-    const card = screen.getByRole('region', { name: 'Sign In' })
-    expect(card).toHaveClass('auth-card')
-    await user.click(screen.getByRole('link', { name: 'Create an account' }))
-    await fillEmail(user)
-    await user.type(screen.getByLabelText('Confirm password'), password)
-    await user.click(screen.getByRole('button', { name: 'Create Account' }))
-    expect(await screen.findByRole('heading', { name: 'Verify Your Email' })).toBeVisible()
-    expect(screen.getByText('Your personal services,', { exact: false })).toBe(marketing)
-    expect(screen.getByRole('region', { name: 'Verify Your Email' })).toBe(card)
-    expect(screen.getByRole('main').querySelector('.auth-shell')).toBe(shell)
-    expect(screen.getByText(email)).toBeVisible()
-    expect(api.operations('register/email')[0].body).toEqual({ email, password, confirm_password: password, locale: 'en' })
-    pasteCode()
-    await user.click(screen.getByRole('button', { name: 'Verify Email' }))
+    open('/signup')
+    await submitSignup(user)
     expect(await screen.findByRole('heading', { name: 'Complete Your Profile' })).toBeVisible()
-    expect(api.operations('email/verify')[0].body).toEqual({ email, flow_id: receipt.flow_id, challenge_id: receipt.challenge_id, code: '012345' })
+    expect(api.operations('register/email')[0].body).toEqual({ email, password, confirm_password: password })
+    expect(api.operations('email/verify')).toHaveLength(0)
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/app')
   })
 
   it('validates weak and mismatched passwords and maps backend validation and safe conflicts', async () => {
@@ -211,7 +194,10 @@ describe('signup with a conflicting browser session', () => {
     const api = mockAuth()
     const privateDetail = 'fixture-only ' + kind + ' session details'
     api.reply('register/email', json(403, { error: { code: 'forbidden', message: privateDetail } }))
-    api.reply('register/email', json(202, receipt))
+    api.reply('register/email', () => {
+      api.setSession(authenticated)
+      return json(201, authenticated)
+    })
     const logout = Promise.withResolvers<Response>()
     api.reply('logout', () => logout.promise)
     const user = userEvent.setup()
@@ -245,7 +231,7 @@ describe('signup with a conflicting browser session', () => {
     await user.type(screen.getByLabelText('Password', { exact: true }), password)
     await user.type(screen.getByLabelText('Confirm password'), password)
     await user.click(screen.getByRole('button', { name: 'Create Account' }))
-    expect(await screen.findByRole('heading', { name: 'Verify Your Email' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Complete Your Profile' })).toBeVisible()
     expect(api.operations('register/email')[1].init).toMatchObject({ headers: { 'X-CSRFToken': 'masked-3' } })
   })
 
@@ -285,7 +271,10 @@ describe('signup with a conflicting browser session', () => {
   it('distinguishes a CSRF rejection and waits for a manual retry', async () => {
     const api = mockAuth()
     api.reply('register/email', apiError(403, 'csrf_failed'))
-    api.reply('register/email', json(202, receipt))
+    api.reply('register/email', () => {
+      api.setSession(authenticated)
+      return json(201, authenticated)
+    })
     const user = userEvent.setup()
     open('/signup')
     await submitSignup(user)
@@ -293,7 +282,7 @@ describe('signup with a conflicting browser session', () => {
     expect(screen.queryByRole('button', { name: 'Start Fresh Session' })).not.toBeInTheDocument()
     expect(api.calls.map(({ path }) => path)).toEqual(['session', 'csrf', 'register/email'])
     await user.click(screen.getByRole('button', { name: 'Create Account' }))
-    expect(await screen.findByRole('heading', { name: 'Verify Your Email' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Complete Your Profile' })).toBeVisible()
     expect(api.operations('register/email')[1].init).toMatchObject({ headers: { 'X-CSRFToken': 'masked-2' } })
   })
 })
@@ -454,7 +443,7 @@ describe('unavailable public phone OTP', () => {
 
   it.each([
     { path: '/signup', phoneLabel: 'Phone OTP', heading: 'Create Account' },
-    { path: '/forgot-password', phoneLabel: 'Phone', heading: 'Forgot Password?' },
+    { path: '/forgot-password', phoneLabel: 'Recover with Phone', heading: 'Forgot Password?' },
   ])('announces unavailability on keyboard focus without submitting $path', async ({ path, phoneLabel, heading }) => {
     const api = mockAuth()
     const user = userEvent.setup()
@@ -465,10 +454,10 @@ describe('unavailable public phone OTP', () => {
     expect(phoneMethod).toHaveFocus()
     expect(screen.getByRole('tooltip')).toHaveTextContent(/^Currently unavailable$/)
     await user.keyboard('{Enter} ')
-    expect(screen.getByRole('button', { name: 'Email' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: path === '/signup' ? 'Email' : 'Recover with Email' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { name: heading })).toBeVisible()
     expect(screen.queryByRole('textbox', { name: 'Phone number' })).not.toBeInTheDocument()
-    expect(api.calls.map(({ path }) => path)).toEqual(['session'])
+    expect(api.calls.map(({ path }) => path)).toEqual(path === '/signup' ? ['session'] : ['session', 'password/recovery/options'])
   })
 
   it('removes an existing phone verification form when availability changes', async () => {
@@ -489,11 +478,13 @@ describe('unavailable public phone OTP', () => {
 })
 
 describe('password recovery', () => {
-  it.each(['email', 'sms'] as const)('resets a password over %s and stays anonymous', async (channel) => {
-    authAvailability.phoneOtpPublicEnabled = channel === 'sms'
+  it.each(['email', 'sms'] as const)('resets a password over %s and returns to login', async (channel) => {
+    authAvailability.phoneOtpPublicEnabled = false
     const api = mockAuth()
+    api.reply('password/recovery/options', json(200, { email_available: true, phone_available: true }))
     api.reply('password/recovery/start', json(202, receipt))
-    api.reply('password/recovery/verify', json(204, undefined))
+    api.reply('password/recovery/verify', json(200, proof))
+    api.reply('password/recovery/complete', json(204, undefined))
     const user = userEvent.setup()
     open()
     await user.click(await screen.findByRole('link', { name: 'Forgot Password?' }))
@@ -501,23 +492,89 @@ describe('password recovery', () => {
     if (channel === 'email') {
       await user.type(await screen.findByRole('textbox', { name: 'Email' }), email)
     } else {
-      await user.click(screen.getByRole('button', { name: 'Phone' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Recover with Phone' })).not.toHaveAttribute('aria-disabled', 'true'))
+      await user.click(screen.getByRole('button', { name: 'Recover with Phone' }))
       await user.type(screen.getByRole('textbox', { name: 'Phone number' }), phone)
     }
     await user.click(screen.getByRole('button', { name: 'Send Verification Code' }))
-    expect(await screen.findByRole('heading', { name: 'Reset Your Password' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Verify Your Recovery Code' })).toBeVisible()
+    expect(screen.queryByLabelText('New password')).not.toBeInTheDocument()
     expect(api.operations('password/recovery/start')[0].body).toEqual({ ...contact, locale: 'en' })
     pasteCode()
-    await user.type(screen.getByLabelText('New password'), password)
+    await user.click(screen.getByRole('button', { name: 'Verify Code' }))
+    await user.type(await screen.findByLabelText('New password'), password)
     await user.type(screen.getByLabelText('Confirm password'), password)
     await user.click(screen.getByRole('button', { name: 'Reset Password' }))
-    expect(await screen.findByRole('heading', { name: 'Password Updated' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeVisible()
     expect(api.operations('password/recovery/verify')[0].body).toEqual({
       ...contact, flow_id: receipt.flow_id, challenge_id: receipt.challenge_id, code: '012345',
-      new_password: password, confirm_password: password,
     })
-    expect(screen.getByLabelText('Current route')).toHaveTextContent('/forgot-password')
-    await user.click(screen.getByRole('link', { name: 'Back to Sign In' }))
-    expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeVisible()
+    expect(api.operations('password/recovery/complete')[0].body).toEqual({
+      channel, flow_id: receipt.flow_id, proof: proof.proof, new_password: password, confirm_password: password,
+    })
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/login')
   })
+})
+
+describe('account security', () => {
+  it('edits email with a password and allows separate optional mailbox verification', async () => {
+    const api = mockAuth()
+    api.setSession(authenticated)
+    const profile = {
+      email, phone_number: null, has_verified_email: true, has_verified_phone: false, has_usable_password: true,
+    }
+    const changed = { ...profile, email: 'changed@example.invalid', has_verified_email: false }
+    api.reply('me', json(200, profile))
+    api.reply('me/email/change', json(200, changed))
+    api.reply('me/email/ownership/start', json(202, receipt))
+    api.reply('me/email/ownership/verify', json(200, { ...changed, has_verified_email: true }))
+    const user = userEvent.setup()
+    open('/app')
+    await user.click(await screen.findByRole('button', { name: 'Account Security' }))
+    await user.click(await screen.findByRole('button', { name: 'Edit Email' }))
+    await user.clear(screen.getByRole('textbox', { name: 'New email' }))
+    await user.type(screen.getByRole('textbox', { name: 'New email' }), changed.email)
+    await user.type(screen.getByLabelText('Current password'), password)
+    await user.click(screen.getByRole('button', { name: 'Save Email' }))
+    expect(await screen.findByText('Email saved.')).toBeVisible()
+    expect(api.operations('me/email/change')[0].body).toEqual({ email: changed.email, current_password: password })
+    expect(api.operations('me/email/ownership/start')).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Verify Email for Recovery' }))
+    await user.type(screen.getByLabelText('Current password'), password)
+    await user.click(screen.getByRole('button', { name: 'Send Verification Code' }))
+    expect(await screen.findByRole('heading', { name: 'Verify Your Email' })).toBeVisible()
+    pasteCode()
+    await user.click(screen.getByRole('button', { name: 'Verify Email' }))
+    expect(await screen.findByText('Email verified for password recovery.')).toBeVisible()
+    expect(api.operations('me/email/ownership/start')[0].body).toEqual({ current_password: password })
+    expect(api.operations('me/email/ownership/verify')[0].body).toEqual({ challenge_id: receipt.challenge_id, code: '012345' })
+  })
+})
+
+it('changes the authenticated password with the three password fields only', async () => {
+  const api = mockAuth()
+  api.setSession(authenticated)
+  const profile = {
+    email, phone_number: null, has_verified_email: false, has_verified_phone: false, has_usable_password: true,
+  }
+  api.reply('me', json(200, profile))
+  api.reply('me', json(200, profile))
+  api.reply('me/password/change', json(204, undefined))
+  const user = userEvent.setup()
+  open('/app')
+  await user.click(await screen.findByRole('button', { name: 'Account Security' }))
+  await user.click(await screen.findByRole('button', { name: 'Change Password' }))
+  const newPassword = 'another sufficiently strong phrase'
+  await user.type(screen.getByLabelText('Current password'), password)
+  await user.type(screen.getByLabelText('New password'), newPassword)
+  await user.type(screen.getByLabelText('Confirm password'), newPassword)
+  await user.click(screen.getByRole('button', { name: 'Change Password' }))
+  expect(await screen.findByText('Password saved.')).toBeVisible()
+  expect(api.operations('me/password/change')[0].body).toEqual({
+    current_password: password, new_password: newPassword, confirm_password: newPassword,
+  })
+  expect(api.operations('me')).toHaveLength(2)
+  expect(api.operations('me/email/ownership/start')).toHaveLength(0)
+  expect(api.operations('me/reauth/phone/start')).toHaveLength(0)
 })

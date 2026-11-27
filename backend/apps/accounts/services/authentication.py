@@ -29,7 +29,11 @@ def public_user(user):
         and not user.is_staff
         and not user.is_superuser
         and user.retired_at is None
-        and (user.has_verified_email or user.has_verified_phone)
+        and (
+            user.has_verified_email
+            or user.has_verified_phone
+            or (user.has_permanent_email and user.has_usable_password())
+        )
     )
 
 
@@ -90,7 +94,7 @@ def login_with_email(request, email, password):
     user = authenticate(request, email=email, password=password)
     if not public_user(user):
         raise AccountError("invalid_credentials")
-    establish_session(request, user)
+    establish_session(request, user, event="email_login")
     return user
 
 
@@ -121,10 +125,12 @@ def _lock_session(request):
     return stored, data
 
 
-def establish_session(request, verified):
+def establish_session(request, verified, *, event=None):
     with transaction.atomic(durable=True):
-        lock_actor(verified)
+        user = lock_actor(verified)
         _lock_session(request)
+        if event:
+            audit(user, event)
         login(request, verified, backend=BACKEND)
         request.session.pop(FLOWS, None)
         request.session[NONCE] = secrets.token_hex(32)

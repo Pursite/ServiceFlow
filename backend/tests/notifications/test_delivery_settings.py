@@ -30,6 +30,8 @@ SMS_ENV = (
     "SMS_SENDER_ID",
     "SMS_API_BASE_URL",
     "SMS_TIMEOUT_SECONDS",
+    "SMS_TWILIO_ACCOUNT_SID",
+    "SMS_TWILIO_ALLOWED_REGIONS",
 )
 
 
@@ -96,9 +98,39 @@ def test_starttls_and_implicit_tls_cannot_both_be_enabled(delivery_env, monkeypa
         load_email_settings(delivery_env, mode="production", project_root=tmp_path)
 
 
-def test_production_sms_disabled_until_real_provider_exists(delivery_env, monkeypatch):
+def test_production_sms_rejects_fake_provider(delivery_env, monkeypatch):
     assert not load_sms_settings(delivery_env, mode="production").enabled
     monkeypatch.setenv("SMS_ENABLED", "true")
     monkeypatch.setenv("SMS_PROVIDER", "fake")
     with pytest.raises(ImproperlyConfigured, match="registered real provider"):
         load_sms_settings(delivery_env, mode="production")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    ({}, {"SMS_API_BASE_URL": "https://other.example"}, {"SMS_TWILIO_ALLOWED_REGIONS": "IR,US"}),
+)
+def test_production_twilio_environment_validates_credentials_origin_and_market(
+    delivery_env, monkeypatch, overrides
+):
+    secret = "synthetic-test-key-secret"
+    for name, value in {
+        "SMS_ENABLED": "true",
+        "SMS_PROVIDER": "twilio",
+        "SMS_TWILIO_ACCOUNT_SID": "AC" + "1" * 32,
+        "SMS_TWILIO_ALLOWED_REGIONS": "US,DE",
+        "SMS_API_KEY": "SK" + "2" * 32,
+        "SMS_API_SECRET": secret,
+        "SMS_SENDER_ID": "+12025550123",
+        **overrides,
+    }.items():
+        monkeypatch.setenv(name, value)
+    if overrides:
+        with pytest.raises(ImproperlyConfigured, match="Production Twilio settings"):
+            load_sms_settings(delivery_env, mode="production")
+    else:
+        sms = load_sms_settings(delivery_env, mode="production")
+        assert sms.api_base_url == "https://api.twilio.com"
+        assert sms.twilio_allowed_regions == {"US", "DE"}
+        assert sms.enabled
+        assert secret not in repr(sms)
