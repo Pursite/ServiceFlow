@@ -286,7 +286,7 @@ def test_replay_retains_identity_after_mutations_and_requires_current_access(wor
     assert replay.json()["base_text"]["name"] == "Test provider haircut"
     assert replay.json()["name"] == "My version"
     assert_error(
-        add_offering(owner, base, template.slug, key=key, price_amount="22.00"),
+        add_offering(owner, base, template.slug, price_amount="22.00", key=key),
         409,
         "idempotency_conflict",
     )
@@ -295,18 +295,19 @@ def test_replay_retains_identity_after_mutations_and_requires_current_access(wor
         add_offering(Client(), base, template.slug, key=key), 403, "authentication_required"
     )
     custom_key = uuid4()
-    new = add_offering(owner, base, key=custom_key, price_amount="0")
+    new = add_offering(owner, base, price_amount="0", key=custom_key)
     assert new.status_code == 201, new.content
-    replay_custom = add_offering(owner, base, key=custom_key, price_amount="0")
+    replay_custom = add_offering(owner, base, price_amount="0", key=custom_key)
     assert replay_custom.status_code == 200 and replay_custom.json()["id"] == new.json()["id"]
     assert Service.objects.filter(tenant=tenant, kind=ServiceKind.CUSTOM).count() == 1
     Tenant.objects.filter(pk=tenant.pk).update(status="ARCHIVED")
     assert_error(
-        add_offering(owner, base, key=custom_key, price_amount="0"), 409, "invalid_transition"
+        add_offering(owner, base, price_amount="0", key=custom_key), 409, "invalid_transition"
     )
 
 
-def test_post_acceptance_offering_and_cross_tenant_authorization(workspace):
+def test_post_acceptance_offering_and_cross_tenant_authorization(workspace, settings):
+    settings.PHONE_OWNERSHIP_HMAC_KEY = b"T" * 32
     owner, tenant, base, etag = workspace
     item = write(owner, "put", f"{tenant.pk}/mode/", {"mode": "TEAM"}, etag=etag)
     assert item.status_code == 200, item.content
