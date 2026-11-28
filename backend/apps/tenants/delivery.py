@@ -118,7 +118,7 @@ def invitation_guard(invitation, digest, phone):
     ):
         return GuardDecision.CANCEL, False
     if not can_accept(invitation.tenant):
-        return GuardDecision.DEFER, False
+        return GuardDecision.AWAITING_APPROVAL, False
     return delivery_recipient(invitation, digest)
 
 
@@ -180,8 +180,12 @@ def advance_intent(identifier):
         if delivery.state not in FINAL:
             wait(intent)
             return
+        can_requeue = delivery.state == State.EXPIRED or (
+            delivery.state == State.CANCELLED
+            and delivery.outcome_code == GuardDecision.AWAITING_APPROVAL
+        )
         if (
-            delivery.state != State.EXPIRED
+            not can_requeue
             or delivery.attempt_count
             or invitation.expires_at <= now
             or invitation.status != InvitationStatus.PENDING
@@ -199,7 +203,7 @@ def advance_intent(identifier):
         finish(intent, DeliveryStatus.CANCELLED)
         return
     url = landing_url(registered)
-    if decision == GuardDecision.DEFER or not url or not settings.NOTIFICATIONS_DISPATCH_ENABLED:
+    if decision != GuardDecision.SEND or not url or not settings.NOTIFICATIONS_DISPATCH_ENABLED:
         wait(intent)
         return
     next_round = intent.delivery_round + 1

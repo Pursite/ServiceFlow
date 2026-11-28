@@ -1,5 +1,10 @@
 # ADR 0010 Tenant boundary and invitation consent
 
+Platform approval gates invitation discovery, consent, and SMS. Invitations
+and durable delivery intents may be prepared before approval. Their seven-day
+lifetime starts at creation. See the Tenant architecture for withdrawal,
+reapproval, and the worker submission boundary.
+
 Tenant is the commercial aggregate. Account identity stays global, while
 each tenant's active Membership determines its supported private operations.
 The tenant row serializes commercial mutations, and explicit services

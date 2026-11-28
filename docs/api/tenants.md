@@ -52,7 +52,12 @@ information or unpublished media. Managed invitations contain a masked
 destination with only the last two digits, timestamps, role, consent state,
 and truthful SMS status. `PROVIDER_ACCEPTED` means accepted by the provider,
 not receipt on the handset. Personal invitations remain separate from
-provider outcomes and require explicit consent.
+provider outcomes and require explicit consent. Pending deliveries blocked
+by tenant status report the derived `AWAITING_APPROVAL` value to operators.
+Recipients see only eligible pending invitations from approved Team businesses.
+Both consent routes return scoped `404 not_found` when the tenant is
+unapproved. Reapproval exposes still-valid invitations again. Expiration
+remains seven days from creation.
 
 Validation errors use the Accounts error envelope. Role denial returns 403.
 State conflicts include `registration_incomplete`, `invitation_unavailable`,

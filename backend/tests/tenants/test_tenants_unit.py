@@ -169,7 +169,17 @@ def test_invitation_links_require_a_first_party_origin(settings):
     assert landing_url(False) is None
 
 
-def test_invitation_worker_checks_guard_before_persisting_a_start(monkeypatch):
+@pytest.mark.parametrize(
+    ("guard_decision", "attempts", "state", "code"),
+    [
+        ("cancel", 0, "cancelled", "guard_cancelled"),
+        ("awaiting_approval", 0, "cancelled", "awaiting_approval"),
+        ("awaiting_approval", 1, None, "awaiting_approval"),
+    ],
+)
+def test_invitation_worker_checks_guard_before_persisting_a_start(
+    monkeypatch, guard_decision, attempts, state, code
+):
     from contextlib import nullcontext
     from datetime import timedelta
 
@@ -184,6 +194,7 @@ def test_invitation_worker_checks_guard_before_persisting_a_start(monkeypatch):
         template="business_invitation_sign_in",
         guard_ref=uuid4(),
         expires_at=timezone.now() + timedelta(minutes=10),
+        attempt_count=attempts,
     )
     called = []
     monkeypatch.setattr(worker.transaction, "atomic", nullcontext)
@@ -192,21 +203,21 @@ def test_invitation_worker_checks_guard_before_persisting_a_start(monkeypatch):
         worker, "decrypt_message", lambda row, keys: SimpleNamespace(destination="+12025550100")
     )
     monkeypatch.setattr(
-        worker, "_mark_started", lambda *args: pytest.fail("Revocation must win before sending.")
+        worker, "_mark_started", lambda *args: pytest.fail("The guard must block submission.")
     )
     monkeypatch.setattr(worker, "_resolve_claim", lambda row, **kwargs: called.append(kwargs))
 
-    def revoked(request):
+    def blocked(request):
         assert request.delivery_id == delivery.id and request.guard_ref == delivery.guard_ref
-        return GuardDecision.CANCEL
+        return GuardDecision(guard_decision)
 
     worker.process_delivery(
         delivery.id,
-        check_invitation=revoked,
+        check_invitation=blocked,
         check_guard=lambda request: pytest.fail("An invitation must not use the OTP guard."),
         resolve_provider=lambda route: object(),
     )
-    assert called == [{"state": "cancelled", "code": "guard_cancelled"}]
+    assert called == [{"state": state, "code": code}]
 
 
 def test_multipart_length_is_bounded_before_csrf_parses_the_body():

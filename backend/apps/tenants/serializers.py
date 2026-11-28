@@ -1,6 +1,7 @@
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.accounts.api.serializers import StrictInput, Text
@@ -8,7 +9,7 @@ from apps.catalog.models import SLUG_PATTERN
 from apps.common.contacts import normalize_phone_number
 from apps.locations.models import validate_timezone
 
-from .models import Mode, Role
+from .models import DeliveryStatus, InvitationStatus, Mode, Role, TenantStatus
 
 
 class Empty(StrictInput):
@@ -233,17 +234,30 @@ class ManagedInvitationOutput(serializers.Serializer):
     role = serializers.CharField(source="requested_role")
     status = serializers.SerializerMethodField()
     masked_destination = serializers.SerializerMethodField()
-    delivery_status = serializers.CharField()
+    delivery_status = serializers.SerializerMethodField()
     created_at = serializers.DateTimeField()
     expires_at = serializers.DateTimeField()
     resolved_at = serializers.DateTimeField(allow_null=True)
 
     def get_status(self, invitation) -> str:
-        from django.utils import timezone
-
-        if invitation.status == "PENDING" and invitation.expires_at <= timezone.now():
-            return "EXPIRED"
+        if (
+            invitation.status == InvitationStatus.PENDING
+            and invitation.expires_at <= timezone.now()
+        ):
+            return InvitationStatus.EXPIRED
         return invitation.status
+
+    def get_delivery_status(self, invitation) -> str:
+        status = invitation.delivery_status
+        if invitation.status == InvitationStatus.PENDING and status in (
+            DeliveryStatus.AWAITING,
+            DeliveryStatus.QUEUED,
+        ):
+            if invitation.expires_at <= timezone.now():
+                return DeliveryStatus.EXPIRED
+            if invitation.tenant.status != TenantStatus.APPROVED:
+                return "AWAITING_APPROVAL"
+        return status
 
     def get_masked_destination(self, invitation) -> str:
         return f"••••••{invitation.destination_tail}" if invitation.destination_tail else ""

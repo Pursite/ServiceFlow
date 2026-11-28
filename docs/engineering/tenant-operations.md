@@ -13,7 +13,10 @@ Keep the existing `dispatch_notifications` process and Celery Notifications
 worker when sending is enabled. The tenant command expires invitations,
 prepares due encrypted deliveries, observes outcomes, scrubs aged invitation
 digests and masks, reclaims expired receipts, and retries media cleanup.
-It can process durable intents even with the broker or provider disabled.
+The continuous command sleeps for 30 seconds between bounded passes.
+Delivery timing also depends on intent backoff, dispatch, and the worker.
+Deploy the updated web, maintenance, and worker processes together so queued
+invitation tasks use the approval guard before resuming dispatch.
 Monitor intent age, delivery outcomes, and cleanup backlog. Log generic
 codes and correlation IDs. Avoid raw phones, payloads, keys, and notes.
 
@@ -22,12 +25,15 @@ production use HTTPS. The SMS links to the inbox or sign-up page without a
 credential. The provider, broker, notification encryption and dedupe keys,
 and dispatcher determine when SMS can be attempted. Keep Accounts phone
 ownership keys configured for recipient binding. If SMS is unavailable,
-invites persist and verified recipients can act in-app when registration
-allows it. Existing phone controls remain unchanged, and no person can
-accept until they legitimately verify the invited number. Provider
-acceptance does not prove handset delivery. Resolve uncertain outcomes
-through provider reconciliation. A stale or revoked invitation grants no
-membership, even if its SMS was already in flight.
+invites persist and verified recipients can act in-app once the business
+is approved. Invitations expire seven days after creation. The worker
+rechecks approval before recording its durable submission start. Provider
+I/O begins outside that transaction. Reapproval lets maintenance replace a
+notification cancelled by the approval guard before its first attempt.
+Provider acceptance does not prove handset delivery. Resolve uncertain
+outcomes through provider reconciliation. Approval cancellations retain
+scrubbed terminal metadata for seven days so delayed maintenance can still
+verify the previous delivery was never submitted.
 
 Configure `TENANT_MEDIA_ROOT` as a private directory outside static, frontend
 build, and public web roots. Keep it writable by the application only and

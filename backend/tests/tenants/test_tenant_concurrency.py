@@ -15,7 +15,9 @@ from apps.tenants.models import (
     StaffProfile,
     Tenant,
     TenantAuditEvent,
+    TenantStatus,
 )
+from apps.tenants.services import save_workspace
 from django.contrib.sessions.models import Session
 from django.db import connection, connections, transaction
 from django.utils import timezone
@@ -25,7 +27,7 @@ from .test_tenants_postgresql import accept, account, public_session, write
 
 # The connection fixture intentionally commits only this test's own rows.
 @pytest.mark.postgresql
-@pytest.mark.parametrize("competing_action", ["accept", "revoke"])
+@pytest.mark.parametrize("competing_action", ["accept", "revoke", "withdraw"])
 def test_acceptance_serializes_with_other_terminal_actions(
     settings, django_db_setup, django_db_blocker, competing_action
 ):
@@ -46,6 +48,7 @@ def test_acceptance_serializes_with_other_terminal_actions(
                 contact_phone="+12025550178",
                 mode="TEAM",
                 registration_completed_at=timezone.now(),
+                status=TenantStatus.APPROVED,
             )
             owner_member = Membership.objects.create(tenant=tenant, user=owner, role=Role.OWNER)
             StaffProfile.objects.create(membership=owner_member)
@@ -74,6 +77,13 @@ def test_acceptance_serializes_with_other_terminal_actions(
                 barrier.wait()
                 if action == "accept":
                     return accept(browser, invitation.pk).status_code
+                if action == "withdraw":
+                    with transaction.atomic():
+                        actor = User.objects.select_for_update().get(pk=owner.pk)
+                        locked = Tenant.objects.select_for_update().get(pk=tenant.pk)
+                        locked.description = "Updated public description"
+                        save_workspace(locked, actor, "profile_changed", public=True)
+                    return 200
                 return write(
                     browser, "post", f"{tenant.pk}/invitations/{invitation.pk}/revoke/"
                 ).status_code
@@ -93,9 +103,16 @@ def test_acceptance_serializes_with_other_terminal_actions(
             if competing_action == "accept":
                 assert statuses == [200, 200]
                 assert invitation.status == InvitationStatus.ACCEPTED
-            else:
+            elif competing_action == "revoke":
                 assert statuses == [200, 409]
                 assert invitation.status in (InvitationStatus.ACCEPTED, InvitationStatus.REVOKED)
+            else:
+                tenant.refresh_from_db()
+                assert tenant.status == TenantStatus.DRAFT
+                assert statuses == (
+                    [200, 200] if invitation.status == InvitationStatus.ACCEPTED else [200, 404]
+                )
+                assert invitation.status in (InvitationStatus.PENDING, InvitationStatus.ACCEPTED)
             assert Membership.objects.filter(tenant=tenant, user=recipient).count() == int(
                 invitation.status == InvitationStatus.ACCEPTED
             )

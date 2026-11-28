@@ -23,11 +23,12 @@ An image, map point, public email, website, postal code, social links,
 professional specialization, and team invitation are optional. A new Team
 business may have zero managers and zero employees. Owners can invite
 multiple managers and employees with international phone numbers.
-Managers may invite employees. Pending invitees receive no membership or
-provider eligibility. Existing and new Accounts users accept or decline
-through the inbox after matching phone verification. A draft's invitations
-can be seen and declined by the recipient. Acceptance and SMS preparation
-await completed business registration.
+Managers may invite employees. The workspace saves prepared invitations and
+shows that they are waiting for approval. After the platform approves the
+business, recipients with the matching verified phone can see and respond
+to pending invitations in the inbox, even when SMS is unavailable.
+Successful acceptance creates or restores the membership. Invitations
+expire seven days after creation, including time spent in review.
 
 Complete registration after the required sections are saved. Then submit
 separately for platform review. Pending SMS, pending invites and disabled
@@ -35,7 +36,9 @@ provider flags are independent of completion and approval. A rejected
 business can be corrected and resubmitted. Edits to published details or
 images temporarily withdraw the public listing until reapproval. Internal
 team, profession, provider and timezone updates do not withdraw publication.
-Suspension and archival hide public details while preserving history.
+Suspension and edits that withdraw approval hide unresolved invitations
+until reapproval. Still-valid invitations can then reappear. Archive
+revokes pending invitations. Accepted memberships are preserved.
 A future publication snapshot could keep the last approved profile visible
 during review. The current release uses one private editable revision.
 

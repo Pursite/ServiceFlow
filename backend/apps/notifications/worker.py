@@ -27,6 +27,8 @@ from .models import (
 LEASE = timedelta(seconds=30)
 MIN_GUARD_TIME = timedelta(seconds=30)
 TERMINAL_RETENTION = timedelta(hours=24)
+# Keep proof of non-submission for the maximum invitation lifetime.
+APPROVAL_CANCELLATION_RETENTION = timedelta(days=7)
 BATCH_SIZE = 20
 _last_alert = {}
 _alert_lock = Lock()
@@ -297,6 +299,13 @@ def process_delivery(
             if decision == GuardDecision.CANCEL:
                 _resolve_claim(row, state=State.CANCELLED, code="guard_cancelled")
                 return
+            if decision == GuardDecision.AWAITING_APPROVAL:
+                _resolve_claim(
+                    row,
+                    state=State.CANCELLED if not row.attempt_count else None,
+                    code=GuardDecision.AWAITING_APPROVAL,
+                )
+                return
             if decision != GuardDecision.SEND:
                 _resolve_claim(row, code="guard_unavailable")
                 return
@@ -343,6 +352,11 @@ def reap_expired():
         stale = list(
             NotificationDelivery.objects.select_for_update(skip_locked=True)
             .filter(is_legacy=False, finished_at__lte=now - TERMINAL_RETENTION)
+            .exclude(
+                state=State.CANCELLED,
+                outcome_code=GuardDecision.AWAITING_APPROVAL,
+                finished_at__gt=now - APPROVAL_CANCELLATION_RETENTION,
+            )
             .order_by("finished_at", "id")
             .values_list("id", flat=True)[:BATCH_SIZE]
         )

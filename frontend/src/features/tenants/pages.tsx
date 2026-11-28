@@ -43,7 +43,7 @@ function tenantError(error: unknown): string {
         : 'Cannot disable this service provider while unresolved bookings exist. Cancel the outstanding bookings or wait until they are completed.',
       image_limit_reached: 'This business already has six images.',
       invitation_conflict: 'Revoke the pending invitation before inviting this phone to a different role.',
-      delivery_outcome_unknown: 'SMS delivery could not be confirmed. The invitation remains available in the recipient’s inbox.',
+      delivery_outcome_unknown: 'SMS delivery could not be confirmed. Check the delivery outcome before resending.',
       invalid_image: 'Choose a valid JPEG, PNG, or WebP image that meets the upload limits.',
     }
     const field = Object.keys(error.fields)[0]
@@ -116,6 +116,16 @@ const statusLabel = (status: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+function invitationDeliveryLabel(status: string) {
+  switch (status) {
+    case 'AWAITING_APPROVAL': return 'Waiting for business approval'
+    case 'AWAITING_CONFIGURATION': return 'Waiting for SMS delivery prerequisites'
+    case 'PROVIDER_ACCEPTED': return 'SMS accepted by provider'
+    case 'UNKNOWN_DELIVERY': return 'SMS delivery outcome unknown'
+    default: return 'SMS ' + statusLabel(status).toLowerCase()
+  }
+}
+
 export function InvitationInbox() {
   const { mutate, busy } = useTenantClient()
   const { page, error, load, setError } = usePage<PersonalInvitation>(prefix + 'me/invitations/')
@@ -126,17 +136,24 @@ export function InvitationInbox() {
       await mutate((client) => client.tenantRequest(prefix + 'me/invitations/' + invite.id + '/' + action + '/', { method: 'POST', body: {} }))
       setResult(action === 'accept' ? 'Invitation accepted. The business is in your workspaces.' : 'Invitation declined.')
       await load()
-    } catch (failure) { setError(tenantError(failure)) }
+    } catch (failure) {
+      if (failure instanceof AuthApiError && failure.code === 'not_found') {
+        await load()
+        setError('This invitation is no longer available.')
+      } else {
+        setError(tenantError(failure))
+      }
+    }
   }
+  const visible = page?.results.filter((invite) => invite.can_accept)
   return <Shell title="Business invitations">
     {error && <p role="alert">{error}</p>}{result && <p role="status">{result}</p>}
-    {page?.results.length === 0 && <p>You have no pending business invitations.</p>}
-    <ul className="tenant-list">{page?.results.map((invite) => <li key={invite.id}>
+    {visible?.length === 0 && <p>You have no pending business invitations.</p>}
+    <ul className="tenant-list">{visible?.map((invite) => <li key={invite.id}>
       <strong>{invite.tenant_name}</strong> · {statusLabel(invite.role)}
       <span>Expires {new Date(invite.expires_at).toLocaleDateString()}</span>
-      {!invite.can_accept && <span>This business has yet to complete registration.</span>}
       <div className="tenant-actions">
-        <button disabled={!invite.can_accept || busy} onClick={() => void respond(invite, 'accept')}>Accept</button>
+        <button disabled={busy} onClick={() => void respond(invite, 'accept')}>Accept</button>
         <button disabled={busy} onClick={() => void respond(invite, 'decline')}>Decline</button>
       </div>
     </li>)}</ul>
@@ -323,13 +340,13 @@ function Team({ workspace, members, invitations, professions, save, moreMembers,
       <h3>Invite team members (optional)</h3>
       {owner && <label>Manager phone numbers<textarea name="MANAGER" placeholder="One international phone number per line" onChange={() => { inviteKey.current = undefined }} /></label>}
       <label>Employee phone numbers<textarea name="EMPLOYEE" placeholder="One international phone number per line" onChange={() => { inviteKey.current = undefined }} /></label>
-      <p>Invite up to 20 people per request. Recipients need a matching verified phone to accept.</p>
-      <button type="submit">Send invitations</button>
+      <p>Save up to 20 invitations per request. Recipients can see and respond to them after business approval.</p>
+      <button type="submit">Save invitations</button>
     </form>}
     {invitations.length > 0 && <ul className="tenant-list">{invitations.map((invite) => <li key={invite.id}>
-      {invite.masked_destination} · {statusLabel(invite.role)} · {statusLabel(invite.status)} · SMS {invite.delivery_status === 'AWAITING_CONFIGURATION' ? 'awaiting delivery' : statusLabel(invite.delivery_status)}
+      {invite.masked_destination} · {statusLabel(invite.role)} · {statusLabel(invite.status)} · {invitationDeliveryLabel(invite.delivery_status)}
       {invite.status === 'PENDING' && <div className="tenant-actions">
-        <button type="button" onClick={() => void save('invitations/' + invite.id + '/resend/', { method: 'POST', body: {}, idempotencyKey: crypto.randomUUID() })}>Request another SMS</button>
+        {workspace.status === 'APPROVED' && <button type="button" onClick={() => void save('invitations/' + invite.id + '/resend/', { method: 'POST', body: {}, idempotencyKey: crypto.randomUUID() })}>Request another SMS</button>}
         <button type="button" onClick={() => void save('invitations/' + invite.id + '/revoke/', { method: 'POST', body: {} })}>Revoke</button>
       </div>}
     </li>)}</ul>}
