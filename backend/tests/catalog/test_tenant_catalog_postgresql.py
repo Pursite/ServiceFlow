@@ -344,6 +344,54 @@ def test_post_acceptance_offering_and_cross_tenant_authorization(workspace, sett
     )
 
 
+@pytest.mark.parametrize(
+    ("mode", "role"),
+    [("SOLO", Role.OWNER), ("TEAM", Role.OWNER), ("TEAM", Role.MANAGER), ("TEAM", Role.EMPLOYEE)],
+)
+def test_member_manages_custom_offering_without_template_or_provider_eligibility(
+    workspace, mode, role
+):
+    owner, tenant, base, etag = workspace
+    mode_result = write(owner, "put", f"{tenant.pk}/mode/", {"mode": mode}, etag=etag)
+    assert mode_result.status_code == 200, mode_result.content
+    enable_currency(owner, base, mode_result["ETag"])
+    if role == Role.OWNER:
+        browser = owner
+    else:
+        user = account()
+        provision(tenant, user, role)
+        browser = public_session(user)
+
+    path = f"/api/v1/tenants/{base}me/offerings/"
+    assert browser.get(path).json()["results"] == []
+    created = add_offering(browser, base, name="Manual beard trim", duration_minutes=15)
+    assert created.status_code == 201, created.content
+    row = created.json()
+    assert row["template_slug"] is None and not row["is_active"]
+    assert not StaffProfile.objects.get(pk=row["provider_id"]).is_provider_enabled
+    detail = base + f"me/offerings/{row['id']}/"
+    assert browser.get("/api/v1/tenants/" + detail).json()["name"] == "Manual beard trim"
+    edits = {
+        "name": "Manual beard styling",
+        "description": "Trim and finish",
+        "price_amount": "25.00",
+        "duration_minutes": 25,
+        "buffer_before_minutes": 5,
+        "buffer_after_minutes": 5,
+    }
+    current = write(browser, "patch", detail, edits, etag=created["ETag"])
+    assert current.status_code == 200, current.content
+    assert {field: current.json()[field] for field in edits} == edits
+    for active in (True, False, True):
+        current = write(
+            browser, "put", detail + "activation/", {"is_active": active}, etag=current["ETag"]
+        )
+        assert current.status_code == 200, current.content
+        results = browser.get(path + f"?is_active={str(active).lower()}").json()["results"]
+        assert [(item["id"], item["is_active"]) for item in results] == [(row["id"], active)]
+    assert Service.objects.get(pk=row["service_id"]).template_id is None
+
+
 def test_postgresql_constraints_defend_direct_writes(workspace, template):
     owner, tenant, base, etag = workspace
     enable_currency(owner, base, etag)

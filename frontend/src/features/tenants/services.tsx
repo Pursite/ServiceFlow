@@ -350,11 +350,11 @@ export function MyServices({ tenantId, providerEnabled }: { tenantId: string; pr
     {configuration && !currency && <p>The owner must set the operational currency before an offering can be saved.</p>}
     <button type="button" onClick={() => void loadCurrency()}>Refresh currency</button>
     {currency && <button type="button" onClick={() => { setCreating('custom'); setEditing(undefined) }}>Add custom service</button>}
-    <TemplatePicker prefix={prefix} select={(template) => { setCreating(template); setEditing(undefined) }} />
     {creating && currency && <section>
       <h3>{creating === 'custom' ? 'New custom service' : creating.display_name}</h3>
       <CreateForm key={(creating === 'custom' ? creating : creating.slug) + currency.code} prefix={prefix} currency={currency} template={creating === 'custom' ? undefined : creating} onCreated={created} />
     </section>}
+    <TemplatePicker prefix={prefix} select={(template) => { setCreating(template); setEditing(undefined) }} />
     <h3>Your offerings</h3>
     {!page && !error && <p role="status">Loading offerings…</p>}
     {page?.results.length === 0 && <p>You have no configured offerings.</p>}

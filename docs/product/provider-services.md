@@ -6,12 +6,13 @@ provider eligibility is enabled. Service setup is optional. The owner chooses
 the business currency in **Provider Services** before the first offering can
 be saved. This currency stays locked from that point forward.
 
-Browse recommendations or search all active templates. Suggestions use
-business category and professional specializations. Start from a template or
-create a custom service for yourself. Enter your price, service duration,
-and optional preparation and recovery buffers. Save it inactive or activate
-it explicitly. A template-backed service can use personal display text.
-Another provider can offer the same template with different terms.
+Select **Add custom service** and enter a name, price, and duration. Add
+descriptions, translations, or preparation and recovery buffers if needed.
+You can edit, activate, deactivate, and reactivate offerings from your list.
+Your offerings and terms are specific to you and the current business.
+Templates are optional. Browse recommendations or search all active
+templates to start from suggested details. You can set personal display
+text and terms when using a template.
 
 Owners can use **Provider Services** to view offerings and edit another
 eligible active member's price or duration. Managers with operational access

@@ -333,7 +333,9 @@ def with_delivery(rows):
     latest = InvitationDeliveryIntent.objects.filter(invitation_id=OuterRef("pk")).order_by(
         "-generation"
     )
-    return rows.annotate(delivery_status=Subquery(latest.values("status")[:1]))
+    return rows.select_related("tenant").annotate(
+        delivery_status=Subquery(latest.values("status")[:1])
+    )
 
 
 def invitation_output(row):

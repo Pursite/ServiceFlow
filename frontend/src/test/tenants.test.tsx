@@ -97,6 +97,36 @@ describe('tenant workspace', () => {
       method: 'POST', headers: expect.objectContaining({ 'X-CSRFToken': 'masked-test-csrf' }),
     }))
   })
+
+  it('shows prepared invitations to the owner as waiting for approval', async () => {
+    open('/app/businesses/biz', endpoints({
+      [root + 'biz/invitations/']: { results: [{
+        id: 'invite', masked_destination: '••••••55', role: 'EMPLOYEE',
+        status: 'PENDING', delivery_status: 'AWAITING_APPROVAL',
+      }], next: null },
+    }), () => undefined)
+    fireEvent.click(await screen.findByRole('button', { name: 'Team and invitations' }))
+    expect(await screen.findByText(/Waiting for business approval/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save invitations' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Request another SMS' })).not.toBeInTheDocument()
+  })
+
+  it('refreshes the inbox when approval is withdrawn before consent', async () => {
+    const inbox = root + 'me/invitations/'
+    const responses = endpoints({ [inbox]: { results: [{
+      id: 'invite', tenant_name: 'Example salon', role: 'EMPLOYEE',
+      can_accept: true, expires_at: '2026-12-02T12:00:00Z',
+    }], next: null } })
+    open('/app/invitations', responses, (path) => {
+      if (!path.endsWith('/decline/')) return undefined
+      responses[inbox] = { results: [], next: null }
+      return reply({ error: { code: 'not_found' } }, 404)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Decline' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This invitation is no longer available.')
+    expect(screen.queryByText('Example salon')).not.toBeInTheDocument()
+    expect(screen.getByText('You have no pending business invitations.')).toBeInTheDocument()
+  })
 })
 
 const catalog = root + 'biz/catalog/'

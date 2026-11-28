@@ -17,6 +17,11 @@ has one StaffProfile. The protected StaffProfession join preserves references
 to deactivated professions. An Invitation has one inviter, optional protected
 recipient and accepted-member references, and one or more delivery generations.
 The first intent is written in the same transaction as the invitation.
+Platform approval gates recipient visibility, consent, and SMS outbox
+creation and submission. Authorized operators can prepare invitations before
+approval. Approval and reapproval preserve the original seven-day lifetime.
+Withdrawal hides unresolved invitations and stops new submissions. Accepted
+memberships remain subject to the existing workspace and membership rules.
 BusinessImage attaches one processed TenantMediaObject. Durable command
 receipts handle replays. TenantAuditEvent records append-only business events
 with server-generated correlation IDs and minimal metadata.
@@ -68,7 +73,13 @@ scoped child rows. Geography follows the Locations Country → Region → City
 lock order shared with the importer. Invitation revocation and consent use the
 same tenant lock. Notification claims release their first delivery row lock
 before acquiring domain locks for the authenticated invitation guard and
-persisted submission start. Provider I/O occurs after that transaction.
+persisted submission start. Moderation, consent, and SMS eligibility
+serialize on the Tenant row. Provider I/O occurs after that transaction.
+Once a submission start commits, a subsequent moderation action cannot
+recall the attempt. A queued delivery cancelled for lack of approval before
+its first attempt can be replaced with a fresh delivery round for the same
+pending invitation after reapproval. Attempted deliveries retain their
+existing retry and uncertainty handling.
 Media storage reserves independently, writes under its own row lock, then
 reattaches in a new tenant-locked transaction.
 

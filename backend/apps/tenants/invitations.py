@@ -45,7 +45,7 @@ def can_accept(tenant):
     return bool(
         tenant.registration_completed_at
         and tenant.mode == Mode.TEAM
-        and tenant.status not in (TenantStatus.SUSPENDED, TenantStatus.ARCHIVED)
+        and tenant.status == TenantStatus.APPROVED
     )
 
 
@@ -259,9 +259,8 @@ def personal_invitations(user):
             status=InvitationStatus.PENDING,
             expires_at__gt=timezone.now(),
             tenant__mode=Mode.TEAM,
-        )
-        .exclude(tenant__status__in=[TenantStatus.SUSPENDED, TenantStatus.ARCHIVED])
-        .select_related(
+            tenant__status=TenantStatus.APPROVED,
+        ).select_related(
             "tenant",
             "inviter__user",
         )
@@ -272,18 +271,12 @@ def personal_invitations(user):
         if eligible_recipient(row, user, revision)
         and inviter_allows(row.inviter, row.requested_role)
     ]
-    return (
-        Invitation.objects.filter(
-            pk__in=ids, status=InvitationStatus.PENDING, expires_at__gt=timezone.now()
-        )
-        .exclude(
-            tenant__status__in=[
-                TenantStatus.SUSPENDED,
-                TenantStatus.ARCHIVED,
-            ]
-        )
-        .select_related("tenant")
-    )
+    return Invitation.objects.filter(
+        pk__in=ids,
+        status=InvitationStatus.PENDING,
+        expires_at__gt=timezone.now(),
+        tenant__status=TenantStatus.APPROVED,
+    ).select_related("tenant")
 
 
 @transaction.atomic
@@ -306,7 +299,7 @@ def consent(request, invitation_id, *, accept):
     tenant._correlation_id = request.correlation_id
     invitation = Invitation.objects.select_for_update().get(pk=invitation_id, tenant=tenant)
     invitation.tenant = tenant
-    if not eligible_recipient(invitation, actor, phone_revision(digest)):
+    if not can_accept(tenant) or not eligible_recipient(invitation, actor, phone_revision(digest)):
         fail("not_found", 404)
     expected = InvitationStatus.ACCEPTED if accept else InvitationStatus.DECLINED
     if invitation.status == expected and invitation.consumed_by_id == actor.pk:
@@ -318,15 +311,11 @@ def consent(request, invitation_id, *, accept):
         return None
     if invitation.status != InvitationStatus.PENDING or invitation.expires_at <= timezone.now():
         fail("invitation_unavailable")
-    if tenant.status in (TenantStatus.SUSPENDED, TenantStatus.ARCHIVED) or not inviter_allows(
-        invitation.inviter, invitation.requested_role
-    ):
+    if not inviter_allows(invitation.inviter, invitation.requested_role):
         fail("invitation_unavailable")
     if not accept:
         resolve_invitation(invitation, expected, actor)
         return None
-    if not can_accept(tenant):
-        fail("registration_incomplete")
     member, created = Membership.objects.select_for_update().get_or_create(
         user=actor,
         tenant=tenant,

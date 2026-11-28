@@ -1,4 +1,6 @@
+from datetime import timedelta
 from io import BytesIO
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -7,19 +9,23 @@ from apps.accounts.security.redemption import advance_phone_revision, lock_phone
 from apps.accounts.services.authentication import ASSURANCE, NONCE
 from apps.catalog.models import BusinessCategory
 from apps.locations.models import City, Country, Region
+from apps.notifications import worker
 from apps.notifications.adapters import ProviderUnavailable
-from apps.notifications.models import NotificationDelivery
+from apps.notifications.contracts import DeliveryGuardRequest, DeliveryOutcome, GuardDecision
+from apps.notifications.models import NotificationDelivery, State
 from apps.tenants import services
-from apps.tenants.delivery import advance_intent
+from apps.tenants.delivery import advance_intent, check_delivery_guard
 from apps.tenants.models import (
     DeliveryStatus,
     Invitation,
     InvitationDeliveryIntent,
+    InvitationStatus,
     Membership,
     Role,
     StaffProfile,
     Tenant,
     TenantAuditEvent,
+    TenantStatus,
 )
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
@@ -131,6 +137,18 @@ def invite(client, tenant_id, phone, role, *, key=None):
 
 def accept(client, identifier):
     return write(client, "post", f"me/invitations/{identifier}/accept/")
+
+
+def review(client, tenant_id, decision="approve"):
+    tenant = Tenant.objects.get(pk=tenant_id)
+    submitted = write(
+        client, "post", f"{tenant_id}/moderation/submit/", etag=f'"{tenant.revision}"'
+    )
+    assert submitted.status_code == 200, submitted.content
+    moderator = User.objects.create(
+        username=f"moderator-{uuid4()}", is_staff=True, is_superuser=True
+    )
+    return services.moderate(moderator, tenant_id, decision, submitted.json()["revision"])
 
 
 def test_draft_is_atomic_idempotent_and_scoped():
@@ -254,7 +272,7 @@ def test_team_invitations_are_durable_and_accept_only_with_verified_recipient(ge
     assert pending.status_code == 201, pending.content
     first, another = pending.json()
     assert first["masked_destination"].endswith("20") and phone not in pending.content.decode()
-    assert first["delivery_status"] == another["delivery_status"] == DeliveryStatus.AWAITING
+    assert first["delivery_status"] == another["delivery_status"] == "AWAITING_APPROVAL"
     assert InvitationDeliveryIntent.objects.filter(invitation__tenant_id=tenant).count() == 2
     assert Membership.objects.filter(tenant_id=tenant, role=Role.MANAGER).count() == 0
     assert not NotificationDelivery.objects.filter(
@@ -265,6 +283,11 @@ def test_team_invitations_are_durable_and_accept_only_with_verified_recipient(ge
         == "verified_phone_required"
     )
     recipient = public_session(first_user)
+    assert recipient.get(API + "me/invitations/").json()["results"] == []
+    assert accept(recipient, first["id"]).status_code == 404
+    assert write(recipient, "post", f"me/invitations/{first['id']}/decline/").status_code == 404
+    assert not StaffProfile.objects.filter(membership__user=first_user).exists()
+    review(owner, tenant)
     assert recipient.get(API + "me/invitations/").json()["results"][0]["id"] == first["id"]
     accepted = accept(recipient, first["id"])
     assert accepted.status_code == 200, accepted.content
@@ -304,11 +327,11 @@ def test_resend_does_not_lose_intent_when_provider_is_unavailable(geography, set
     invitation = Invitation.objects.get(pk=response.json()[0]["id"])
     intent = invitation.delivery_intents.get()
 
-    def unavailable(**kwargs):
-        raise ProviderUnavailable()
-
+    unavailable = Mock(side_effect=ProviderUnavailable)
     monkeypatch.setattr("apps.tenants.delivery.enqueue_notification", unavailable)
+    review(client, item["id"])
     advance_intent(intent.pk)
+    unavailable.assert_called_once()
     intent.refresh_from_db()
     assert intent.status == DeliveryStatus.AWAITING and intent.notification_id is None
     assert intent.next_check_at > timezone.now()
@@ -366,6 +389,7 @@ def test_deactivated_member_reuses_staff_only_after_fresh_consent(geography, set
     item, _ = setup_business(owner, geography)
     tenant = item["id"]
     initial = invite(owner, tenant, phone, "EMPLOYEE").json()[0]
+    review(owner, tenant)
     membership = accept(recipient, initial["id"]).json()
     member_path = f"{tenant}/members/{membership['id']}/"
     assert (
@@ -391,6 +415,7 @@ def test_phone_revision_change_blocks_old_invitation_even_for_same_account(geogr
     recipient = public_session(account(number))
     item, _ = setup_business(owner, geography)
     invitation = invite(owner, item["id"], number, "EMPLOYEE").json()[0]
+    review(owner, item["id"])
     with transaction.atomic():
         advance_phone_revision(lock_phone_ownership(number)[number])
     assert recipient.get(API + "me/invitations/").json()["results"] == []
@@ -399,8 +424,6 @@ def test_phone_revision_change_blocks_old_invitation_even_for_same_account(geogr
 
 
 def test_expired_draft_idempotency_key_recovers_without_removing_the_first_draft():
-    from datetime import timedelta
-
     from apps.tenants.models import TenantCommandReceipt
 
     browser = public_session(account())
@@ -416,14 +439,8 @@ def test_expired_draft_idempotency_key_recovers_without_removing_the_first_draft
     assert Tenant.objects.filter(pk=first["id"]).exists()
 
 
-def test_materialized_invitation_uses_existing_sealed_outbox_and_revocation_guard(
-    geography, settings
-):
-    from apps.notifications.contracts import DeliveryGuardRequest, GuardDecision
-    from apps.notifications.crypto import decrypt_message
-    from apps.notifications.models import NotificationDedupe
-    from apps.tenants.delivery import check_delivery_guard
-
+@pytest.fixture
+def invitation_sms(settings):
     settings.PHONE_OWNERSHIP_HMAC_KEY = b"O" * 32
     settings.AUTH_DELIVERY_KEYS = {"invite": b"I" * 32}
     settings.AUTH_DELIVERY_ACTIVE_KEY_ID = "invite"
@@ -433,12 +450,56 @@ def test_materialized_invitation_uses_existing_sealed_outbox_and_revocation_guar
     settings.NOTIFICATIONS_DISPATCH_ENABLED = True
     settings.SMS_ENABLED = True
     settings.SMS_PROVIDER = "fake"
+
+
+@pytest.mark.parametrize(
+    "status",
+    [TenantStatus.DRAFT, TenantStatus.PENDING_REVIEW, TenantStatus.REJECTED],
+)
+def test_prepared_invitation_is_private_and_has_no_outbox(geography, invitation_sms, status):
+    owner = public_session(account())
+    item, etag = setup_business(owner, geography)
+    tenant_id = item["id"]
+    phone = "+12025550154"
+    recipient = account(phone)
+    browser = public_session(recipient)
+    if status == TenantStatus.PENDING_REVIEW:
+        submitted = write(owner, "post", f"{tenant_id}/moderation/submit/", etag=etag)
+        assert submitted.status_code == 200, submitted.content
+    elif status == TenantStatus.REJECTED:
+        review(owner, tenant_id, "reject")
+    created = invite(owner, tenant_id, phone, Role.EMPLOYEE)
+    assert created.status_code == 201, created.content
+    identifier = created.json()[0]["id"]
+    intent = InvitationDeliveryIntent.objects.get(invitation_id=identifier)
+    managed = owner.get(f"{API}{tenant_id}/invitations/").json()["results"]
+    assert managed[0]["delivery_status"] == "AWAITING_APPROVAL"
+    resent = write(owner, "post", f"{tenant_id}/invitations/{identifier}/resend/", key=uuid4())
+    assert resent.status_code == 200 and resent.json()["delivery_status"] == "AWAITING_APPROVAL"
+    assert InvitationDeliveryIntent.objects.filter(invitation_id=identifier).count() == 1
+    advance_intent(intent.pk)
+    assert not NotificationDelivery.objects.filter(guard_ref=identifier).exists()
+    assert browser.get(API + "me/invitations/").json()["results"] == []
+    for action in ("accept", "decline"):
+        response = write(browser, "post", f"me/invitations/{identifier}/{action}/")
+        assert response.status_code == 404 and response.json()["error"]["code"] == "not_found"
+    assert not Membership.objects.filter(tenant_id=tenant_id, user=recipient).exists()
+    assert not StaffProfile.objects.filter(membership__user=recipient).exists()
+
+
+def test_materialized_invitation_uses_existing_sealed_outbox_and_revocation_guard(
+    geography, invitation_sms, settings
+):
+    from apps.notifications.crypto import decrypt_message
+    from apps.notifications.models import NotificationDedupe
+
     client = public_session(account())
     item, _ = setup_business(client, geography)
     phone = "+12025550155"
     response = invite(client, item["id"], phone, "EMPLOYEE")
     invitation = Invitation.objects.get(pk=response.json()[0]["id"])
     intent = invitation.delivery_intents.get()
+    review(client, item["id"])
     advance_intent(intent.pk)
     intent.refresh_from_db()
     assert intent.status == DeliveryStatus.QUEUED
@@ -457,3 +518,121 @@ def test_materialized_invitation_uses_existing_sealed_outbox_and_revocation_guar
         == 200
     )
     assert check_delivery_guard(request) == GuardDecision.CANCEL
+
+
+@pytest.mark.parametrize("withdrawal", ["edit", "suspend"])
+def test_withdrawal_and_reapproval_reuse_pending_invitation_with_a_fresh_round(
+    geography, invitation_sms, withdrawal
+):
+    owner = public_session(account())
+    item, _ = setup_business(owner, geography)
+    tenant_id = item["id"]
+    phone = "+12025550156"
+    recipient = public_session(account(phone))
+    pending = invite(owner, tenant_id, phone, Role.EMPLOYEE).json()[0]
+    identifier = pending["id"]
+    expires_at = pending["expires_at"]
+    first_member_phone = "+12025550157"
+    member = public_session(account(first_member_phone))
+    first = invite(owner, tenant_id, first_member_phone, Role.MANAGER).json()[0]
+    tenant = review(owner, tenant_id)
+    assert accept(member, first["id"]).status_code == 200
+    assert recipient.get(API + "me/invitations/").json()["results"][0]["id"] == identifier
+    intent = InvitationDeliveryIntent.objects.get(invitation_id=identifier)
+    advance_intent(intent.pk)
+    intent.refresh_from_db()
+    delivery = worker._claim(intent.notification_id)
+    assert delivery is not None
+    if withdrawal == "edit":
+        edited = write(
+            owner,
+            "patch",
+            f"{tenant_id}/profile/",
+            {"description": "Updated public description"},
+            etag=f'"{tenant.revision}"',
+        )
+        assert edited.status_code == 200, edited.content
+    else:
+        moderator = User.objects.create(
+            username="suspending-moderator", is_staff=True, is_superuser=True
+        )
+        tenant = services.moderate(moderator, tenant_id, "suspend", tenant.revision)
+
+    request = DeliveryGuardRequest(
+        delivery.pk, intent.invitation_id, delivery.channel, delivery.expires_at, phone
+    )
+    decision = check_delivery_guard(request)
+    assert decision == GuardDecision.AWAITING_APPROVAL
+    worker._resolve_claim(delivery, state=State.CANCELLED, code=decision)
+    delivery.refresh_from_db()
+    assert delivery.state == State.CANCELLED and delivery.attempt_count == 0
+    past = timezone.now() - timedelta(days=2)
+    NotificationDelivery.objects.filter(pk=delivery.pk).update(created_at=past, finished_at=past)
+    worker.reap_expired()
+    assert NotificationDelivery.objects.filter(pk=delivery.pk).exists()
+    assert recipient.get(API + "me/invitations/").json()["results"] == []
+    assert accept(recipient, identifier).status_code == 404
+    assert write(recipient, "post", f"me/invitations/{identifier}/decline/").status_code == 404
+    assert Membership.objects.filter(
+        tenant_id=tenant_id, role=Role.MANAGER, status="ACTIVE"
+    ).exists()
+    if withdrawal == "suspend":
+        services.moderate(moderator, tenant_id, "restore", tenant.revision)
+    review(owner, tenant_id)
+    visible = recipient.get(API + "me/invitations/").json()["results"]
+    assert [(row["id"], row["expires_at"]) for row in visible] == [(identifier, expires_at)]
+    InvitationDeliveryIntent.objects.filter(pk=intent.pk).update(next_check_at=timezone.now())
+    advance_intent(intent.pk)
+    advance_intent(intent.pk)
+    intent.refresh_from_db()
+    assert intent.delivery_round == 2 and intent.notification_id != delivery.pk
+    assert NotificationDelivery.objects.filter(guard_ref=identifier).count() == 2
+
+    second = worker._claim(intent.notification_id)
+    assert second is not None
+    provider = Mock(supports_idempotency=False)
+    started = worker._mark_started(second, provider)
+    assert started is not None
+    worker._record_outcome(started, DeliveryOutcome.ACCEPTED, timezone.now())
+    tenant = Tenant.objects.get(pk=tenant_id)
+    edited = write(
+        owner,
+        "patch",
+        f"{tenant_id}/profile/",
+        {"description": "Another public update"},
+        etag=f'"{tenant.revision}"',
+    )
+    assert edited.status_code == 200, edited.content
+    review(owner, tenant_id)
+    InvitationDeliveryIntent.objects.filter(pk=intent.pk).update(next_check_at=timezone.now())
+    advance_intent(intent.pk)
+    intent.refresh_from_db()
+    assert intent.status == DeliveryStatus.ACCEPTED and intent.delivery_round == 2
+    assert NotificationDelivery.objects.filter(guard_ref=identifier).count() == 2
+    assert write(recipient, "post", f"me/invitations/{identifier}/decline/").status_code == 204
+    assert Invitation.objects.get(pk=identifier).status == InvitationStatus.DECLINED
+
+
+def test_expired_or_revoked_prepared_invitations_never_activate(geography, invitation_sms):
+    from django.core.management import call_command
+
+    owner = public_session(account())
+    item, _ = setup_business(owner, geography)
+    tenant_id = item["id"]
+    phones = ["+12025550158", "+12025550159"]
+    recipients = [public_session(account(phone)) for phone in phones]
+    expired, revoked = [
+        invite(owner, tenant_id, phone, Role.EMPLOYEE).json()[0]["id"] for phone in phones
+    ]
+    now = timezone.now()
+    Invitation.objects.filter(pk=expired).update(
+        created_at=now - timedelta(days=8), expires_at=now - timedelta(days=1)
+    )
+    assert write(owner, "post", f"{tenant_id}/invitations/{revoked}/revoke/").status_code == 200
+    review(owner, tenant_id)
+    call_command("maintain_tenants", once=True)
+    assert not NotificationDelivery.objects.filter(guard_ref__in=[expired, revoked]).exists()
+    for recipient, identifier in zip(recipients, (expired, revoked), strict=True):
+        assert recipient.get(API + "me/invitations/").json()["results"] == []
+        assert accept(recipient, identifier).status_code == 409
+    assert Invitation.objects.get(pk=expired).status == InvitationStatus.EXPIRED

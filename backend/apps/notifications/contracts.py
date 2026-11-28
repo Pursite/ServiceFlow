@@ -77,6 +77,7 @@ class GuardDecision(StrEnum):
     SEND = "send"
     DEFER = "defer"
     CANCEL = "cancel"
+    AWAITING_APPROVAL = "awaiting_approval"
 
 
 @dataclass(frozen=True)
