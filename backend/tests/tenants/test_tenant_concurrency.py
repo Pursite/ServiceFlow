@@ -79,9 +79,10 @@ def test_acceptance_serializes_with_other_terminal_actions(
                     return accept(browser, invitation.pk).status_code
                 if action == "withdraw":
                     with transaction.atomic():
+                        actor = User.objects.select_for_update().get(pk=owner.pk)
                         locked = Tenant.objects.select_for_update().get(pk=tenant.pk)
                         locked.description = "Updated public description"
-                        save_workspace(locked, owner, "profile_changed", public=True)
+                        save_workspace(locked, actor, "profile_changed", public=True)
                     return 200
                 return write(
                     browser, "post", f"{tenant.pk}/invitations/{invitation.pk}/revoke/"
