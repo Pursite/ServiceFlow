@@ -1,82 +1,9 @@
-# Locations foundation
+# Iranian geographic catalog
 
-The Locations app owns geographic reference data and the optional customer
-preference. `Country → Region → City` is the catalog hierarchy. A city UUID is
-the public selection identifier. Country is derived through the city’s region.
-A nullable ISO subdivision suffix records verified ISO codes independently of
-GeoNames administrative tokens and identities. A city without a reliable
-region references its country directly. A database check enforces one
-geographic parent per city. The schema and API are country-agnostic.
+Locations retains the Country → Region → City hierarchy. Iran (`IR`) is the only selectable country. Iranian provinces are Regions and real cities are Cities. Cities keep stable UUIDs. Published rows carry an upstream identity and city rows also retain the source county and district IDs for disambiguation. The source's administrative boundaries and labels are preserved. No urban-zone records are imported as cities.
 
-`UserLocationPreference` is keyed by its user and references a city. An
-absent row means no preference. Geographic foreign keys protect referenced
-rows. Admin supports activation and deactivation, and keeps existing catalog
-identifiers and parents read-only. Deactivation leaves existing preferences
-intact, with availability derived from the city and both ancestors.
+Public selectors and transactional preference and business-address writes check the Iranian hierarchy, activation, and imported source identities. A saved preference whose city is no longer selectable returns an unavailable state and the previous save timestamp. Its historical reference remains until the owner chooses a new location or clears the preference. A business with an unconfirmed or unavailable address must reconfirm it before publication.
 
-Read selectors join the relevant catalog rows. Preference writes use short
-PostgreSQL transactions. The Accounts actor lock revalidates the current user
-snapshot and serializes writes even when there is no preference row yet. City
-selection locks the country, region when present, and city until commit. An
-update that acquires these locks before deactivation can save the selection.
-Once deactivated, that preference reports `is_available: false`. Requests
-that select the city after deactivation are rejected.
+The default operational timezone for a new address is `Asia/Tehran`. Language and geographic selection remain independent. Persian search folds Arabic and Persian Yeh and Kaf, whitespace, and half-spaces. English search is case-insensitive. Localized names are selected without altering stored identities. English names come from a separately reviewed supplement with explicit provenance and fall back to the Persian canonical value in legacy representations.
 
-Location is a product preference. It is separate from identity verification,
-profile completion, and session assurance. The API saves only a selected city
-and the update time. See the [Locations API and browser signup contract](../api/locations.md).
-
-## Demonstration dataset
-
-The bundled dataset contains Germany, three German regions, and Berlin,
-Hamburg, and Munich. It is demonstration coverage. The GeoNames import
-reuses these records and their IDs in either import order. The source file is
-[demo_locations.json](../../backend/apps/locations/data/demo_locations.json).
-
-- Country and region codes follow [ISO 3166](https://www.iso.org/iso-3166-country-codes.html).
-- The three city records use [Berlin Q64](https://www.wikidata.org/wiki/Q64),
-  [Hamburg Q1055](https://www.wikidata.org/wiki/Q1055), and
-  [Munich Q1726](https://www.wikidata.org/wiki/Q1726). Only structured data under
-  [Wikidata’s CC0 terms](https://www.wikidata.org/wiki/Wikidata:Licensing) is used.
-  City UUIDs are UUIDv5 values derived from the canonical Wikidata entity URLs.
-- The three cities use `Europe/Berlin` from the [IANA timezone database](https://github.com/eggert/tz/blob/main/zone1970.tab).
-
-After the reviewed schema is applied and the database target is verified,
-run `python backend/manage.py seed_locations` from the repository root in the
-project virtual environment. The command validates the whole dataset before
-inserting missing rows atomically. Identical records are skipped, conflicts
-abort the operation, and the command leaves existing activation states and
-customer preferences intact. Django startup does not run this command.
-
-## Public landing and frontend
-
-Django renders a small public page at `/` without database or session access.
-The React authentication frontend serves `/login`, `/signup`,
-`/forgot-password`, and `/app`. Django serves `/api/v1/` and `/admin/`.
-
-## Future tenancy and discovery
-
-A future Business or Tenant can reference one primary city. Detailed address
-fields belong to the Business domain. An eventual branch model can introduce
-additional city references. Geographic filtering is independent of tenant
-authorization.
-
-Business or service discovery can accept an explicit City UUID and return
-paginated results ordered by a documented sort key with a stable ID
-tiebreaker. The frontend can default to the customer’s available preference,
-refetch after a change, and display an empty page when a city has no matches.
-Without a usable preference, the frontend can offer a city prompt or general
-discovery. Future discovery endpoints can combine Locations, Tenants, and
-Catalog data. Global Catalog provides classifications and service suggestions.
-
-## Schema review and testing
-
-Locations migrations `0001_initial` and `0002_worldwide_catalog` define
-the original and expanded catalog schemas. Keep the existing migration
-history and apply the forward migration only to an approved target. The
-worldwide importer is a separate operation. [Import and rehearsal runbook](../engineering/geonames-import.md)
-
-Run `make check` and `make test-unit` for database-free checks. Use the
-[isolated PostgreSQL test workflow](../engineering/development.md)
-for schema, importer, API, and Accounts regressions. The fixture tests
-supply their own catalog rows.
+See the [dataset and cutover runbook](../engineering/iran-locations-cutover.md) and [API contract](../api/locations.md).

@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load i18n l10n %}
+{% block content %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if identity %}
+<p>{% translate "Review the submitted owner details. Approval records a manual review of these details." %}</p>
+<dl>
+    <dt>{% translate "First name" %}</dt><dd dir="auto">{{ identity.first_name }}</dd>
+    <dt>{% translate "Last name" %}</dt><dd dir="auto">{{ identity.last_name }}</dd>
+    <dt>{% translate "Masked national ID" %}</dt><dd dir="ltr">{{ identity.masked_national_id }}</dd>
+    <dt>{% translate "Submitted at" %}</dt><dd>{{ identity.submitted_at }}</dd>
+</dl>
+{% if identity.status == "PENDING_REVIEW" %}
+<form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="revision" value="{{ identity.revision|unlocalize }}">
+    <label for="reason">{% translate "Reason for rejection" %}</label>
+    <select name="reason" id="reason">
+        <option value="">{% translate "Select a reason if rejecting" %}</option>
+        <option value="incomplete">{% translate "Incomplete information" %}</option>
+        <option value="inconsistent">{% translate "Inconsistent information" %}</option>
+        <option value="resubmit">{% translate "Please resubmit" %}</option>
+    </select>
+    <button name="action" value="approve">{% translate "Approve owner details" %}</button>
+    <button name="action" value="reject">{% translate "Reject owner details" %}</button>
+</form>
+{% endif %}
+{% endif %}
+<p><a href="{% url 'admin:accounts_owneridentity_changelist' %}">{% translate "Return to owner details" %}</a></p>
+{% endblock %}

@@ -1,12 +1,9 @@
-import json
 from uuid import UUID
 
 import pytest
 from apps.locations.api.serializers import PreferenceInput, PreferenceResponse
-from apps.locations.management.commands.seed_locations import DATASET, read_dataset
 from apps.locations.models import City, Country, Region, UserLocationPreference
 from django.conf import settings
-from django.core.management.base import CommandError
 from django.middleware.csrf import get_token
 from django.test import Client, RequestFactory
 from django.urls import Resolver404, resolve, reverse
@@ -71,7 +68,7 @@ def test_anonymous_cannot_read_preference():
 @pytest.mark.parametrize(
     "path",
     [
-        "regions/",
+        "regions/?country=DE",
         "regions/?country=DEU",
         "regions/?country=DE&country=US",
         "cities/?country=ß",
@@ -99,75 +96,47 @@ def test_preference_input_rejects_noncanonical_identifiers(city_id):
 
 
 def test_preference_input_normalizes_country_and_rejects_extra_fields():
-    serializer = PreferenceInput(data={"city_id": BERLIN_ID, "country": "de"})
+    serializer = PreferenceInput(data={"city_id": BERLIN_ID, "country": "ir"})
     assert serializer.is_valid(), serializer.errors
-    assert serializer.validated_data == {"city_id": UUID(BERLIN_ID), "country": "DE"}
+    assert serializer.validated_data == {"city_id": UUID(BERLIN_ID), "country": "IR"}
     serializer = PreferenceInput(data={"city_id": BERLIN_ID, "user_id": 10})
     assert not serializer.is_valid()
     assert serializer.errors["non_field_errors"][0].code == "unknown_field"
 
 
 def test_saved_city_representation_keeps_metadata_when_parent_is_unavailable():
-    country = Country(code="DE", name="Germany")
-    region = Region(pk=1, country=country, subdivision_suffix="BE", name="Berlin")
-    city = City(id=UUID(BERLIN_ID), region=region, name="Berlin", timezone="Europe/Berlin")
+    country = Country(code="IR", name="Iran")
+    region = Region(
+        pk=1, country=country, subdivision_suffix="BE", name="Test province", iran_source_id=1
+    )
+    city = City(
+        id=UUID(BERLIN_ID),
+        region=region,
+        name="Test city",
+        timezone="Asia/Tehran",
+        iran_source_id=1,
+    )
     preference = UserLocationPreference(city=city, updated_at=timezone.now())
 
     available = PreferenceResponse(preference).data
     assert available["is_available"] is True
     assert available["city"] == {
         "id": BERLIN_ID,
-        "name": "Berlin",
-        "display_name": "Berlin",
-        "timezone": "Europe/Berlin",
-        "region": {"id": 1, "code": "DE-BE", "name": "Berlin", "display_name": "Berlin"},
+        "name": "Test city",
+        "display_name": "Test city",
+        "timezone": "Asia/Tehran",
+        "region": {
+            "id": 1,
+            "code": "IR-BE",
+            "name": "Test province",
+            "display_name": "Test province",
+        },
         "country": {
-            "code": "DE",
-            "name": "Germany",
-            "display_name": "Germany",
+            "code": "IR",
+            "name": "Iran",
+            "display_name": "Iran",
             "coverage": "not_imported",
         },
     }
     country.is_active = False
     assert PreferenceResponse(preference).data == {**available, "is_available": False}
-
-
-def test_bundled_data_has_verified_references_and_stable_city_ids():
-    countries, regions, cities = read_dataset(DATASET)
-    assert set(countries) == {"DE"}
-    assert set(regions) == {"DE-BE", "DE-HH", "DE-BY"}
-    assert {city.name for city, _ in cities.values()} == {"Berlin", "Hamburg", "Munich"}
-    berlin, region = cities[UUID(BERLIN_ID)]
-    assert berlin.timezone == "Europe/Berlin"
-    assert region == regions["DE-BE"].code
-
-
-@pytest.mark.parametrize(
-    ("section", "changes"),
-    [
-        ("countries", {"code": "de"}),
-        ("regions", {"code": "DE-"}),
-        ("regions", {"code": "US-CA"}),
-        ("cities", {"region": "DE-SN"}),
-        ("cities", {"source_id": "Berlin"}),
-        ("cities", {"timezone": "Europe/Not_A_Zone"}),
-        ("cities", {"name": "   "}),
-    ],
-)
-def test_invalid_seed_dataset_is_rejected_before_database_access(tmp_path, section, changes):
-    seed = json.loads(DATASET.read_text(encoding="utf-8"))
-    seed[section][0].update(changes)
-    path = tmp_path / "invalid.json"
-    path.write_text(json.dumps(seed), encoding="utf-8")
-    with pytest.raises(CommandError, match="location dataset is invalid"):
-        read_dataset(path)
-
-
-@pytest.mark.parametrize("section", ["countries", "regions", "cities"])
-def test_seed_rejects_duplicate_identities(tmp_path, section):
-    seed = json.loads(DATASET.read_text(encoding="utf-8"))
-    seed[section].append(seed[section][0])
-    path = tmp_path / "duplicate.json"
-    path.write_text(json.dumps(seed), encoding="utf-8")
-    with pytest.raises(CommandError, match="location dataset is invalid"):
-        read_dataset(path)

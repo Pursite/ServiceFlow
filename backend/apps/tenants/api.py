@@ -37,9 +37,10 @@ from .models import (
     MediaState,
     MemberStatus,
     Role,
-    Tenant,
+    TenantLegalDetails,
     TenantStatus,
 )
+from .publication import publishable_tenants
 
 ERRORS = dict.fromkeys((400, 403, 404, 409, 412, 413, 415, 428, 429, 503), ErrorResponse)
 IF_MATCH = OpenApiParameter("If-Match", str, OpenApiParameter.HEADER, required=True)
@@ -234,14 +235,17 @@ def location_payload(location, *, public=False, language=None):
         "address": location.address,
         "address_detail": location.address_detail,
         "postal_code": location.postal_code,
-        "latitude": location.latitude,
-        "longitude": location.longitude,
+        "has_building_number": location.has_building_number,
+        "building_number": location.building_number,
+        "floor": location.floor,
+        "unit": location.unit,
     }
     serializer = s.LocationOutput if public else s.PrivateLocationOutput
     if not public:
         payload.update(
             operational_timezone=location.operational_timezone,
             timezone_source=location.timezone_source,
+            address_confirmed_at=location.address_confirmed_at,
         )
     return serializer(payload).data
 
@@ -385,6 +389,11 @@ class Progress(PrivateView):
         ):
             missing.append("category_slug")
         reconfirm = bool(location and not svc.location_matches(location))
+        owner = member.role == Role.OWNER
+        if not owner:
+            missing = [
+                field for field in missing if field not in ("owner_identity", "legal_details")
+            ]
         data = {
             "missing_fields": missing,
             "location_needs_confirmation": reconfirm,
@@ -401,6 +410,11 @@ class Progress(PrivateView):
             and bool(tenant.registration_completed_at)
             and tenant.status in (TenantStatus.DRAFT, TenantStatus.REJECTED),
         }
+        if owner:
+            data.update(
+                owner_identity_status=svc.identity_status(tenant),
+                legal_details_complete=TenantLegalDetails.objects.filter(tenant=tenant).exists(),
+            )
         return with_revision(s.ProgressOutput(data).data, tenant)
 
 
@@ -438,15 +452,25 @@ class Location(PrivateView):
             return with_revision(location_payload(svc.change_location(tenant, actor, data)), tenant)
 
 
-class Coordinates(PrivateView):
-    @schema(s.PrivateLocationOutput, s.CoordinateInput, version=True)
+class LegalDetails(PrivateView):
+    @schema(s.LegalDetailsOutput(allow_null=True))
+    def get(self, request, tenant_id):
+        tenant, _ = svc.workspace(request, tenant_id, svc.OWNER, restricted=True)
+        row = TenantLegalDetails.objects.filter(tenant=tenant).first()
+        row_data = s.LegalDetailsOutput(row).data if row else None
+        return with_revision(row_data, tenant)
+
+    @schema(s.LegalDetailsOutput, s.LegalDetailsInput, version=True)
     def put(self, request, tenant_id):
-        data = validated(request, s.CoordinateInput)
-        with svc.authorized(request, tenant_id, allow_suspended=True) as (tenant, _, actor):
+        data = validated(request, s.LegalDetailsInput)
+        with svc.authorized(request, tenant_id, svc.OWNER, allow_suspended=True) as (
+            tenant,
+            _,
+            actor,
+        ):
             svc.check_revision(tenant, revision(request))
-            return with_revision(
-                location_payload(svc.change_coordinates(tenant, actor, data)), tenant
-            )
+            row = svc.change_legal_details(tenant, actor, data)
+            return with_revision(s.LegalDetailsOutput(row).data, tenant)
 
 
 class SettingsView(PrivateView):
@@ -812,11 +836,7 @@ class PublicView(PrivateView):
     permission_classes = (AllowAny,)
 
     def approved(self, tenant_id):
-        tenant = (
-            Tenant.objects.filter(pk=tenant_id, status=TenantStatus.APPROVED)
-            .select_related("category")
-            .first()
-        )
+        tenant = publishable_tenants().filter(pk=tenant_id).select_related("category").first()
         if not tenant:
             svc.fail("not_found", 404)
         return tenant
@@ -832,7 +852,8 @@ class PublicDetail(PublicView):
         if lang not in ("en", "fa"):
             raise ValidationError({"lang": ["Select a supported language."]}, code="invalid_choice")
         tenant = (
-            Tenant.objects.filter(pk=tenant_id, status=TenantStatus.APPROVED)
+            publishable_tenants()
+            .filter(pk=tenant_id)
             .select_related(
                 "category",
                 "location__region__country",
@@ -845,7 +866,7 @@ class PublicDetail(PublicView):
             svc.fail("not_found", 404)
         location = tenant.location
         gallery = images_for(tenant).filter(
-            tenant__status=TenantStatus.APPROVED, tenant__revision=tenant.revision
+            tenant_id__in=publishable_tenants().values("pk"), tenant__revision=tenant.revision
         )
         professions = (
             Profession.objects.filter(
@@ -882,7 +903,7 @@ class PublicImage(PublicView):
             BusinessImage.objects.filter(
                 pk=image_id,
                 tenant=tenant,
-                tenant__status=TenantStatus.APPROVED,
+                tenant_id__in=publishable_tenants().values("pk"),
                 media_object__tenant=tenant,
                 media_object__state=MediaState.ATTACHED,
             )

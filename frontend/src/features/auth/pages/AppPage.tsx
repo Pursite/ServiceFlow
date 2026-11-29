@@ -6,6 +6,7 @@ import { Notice, PrimaryButton } from '../../../components/auth/controls'
 import { errorMessage } from '../api/errors'
 import { AccountSecurity } from '../components/AccountSecurity'
 import { FormHeader } from '../components/content'
+import { PersonalLocation } from '../../locations/PersonalLocation'
 import { useSession } from '../hooks/session-context'
 
 export function AppPage({ profileComplete }: { profileComplete: boolean }) {
@@ -35,6 +36,7 @@ export function AppPage({ profileComplete }: { profileComplete: boolean }) {
         <Link to="/app/invitations">{tr('auth:invitations')}</Link>
       </nav>
       <AccountSecurity />
+      <PersonalLocation />
       {error && <Notice>{error}</Notice>}
       <PrimaryButton type="button" pending={busy} onClick={() => void signOut()}>
         {busy ? tr('auth:signing_out') : tr('auth:sign_out')}

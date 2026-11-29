@@ -9,6 +9,9 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { AuthApiError, AuthClient } from '../auth/api/client'
 import { errorMessage, firstFieldMessage } from '../auth/api/errors'
 import { useSession } from '../auth/hooks/session-context'
+import { LocationPicker } from '../locations/LocationPicker'
+import type { LocationSelection } from '../locations/LocationPicker'
+import { OwnerDetails } from './OwnerDetails'
 import { MyServices, ProviderServices } from './services'
 import './workspace.css'
 
@@ -17,7 +20,7 @@ type Role = 'OWNER' | 'MANAGER' | 'EMPLOYEE'
 type Mode = 'SOLO' | 'TEAM'
 type Page<T> = { results: T[]; next: string | null }
 type Summary = { id: string; name: string; status: string; mode: Mode | null; role: Role; membership_id: string }
-type Location = { country_code: string; country_name: string; region_id: number | null; administrative_area: string; city_id: string; city_name: string; address: string; address_detail: string; postal_code: string; latitude: string | null; longitude: string | null; operational_timezone: string | null }
+type Location = { country_code: string; country_name: string; region_id: number | null; administrative_area: string; city_id: string; city_name: string; address: string; address_detail: string; postal_code: string; has_building_number: boolean | null; building_number: string; floor: string; unit: string; address_confirmed_at: string | null; operational_timezone: string | null }
 type Workspace = Summary & {
   revision: number; description: string; category_slug: string | null; contact_phone: string
   public_email: string; website: string; social_links: string[]; location: Location | null
@@ -25,10 +28,6 @@ type Workspace = Summary & {
 }
 type Progress = { missing_fields: string[]; can_complete: boolean; can_submit: boolean; location_needs_confirmation: boolean }
 type Reference = { slug: string; display_name: string }
-type Country = { code: string; display_name: string }
-type Region = { id: number; display_name: string }
-type City = { id: string; display_name: string; region: Region | null }
-type Cities = { results: City[]; next: string | null }
 type BusinessImage = { id: string; position: number; is_cover: boolean; content_url: string }
 type Member = { id: string; role: Role; status: string; display_name: string; biography: string; profession_slugs: string[]; is_provider_enabled: boolean }
 type Invitation = { id: string; role: Role; status: string; delivery_status: string; masked_destination: string }
@@ -174,7 +173,8 @@ export function InvitationInbox() {
 
 function requiredField(field: string) {
   const supported = ['name', 'category_slug', 'description', 'contact_phone', 'mode', 'location',
-    'city_id', 'region_id', 'country_code', 'address', 'administrative_area_text']
+    'city_id', 'region_id', 'country_code', 'address', 'administrative_area_text',
+    'postal_code', 'building_number', 'legal_details', 'owner_identity']
   return tr(supported.includes(field) ? 'tenants:field_' + field : 'tenants:required_detail')
 }
 
@@ -227,89 +227,38 @@ function ProfileForm({ workspace, categories, save }: { workspace: Workspace; ca
 
 function AddressForm({ workspace, save }: { workspace: Workspace; save: Mutation }) {
   useTranslation()
-  const { get } = useTenantClient()
-  const locale = language()
   const loc = workspace.location
-  const [countries, setCountries] = useState<Country[]>([])
-  const [regions, setRegions] = useState<Region[]>([])
-  const [cities, setCities] = useState<City[]>([])
-  const [nextCity, setNextCity] = useState<string | null>(null)
-  const [country, setCountry] = useState(loc?.country_code ?? '')
-  const [region, setRegion] = useState(loc ? String(loc.region_id ?? 'equivalent') : '')
-  const [city, setCity] = useState(loc?.city_id ?? '')
-  const [search, setSearch] = useState('')
-  const [cityError, setCityError] = useState('')
-  useEffect(() => {
-    let current = true
-    void get<Country[]>('/api/v1/locations/countries/?lang=' + locale)
-      .then((result) => { if (current) setCountries(result) })
-      .catch((error) => { if (current) setCityError(tenantError(error)) })
-    return () => { current = false }
-  }, [get, locale])
-  useEffect(() => {
-    if (!country) return
-    let current = true
-    void get<Region[]>('/api/v1/locations/regions/?country=' + country + '&lang=' + locale).then((result) => { if (current) setRegions(result) }).catch((error) => { if (current) setCityError(tenantError(error)) })
-    return () => { current = false }
-  }, [country, get, locale])
-
-  const loadCities = useCallback(async (path: string, append: boolean, current: () => boolean = () => true) => {
-    try {
-      const result = await get<Cities>(path)
-      if (!current()) return
-      setCityError('')
-      setNextCity(result.next)
-      const eligible = region === 'equivalent' ? result.results.filter((value) => value.region === null) : result.results
-      setCities((previous) => append ? [...previous, ...eligible] : eligible)
-    } catch (error) { if (current()) setCityError(tenantError(error)) }
-  }, [get, region])
-
-  useEffect(() => {
-    if (!country || !region) return
-    let current = true
-    const params = new URLSearchParams({ country, search, lang: locale })
-    if (region !== 'equivalent') params.set('region_id', region)
-    const debounce = window.setTimeout(() => { void loadCities('/api/v1/locations/cities/?' + params, false, () => current) }, 180)
-    return () => { current = false; window.clearTimeout(debounce) }
-  }, [country, region, search, loadCities, locale])
-
+  const [selection, setSelection] = useState<LocationSelection | null>(() => {
+    if (!loc?.address_confirmed_at || !loc.region_id) return null
+    const province = { id: loc.region_id, display_name: loc.administrative_area }
+    return { province, city: { id: loc.city_id, display_name: loc.city_name, region: province } }
+  })
+  const [building, setBuilding] = useState(loc?.has_building_number === false ? 'no' : loc?.has_building_number ? 'yes' : '')
   return <section><h2>{tr('tenants:business_address')}</h2>
-    {cityError && <p role="alert">{feedback(apiFeedback(cityError))}</p>}
     <form onSubmit={(event) => {
       const data = fields(event)
+      if (!selection) return
       void save('location/', { method: 'PUT', revision: workspace.revision, body: {
-        country_code: country, region_id: region === 'equivalent' ? null : Number(region),
-        administrative_area_text: data.get('area') ?? '', city_id: city, address: data.get('address'),
-        address_detail: data.get('address_detail'), postal_code: data.get('postal_code'),
+        country_code: 'IR', region_id: selection.province.id, city_id: selection.city.id,
+        address: data.get('address'), address_detail: data.get('address_detail'), postal_code: data.get('postal_code'),
+        has_building_number: building === 'yes', building_number: data.get('building_number') ?? '',
+        floor: data.get('floor'), unit: data.get('unit'),
       } }, true)
     }}>
-      <label>{tr('tenants:country')}<select required value={country} onChange={(event) => {
-        setCountry(event.target.value); setRegion(''); setCity(''); setRegions([]); setCities([]); setNextCity(null)
-      }}>
-        <option value="">{tr('tenants:select_a_country')}</option>
-        {country && loc?.country_code === country && !countries.some((value) => value.code === country) && <option value={country}>{loc.country_name}</option>}
-        {countries.map((value) => <option key={value.code} value={value.code}>{value.display_name}</option>)}
-      </select></label>
-      <label>{tr('tenants:province_state_or_administrative_region')}<select required disabled={!country} value={region} onChange={(event) => { setRegion(event.target.value); setCity(''); setCities([]); setNextCity(null) }}>
-        <option value="">{tr('tenants:select_an_administrative_region')}</option>
-        {loc?.region_id && String(loc.region_id) === region && !regions.some((value) => String(value.id) === region) && <option value={region}>{loc.administrative_area}</option>}
-        {regions.map((value) => <option key={value.id} value={value.id}>{value.display_name}</option>)}
-        <option value="equivalent">{tr('tenants:my_city_has_no_catalog_region')}</option>
-      </select></label>
-      {region === 'equivalent' && <label>{tr('tenants:administrative_area_or_district')}<input name="area" dir="auto" required maxLength={160} defaultValue={loc?.region_id === null ? loc.administrative_area : ''} /></label>}
-      <label>{tr('tenants:find_a_city')}<input value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} disabled={!region} /></label>
-      <label>{tr('tenants:city')}<select disabled={!region} required value={city} onChange={(event) => setCity(event.target.value)}>
-        <option value="">{tr('tenants:select_a_city')}</option>
-        {city && loc?.city_id === city && !cities.some((value) => value.id === city) && <option value={city}>{loc.city_name}</option>}
-        {cities.map((value) => <option key={value.id} value={value.id}>{value.display_name}</option>)}
-      </select></label>
-      {nextCity && <button type="button" onClick={() => void loadCities(nextCity, true)}>{tr('tenants:load_more_cities')}</button>}
+      <LocationPicker value={selection} onChange={setSelection} />
       <label>{tr('tenants:detailed_street_address')}<input name="address" dir="auto" required defaultValue={loc?.address} maxLength={500} /></label>
+      <label>{tr('locations:postal_code')}<input name="postal_code" dir="ltr" inputMode="numeric" required defaultValue={loc?.postal_code} maxLength={10} /></label>
+      <label>{tr('locations:building_status')}<select required value={building} onChange={(event) => setBuilding(event.target.value)}>
+        <option value="">{tr('locations:choose_building_status')}</option>
+        <option value="yes">{tr('locations:has_building_number')}</option>
+        <option value="no">{tr('locations:no_building_number')}</option>
+      </select></label>
+      {building === 'yes' && <label>{tr('locations:building_number')}<input name="building_number" dir="auto" required maxLength={32} defaultValue={loc?.building_number} /></label>}
+      <label>{tr('locations:floor')}<input name="floor" dir="auto" maxLength={32} defaultValue={loc?.floor} /></label>
+      <label>{tr('locations:unit')}<input name="unit" dir="auto" maxLength={32} defaultValue={loc?.unit} /></label>
       <label>{tr('tenants:additional_address_details_optional')}<input name="address_detail" dir="auto" defaultValue={loc?.address_detail} maxLength={250} /></label>
-      <label>{tr('tenants:postal_code_optional')}<input name="postal_code" dir="ltr" defaultValue={loc?.postal_code} maxLength={32} /></label>
-      <button type="submit">{tr('tenants:save_address')}</button>
+      <button type="submit" disabled={!selection}>{tr('tenants:save_address')}</button>
     </form>
-    <p>{tr('tenants:exact_coordinates_are_optional')}</p>
   </section>
 }
 
@@ -518,6 +467,9 @@ function WorkspacePage({ id }: { id: string }) {
       <fieldset disabled={busy} className="tenant-panel" key={workspace.revision ?? workspace.status}>
         {tab === 'details' && <>
           {canEdit && <><ProfileForm workspace={workspace} categories={categories} save={save} /><AddressForm workspace={workspace} save={save} /></>}
+          {owns && workspace.status !== 'ARCHIVED' && <OwnerDetails tenantId={id} revision={workspace.revision} onSaved={() => {
+            void load().catch((failure) => setError(tenantError(failure)))
+          }} />}
           {owns && progress && <section><h2>{tr('tenants:registration_and_review')}</h2>
             {progress.missing_fields.length > 0 && <p>{tr('tenants:required_list', { fields: formatList(progress.missing_fields.map(requiredField)) })}</p>}
             {progress.location_needs_confirmation && <p>{tr('tenants:confirm_the_business_address_again_the_geographic_catalog')}</p>}

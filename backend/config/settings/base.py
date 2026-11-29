@@ -299,6 +299,11 @@ def _security_keys(env, *, mandatory):
         ("OTP_HMAC_KEYS", "OTP_HMAC_ACTIVE_KEY_ID", mandatory),
         ("AUTH_DELIVERY_KEYS", "AUTH_DELIVERY_ACTIVE_KEY_ID", mandatory),
         ("NOTIFICATIONS_DEDUPE_KEYS", "NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID", False),
+        (
+            "OWNER_IDENTITY_KEYS",
+            "OWNER_IDENTITY_ACTIVE_KEY_ID",
+            env.bool("OWNER_IDENTITY_COLLECTION_ENABLED", default=False),
+        ),
     ):
         ring, active = _keyring(env, name, active_name, mandatory=required_ring)
         if assigned.intersection(ring.values()):
@@ -401,6 +406,12 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
     if security_enabled and not security.url:
         raise ImproperlyConfigured("Accounts Security requires REDIS_SECURITY_URL.")
     return {
+        "IRAN_CATALOG_PUBLICATION_ENABLED": env.bool(
+            "IRAN_CATALOG_PUBLICATION_ENABLED", default=False
+        ),
+        "OWNER_IDENTITY_COLLECTION_ENABLED": env.bool(
+            "OWNER_IDENTITY_COLLECTION_ENABLED", default=False
+        ),
         "TENANT_INVITATION_ORIGIN": env.str("TENANT_INVITATION_ORIGIN", default=""),
         "STORAGES": {
             "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

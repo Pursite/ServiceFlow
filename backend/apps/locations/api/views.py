@@ -86,7 +86,9 @@ class CountryList(CatalogView):
     def get(self, request):
         return Response(
             self.get_serializer(
-                selectors.active_countries(**self.location_query(request, forms.CountryQuery)),
+                selectors.active_countries(
+                    **self.location_query(request, forms.CountryQuery), language=self.language
+                ),
                 many=True,
             ).data
         )
@@ -101,7 +103,11 @@ class RegionList(CatalogView):
     )
     def get(self, request):
         filters = self.location_query(request, forms.RegionQuery)
-        return Response(self.get_serializer(selectors.active_regions(**filters), many=True).data)
+        return Response(
+            self.get_serializer(
+                selectors.active_regions(**filters, language=self.language), many=True
+            ).data
+        )
 
 
 class CityPagination(PageNumberPagination):
@@ -120,13 +126,12 @@ class CityList(CatalogView):
         filters = self.location_query(request, forms.CityQuery)
         filters.pop("page", None)
         if region_id := filters.get("region_id"):
-            region = selectors.active_regions().filter(pk=region_id).first()
-            if region is not None and region.country_id != filters["country"]:
+            if not any(region.pk == region_id for region in selectors.active_regions()):
                 raise ValidationError(
                     {"region_id": ["Select a region in this country."]},
                     code="region_country_mismatch",
                 )
-        page = self.paginate_queryset(selectors.search_cities(**filters))
+        page = self.paginate_queryset(selectors.search_cities(**filters, language=self.language))
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
 
@@ -163,8 +168,12 @@ class PreferenceView(LocationView):
         return response
 
     def preference_response(self, preference):
-        if preference is None:
-            preference = {"city": None, "updated_at": None, "is_available": False}
+        if preference is None or not preference.is_available:
+            preference = {
+                "city": None,
+                "updated_at": preference.updated_at if preference else None,
+                "is_available": False,
+            }
         return Response(self.get_serializer(preference).data)
 
     @extend_schema(

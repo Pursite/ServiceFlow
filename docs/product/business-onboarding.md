@@ -6,21 +6,21 @@ contact phone, and explicitly choose Solo or Team. The business phone is
 public contact information. Account Security separately owns verified
 identity.
 
-Choose the country, province or equivalent administrative region, and city.
-Enter the detailed textual address. If the geographic catalog has no Region
-for the selected city, enter a required local district or equivalent.
-Moderators review this text as owner-provided information. The accepted
-address is preserved if the catalog hierarchy changes. Reconfirm the
-address before submission when the geographic catalog disagrees with it.
+Open the province and city picker, select an Iranian province, search its
+cities, and confirm. Enter the full address, ten-digit postal code, and
+building number or explicitly select that the address has no building number.
+Floor, unit, and extra details are optional. Existing addresses whose catalog
+references have changed must be reconfirmed. The new address starts with
+Asia/Tehran as its operational timezone.
 
-Exact coordinates are optional. The API accepts paired latitude and
-longitude for later use by the map picker, including zero. It makes no
-verification claim. External mapping is outside the active roadmap. An IANA timezone is
-copied if the city has one. A missing timezone does not block onboarding.
-Owners can correct it through settings before scheduling is introduced.
+Set the business legal classification and enter the legal entity's national
+identifier when applicable. A business license number is optional. Submit the
+owner's first name, last name, and Iranian national ID in the separate private
+section. Platform reviewers assess the submitted details manually. A current
+owner-details approval is required before a tenant can be published.
 
-An image, map point, public email, website, postal code, social links,
-professional specialization, and team invitation are optional. A new Team
+Images, public email, website, social links, professional specializations, and
+team invitations are optional. A new Team
 business may have zero managers and zero employees. Owners can invite
 multiple managers and employees with international phone numbers.
 Managers may invite employees. The workspace saves prepared invitations and

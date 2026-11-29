@@ -39,7 +39,11 @@ MESSAGES = {
         "Ask the owner to disable provider eligibility before removing this member."
     ),
     "verified_phone_required": _("Verify your phone number to see and respond to invitations."),
-    "invalid_location": _("Select a city, country, and matching administrative area."),
+    "invalid_location": _("Select an Iranian city and its province."),
+    "owner_identity_unavailable": _("Owner details submission is temporarily unavailable."),
+    "owner_identity_review_required": _(
+        "Approve the current owner details before publishing this business."
+    ),
     "administrative_area_required": _(
         "Enter a province, district, or equivalent administrative area."
     ),
@@ -86,7 +90,15 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
-    "coordinate_pair": _("Supply both coordinates or leave both empty."),
+    "invalid_national_id": _("Enter a valid national ID."),
+    "invalid_postal_code": _("Enter a ten-digit postal code."),
+    "invalid_legal_entity_id": _(
+        "Enter an eleven-digit legal entity identifier for a legal entity only."
+    ),
+    "invalid_building_number": _(
+        "Enter the building number or select that the address has no building number."
+    ),
+    "invalid_location": _("Select an Iranian city and its province."),
     "invalid_timezone": _("Select a valid timezone."),
     "invalid_name": _("Enter a single-line name without control characters."),
     "invalid_description": _(

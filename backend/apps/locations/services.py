@@ -3,7 +3,7 @@ from django.db import transaction
 from apps.accounts.services.authentication import lock_actor
 
 from .models import City, Country, Region, UserLocationPreference
-from .selectors import active_cities
+from .selectors import IRAN, active_cities
 
 
 class InvalidSelection(ValueError):
@@ -14,6 +14,8 @@ class InvalidSelection(ValueError):
 
 
 def lock_city_hierarchy(*, city_id, country_id, region_id, active=True):
+    if country_id != IRAN or region_id is None:
+        raise InvalidSelection("city_id", "invalid_location")
     enabled = {"is_active": True} if active else {}
     # Publication and selection both lock the country before its children.
     locked_country = (
@@ -25,7 +27,7 @@ def lock_city_hierarchy(*, city_id, country_id, region_id, active=True):
     if region_id is not None:
         region = (
             Region.objects.select_for_update(no_key=True)
-            .filter(pk=region_id, country_id=country_id, **enabled)
+            .filter(pk=region_id, country_id=country_id, iran_source_id__isnull=False, **enabled)
             .first()
         )
         if region is None:
@@ -35,6 +37,7 @@ def lock_city_hierarchy(*, city_id, country_id, region_id, active=True):
         City.objects.select_for_update(no_key=True)
         .filter(
             pk=city_id,
+            iran_source_id__isnull=False,
             **enabled,
             region_id=region_id,
             fallback_country_id=country_id if region_id is None else None,
@@ -47,11 +50,13 @@ def lock_city_hierarchy(*, city_id, country_id, region_id, active=True):
 
 
 @transaction.atomic
-def set_preference(actor, *, city_id, country=None):
+def set_preference(actor, *, city_id, country=None, region_id=None):
     user = lock_actor(actor)
     candidate = active_cities().filter(pk=city_id).first()
     if candidate is None:
         raise InvalidSelection("city_id", "invalid_location")
+    if region_id is not None and region_id != candidate.region_id:
+        raise InvalidSelection("region_id", "region_country_mismatch")
     country_id = candidate.country.pk
     if country is not None and country != country_id:
         raise InvalidSelection("country", "country_mismatch")

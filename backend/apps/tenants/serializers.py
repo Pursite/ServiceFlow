@@ -7,9 +7,11 @@ from rest_framework import serializers
 from apps.accounts.api.serializers import StrictInput, Text
 from apps.catalog.models import SLUG_PATTERN
 from apps.common.contacts import normalize_phone_number
+from apps.common.iran_identifiers import canonical_digits
 from apps.locations.models import validate_timezone
+from apps.locations.selectors import IRAN
 
-from .models import DeliveryStatus, InvitationStatus, Mode, Role, TenantStatus
+from .models import DeliveryStatus, InvitationStatus, Mode, Role, TenantLegalDetails
 
 
 class Empty(StrictInput):
@@ -57,32 +59,84 @@ class ModeInput(StrictInput):
 
 
 class LocationInput(StrictInput):
-    country_code = serializers.RegexField(r"\A[A-Za-z]{2}\Z", max_length=2)
-    region_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    country_code = Text(max_length=2, default=IRAN)
+    region_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     city_id = serializers.UUIDField()
     administrative_area_text = Text(max_length=160, required=False, allow_blank=True)
     address = Text(max_length=500)
-    address_detail = Text(max_length=250, required=False, allow_blank=True)
-    postal_code = Text(max_length=32, required=False, allow_blank=True)
+    address_detail = Text(max_length=250, required=False, allow_blank=True, default="")
+    postal_code = Text(max_length=32)
+    has_building_number = serializers.BooleanField()
+    building_number = Text(max_length=32, required=False, allow_blank=True, default="")
+    floor = Text(max_length=32, required=False, allow_blank=True, default="")
+    unit = Text(max_length=32, required=False, allow_blank=True, default="")
 
     def validate_country_code(self, value):
-        return value.upper()
+        if value.upper() != IRAN:
+            raise serializers.ValidationError("Select Iran.", code="invalid_location")
+        return IRAN
 
-
-class CoordinateInput(StrictInput):
-    latitude = serializers.DecimalField(
-        max_digits=8, decimal_places=6, min_value=-90, max_value=90, allow_null=True
-    )
-    longitude = serializers.DecimalField(
-        max_digits=9, decimal_places=6, min_value=-180, max_value=180, allow_null=True
-    )
+    def validate_postal_code(self, value):
+        try:
+            return canonical_digits(value, 10)
+        except ValueError:
+            raise serializers.ValidationError(
+                "Enter a ten-digit postal code.", code="invalid_postal_code"
+            ) from None
 
     def validate(self, attrs):
-        if (attrs["latitude"] is None) != (attrs["longitude"] is None):
+        if attrs.get("administrative_area_text"):
             raise serializers.ValidationError(
-                {"latitude": ["Supply both coordinates or neither."]}, code="coordinate_pair"
+                {"region_id": ["Select a province."]}, code="invalid_location"
+            )
+        if type(self.initial_data["has_building_number"]) is not bool or attrs[
+            "has_building_number"
+        ] != bool(attrs["building_number"]):
+            raise serializers.ValidationError(
+                {
+                    "building_number": [
+                        "Enter the building number or indicate that it is unavailable."
+                    ]
+                },
+                code="invalid_building_number",
             )
         return attrs
+
+
+class LegalDetailsInput(StrictInput):
+    legal_type = serializers.ChoiceField(choices=TenantLegalDetails.Type)
+    license_number = Text(max_length=80, allow_blank=True, required=False, default="")
+    legal_entity_id = Text(max_length=32, allow_blank=True, required=False, default="")
+
+    def validate_license_number(self, value):
+        if not value.isprintable() and value:
+            raise serializers.ValidationError(
+                "Enter a valid business license number.", code="invalid"
+            )
+        return value
+
+    def validate(self, attrs):
+        value = attrs["legal_entity_id"]
+        if attrs["legal_type"] == TenantLegalDetails.Type.LEGAL_ENTITY:
+            try:
+                attrs["legal_entity_id"] = canonical_digits(value, 11)
+            except ValueError:
+                raise serializers.ValidationError(
+                    {"legal_entity_id": ["Enter the legal entity identifier."]},
+                    code="invalid_legal_entity_id",
+                ) from None
+        elif value:
+            raise serializers.ValidationError(
+                {"legal_entity_id": ["Clear the legal entity identifier."]},
+                code="invalid_legal_entity_id",
+            )
+        return attrs
+
+
+class LegalDetailsOutput(serializers.Serializer):
+    legal_type = serializers.CharField()
+    license_number = serializers.CharField(allow_blank=True)
+    legal_entity_id = serializers.CharField(allow_blank=True)
 
 
 class TimezoneInput(StrictInput):
@@ -168,12 +222,7 @@ class ContactProfile(serializers.Serializer):
     social_links = serializers.ListField(child=serializers.URLField())
 
 
-class Coordinates(serializers.Serializer):
-    latitude = serializers.DecimalField(max_digits=8, decimal_places=6, allow_null=True)
-    longitude = serializers.DecimalField(max_digits=9, decimal_places=6, allow_null=True)
-
-
-class LocationOutput(Coordinates):
+class LocationOutput(serializers.Serializer):
     country_code = serializers.CharField()
     country_name = serializers.CharField()
     region_id = serializers.IntegerField(allow_null=True)
@@ -192,7 +241,10 @@ class SettingsOutput(serializers.Serializer):
 
 
 class PrivateLocationOutput(LocationOutput, SettingsOutput):
-    pass
+    has_building_number = serializers.BooleanField(allow_null=True)
+    building_number = serializers.CharField(allow_blank=True)
+    floor = serializers.CharField(allow_blank=True)
+    unit = serializers.CharField(allow_blank=True)
 
 
 class TenantDetail(WorkspaceSummary, ContactProfile):
@@ -212,6 +264,8 @@ class ProgressOutput(serializers.Serializer):
     status = serializers.CharField()
     can_complete = serializers.BooleanField()
     can_submit = serializers.BooleanField()
+    owner_identity_status = serializers.CharField(required=False)
+    legal_details_complete = serializers.BooleanField(required=False)
 
 
 class MemberOutput(serializers.Serializer):
@@ -255,7 +309,9 @@ class ManagedInvitationOutput(serializers.Serializer):
         ):
             if invitation.expires_at <= timezone.now():
                 return DeliveryStatus.EXPIRED
-            if invitation.tenant.status != TenantStatus.APPROVED:
+            from .invitations import can_accept
+
+            if not can_accept(invitation.tenant):
                 return "AWAITING_APPROVAL"
         return status
 

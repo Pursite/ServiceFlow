@@ -23,8 +23,8 @@ Paged results use an opaque `cursor`, 25 items, and `results`, `next`, and
 | GET `{t}/` and `{t}/onboarding/` | Workspace detail or missing fields, completion and submission status. |
 | PATCH `{t}/profile/` | Revision. Name, category slug, description, public phone, optional email, website and social links. Returns workspace. |
 | PUT `{t}/mode/` | Revision, `mode` of `SOLO` or `TEAM`. Returns workspace. |
-| GET, PUT `{t}/location/` | Primary address. PUT requires revision, country code, city UUID, region ID or nonblank administrative-area text, and textual address. Optional postal code and address detail. |
-| PUT `{t}/location/coordinates/` | Revision, latitude and longitude as finite decimals or both null. Returns address. |
+| GET, PUT `{t}/location/` | PUT requires revision, `region_id`, `city_id`, `address`, `postal_code`, and boolean `has_building_number`. Optional `country_code=IR`, `floor`, `unit`, and `address_detail`. Require `building_number` when the choice is true. |
+| GET, PUT `{t}/legal-details/` | Owner only. PUT requires revision and `legal_type` (`NATURAL_PERSON` or `LEGAL_ENTITY`). Optional `license_number`. Require an eleven-digit `legal_entity_id` for legal entities. |
 | GET, PUT `{t}/settings/` | Operational timezone and source. PUT requires revision and IANA timezone or null to reset. |
 | POST `{t}/registration/complete/`, `{t}/moderation/submit/`, `{t}/archive/` | Empty object, revision. Updated workspace. |
 | GET `{t}/members/`, `{t}/members/{m}/` | Member list (cursor, role, status) or member record. |
@@ -42,7 +42,7 @@ Paged results use an opaque `cursor`, 25 items, and `results`, `next`, and
 | PUT `{t}/images/order/`, `{t}/images/cover/` | Revision. Complete ordered `image_ids` or a nullable `image_id`. Returns gallery. |
 | GET `{t}/images/{img}/content/` | Authorized processed WebP bytes. |
 | GET `{t}/audit/` | Owner-only cursor page of sanitized action records. |
-| GET `public/{t}/` | Approved public profile, contacts, geographic and textual address, coordinate pair, gallery and cover, and aggregate profession slugs. Optional `lang=en\|fa`. |
+| GET `public/{t}/` | Approved public profile, contacts, geographic and textual address, gallery and cover, and aggregate profession slugs. Optional `lang=en\|fa`. |
 | GET `public/{t}/images/{img}/content/` | Approved attached WebP bytes. |
 
 A new draft, uploaded image, or batch creation returns 201. Exact replay
@@ -97,3 +97,11 @@ messages. Responses preserve codes, field paths, HTTP statuses, and retry
 headers. Where a read accepts `lang`, it selects reference-display labels
 independently of the error-message language. A bare read has its established
 default. See the [language contract](../architecture/internationalization.md#language-selection).
+
+
+The coordinate endpoint is removed, and coordinate keys are excluded from both
+private and public representations. Legal identifiers are private. Owner
+details are available only through the separate
+[owner identity API](owner-identity.md). Approved businesses whose address or
+owner review no longer qualifies lose public discovery and invitation consent
+until eligibility is restored.

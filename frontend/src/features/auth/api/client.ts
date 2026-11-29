@@ -152,7 +152,8 @@ export class AuthClient {
   } = {}): Promise<T> {
     const url = new URL(path, window.location.origin)
     const tenant = url.pathname.startsWith('/api/v1/tenants/')
-    if (url.origin !== window.location.origin || (!tenant && (
+    const accountSettings = ['/api/v1/account/me/owner-identity/', '/api/v1/locations/me/'].includes(url.pathname)
+    if (url.origin !== window.location.origin || (!tenant && !accountSettings && (
       options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
     ))) throw new AuthApiError('invalid_request')
 

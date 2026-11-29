@@ -8,6 +8,7 @@ from apps.accounts.models import User
 from apps.accounts.security.redemption import lock_phone_ownership
 from apps.catalog.models import BusinessCategory
 from apps.tenants.models import (
+    BusinessLocation,
     Invitation,
     InvitationStatus,
     Membership,
@@ -15,6 +16,7 @@ from apps.tenants.models import (
     StaffProfile,
     Tenant,
     TenantAuditEvent,
+    TenantLegalDetails,
     TenantStatus,
 )
 from apps.tenants.services import save_workspace
@@ -22,6 +24,7 @@ from django.contrib.sessions.models import Session
 from django.db import connection, connections, transaction
 from django.utils import timezone
 
+from .iran_fixtures import add_ready_address
 from .test_tenants_postgresql import accept, account, public_session, write
 
 
@@ -52,6 +55,7 @@ def test_acceptance_serializes_with_other_terminal_actions(
             )
             owner_member = Membership.objects.create(tenant=tenant, user=owner, role=Role.OWNER)
             StaffProfile.objects.create(membership=owner_member)
+            country, region, city = add_ready_address(tenant)
             digest = lock_phone_ownership(phone)[phone]
             invitation = Invitation.objects.create(
                 tenant=tenant,
@@ -121,6 +125,11 @@ def test_acceptance_serializes_with_other_terminal_actions(
                 Session.objects.filter(pk__in=session_ids).delete()
                 TenantAuditEvent.objects.filter(tenant=tenant).delete()
                 Invitation.objects.filter(pk=invitation.pk).delete()
+                BusinessLocation.objects.filter(tenant=tenant).delete()
+                TenantLegalDetails.objects.filter(tenant=tenant).delete()
+                city.delete()
+                region.delete()
+                country.delete()
                 StaffProfile.objects.filter(membership__tenant=tenant).delete()
                 Membership.objects.filter(tenant=tenant).delete()
                 Tenant.objects.filter(pk=tenant.pk).delete()

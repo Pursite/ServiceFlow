@@ -86,6 +86,7 @@ class Country(CatalogEntry):
 
 
 class Region(CatalogEntry):
+    iran_source_id = models.PositiveBigIntegerField(null=True, unique=True, editable=False)
     geonames_admin1 = models.CharField(max_length=20, null=True, blank=True, editable=False)
     country = models.ForeignKey(Country, on_delete=models.PROTECT, related_name="regions")
     subdivision_suffix = models.CharField(
@@ -97,6 +98,10 @@ class Region(CatalogEntry):
     class Meta:
         constraints = [
             *CatalogEntry.Meta.constraints,
+            models.CheckConstraint(
+                condition=Q(iran_source_id__isnull=True) | Q(iran_source_id__gt=0, country_id="IR"),
+                name="loc_region_iran_source_ck",
+            ),
             models.UniqueConstraint(
                 fields=["country", "geonames_admin1"], name="loc_region_admin1_uniq"
             ),
@@ -133,6 +138,9 @@ class Region(CatalogEntry):
 
 
 class City(CatalogEntry):
+    iran_source_id = models.PositiveBigIntegerField(null=True, editable=False)
+    iran_county_id = models.PositiveBigIntegerField(null=True, editable=False)
+    iran_district_id = models.PositiveBigIntegerField(null=True, editable=False)
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     region = models.ForeignKey(
         Region, on_delete=models.PROTECT, related_name="cities", null=True, blank=True
@@ -150,6 +158,29 @@ class City(CatalogEntry):
         verbose_name_plural = "cities"
         constraints = [
             *CatalogEntry.Meta.constraints,
+            models.UniqueConstraint(
+                fields=("iran_source_id",),
+                condition=Q(iran_source_id__isnull=False),
+                name="loc_city_iran_source_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    iran_source_id__isnull=True,
+                    iran_county_id__isnull=True,
+                    iran_district_id__isnull=True,
+                )
+                | Q(
+                    iran_source_id__isnull=False,
+                    iran_source_id__gt=0,
+                    iran_county_id__isnull=False,
+                    iran_county_id__gt=0,
+                    iran_district_id__isnull=False,
+                    iran_district_id__gt=0,
+                    region__isnull=False,
+                    fallback_country__isnull=True,
+                ),
+                name="loc_city_iran_source_ck",
+            ),
             models.CheckConstraint(
                 condition=Q(region__isnull=False, fallback_country__isnull=True)
                 | Q(region__isnull=True, fallback_country__isnull=False),
@@ -195,12 +226,34 @@ class City(CatalogEntry):
     def is_available(self):
         return (
             self.is_active
-            and self.country.is_active
-            and (self.region_id is None or self.region.is_active)
+            and self.iran_source_id is not None
+            and self.region_id is not None
+            and self.region.is_active
+            and self.region.iran_source_id is not None
+            and self.region.country_id == "IR"
+            and self.region.country.is_active
         )
 
     def __str__(self):
         return self.name
+
+
+class IranCatalogRelease(models.Model):
+    fingerprint = models.CharField(max_length=64, primary_key=True)
+    version = models.CharField(max_length=32)
+    source_year = models.PositiveSmallIntegerField()
+    files = models.JSONField()
+    published_at = models.DateTimeField(auto_now_add=True)
+    is_current = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("is_current",),
+                condition=Q(is_current=True),
+                name="loc_one_current_iran_release",
+            ),
+        ]
 
 
 class UserLocationPreference(models.Model):

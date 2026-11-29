@@ -37,3 +37,21 @@
 .tenant-gallery img { width: min(100%, 16rem); max-height: 10rem; object-fit: contain; border-radius: .4rem; }
 .tenant-gallery li { border-top: 1px solid #d9dbce; margin-top: 1rem; padding-top: 1rem; }
 .tenant-placeholder { padding: 1rem; background: #f1f2eb; }
+
+.location-picker {
+  box-sizing: border-box;
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  text-align: start;
+}
+
+.location-picker::backdrop { background: rgb(0 0 0 / 45%); }
+.location-picker header,
+.location-picker footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.location-picker ul { max-height: min(45dvh, 23rem); overflow-y: auto; padding-inline-start: 0; list-style: none; }
+.location-picker li button { width: 100%; text-align: start; }
+.location-picker button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
+.location-picker input { width: 100%; }

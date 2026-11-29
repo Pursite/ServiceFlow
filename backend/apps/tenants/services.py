@@ -10,8 +10,10 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import OwnerIdentity, User
 from apps.accounts.services.authentication import lock_public_session
 from apps.catalog.models import BusinessCategory, Profession
+from apps.locations.selectors import IRAN, IRAN_TIMEZONE
 from apps.locations.services import InvalidSelection, lock_city_hierarchy
 
 from .models import (
@@ -26,6 +28,7 @@ from .models import (
     Tenant,
     TenantAuditEvent,
     TenantCommandReceipt,
+    TenantLegalDetails,
     TenantStatus,
     TimezoneSource,
 )
@@ -238,7 +241,10 @@ def change_profile(tenant, member, actor, data):
     if changed:
         for key in changed:
             setattr(tenant, key, data[key])
-        if tenant.registration_completed_at and missing_fields(tenant):
+        if tenant.registration_completed_at and any(
+            key in {"name", "category_slug", "description", "contact_phone", "mode"}
+            for key in missing_fields(tenant)
+        ):
             fail("registration_incomplete")
         save_workspace(tenant, actor, "profile_changed", public=True, fields=sorted(changed))
 
@@ -262,7 +268,7 @@ def change_mode(tenant, actor, mode):
 def location_for(tenant):
     return (
         BusinessLocation.objects.select_related(
-            "city__region", "region__country", "fallback_country"
+            "city__region__country", "region__country", "fallback_country"
         )
         .filter(tenant=tenant)
         .first()
@@ -271,69 +277,83 @@ def location_for(tenant):
 
 def location_matches(location):
     return (
-        location.city.region_id == location.region_id
-        and location.city.fallback_country_id == location.fallback_country_id
+        location.address_confirmed_at is not None
+        and location.region_id is not None
+        and location.fallback_country_id is None
+        and location.city.region_id == location.region_id
+        and location.city.is_available
     )
 
 
-def locked_geography(country_code, region_id, city_id, area, *, active=True):
+def locked_geography(region_id, city_id):
     try:
-        result = lock_city_hierarchy(
-            city_id=city_id, country_id=country_code, region_id=region_id, active=active
-        )
+        return lock_city_hierarchy(city_id=city_id, country_id=IRAN, region_id=region_id)
     except InvalidSelection:
         fail("invalid_location", 400)
-    if region_id is None and not area:
-        fail("administrative_area_required", 400)
-    if region_id is not None and area:
-        fail("invalid_location", 400)
-    return result
 
 
 def change_location(tenant, actor, data):
-    country_code = data.pop("country_code")
-    region_id = data.pop("region_id", None)
-    area = data.get("administrative_area_text", "")
+    if (
+        data.get("country_code", IRAN) != IRAN
+        or data.get("administrative_area_text")
+        or data.get("region_id") is None
+    ):
+        fail("invalid_location", 400)
     old = location_for(tenant)
-    current_country = (
-        (old.region.country_id if old.region_id else old.fallback_country_id) if old else None
-    )
-    new_assignment = not old or (str(old.city_id), old.region_id, current_country) != (
-        str(data["city_id"]),
-        region_id,
-        country_code,
-    )
-    country, region, city = locked_geography(
-        country_code, region_id, data.pop("city_id"), area, active=new_assignment
-    )
+    _, region, city = locked_geography(data["region_id"], data["city_id"])
     values = {
         "city_id": city.pk,
-        "region_id": region.pk if region else None,
-        "fallback_country_id": None if region else country.pk,
-        "administrative_area_text": area,
+        "region_id": region.pk,
+        "fallback_country_id": None,
+        "administrative_area_text": "",
         "address": data["address"],
-        "postal_code": data.get("postal_code", ""),
-        "address_detail": data.get("address_detail", ""),
+        **{
+            key: data[key]
+            for key in (
+                "postal_code",
+                "address_detail",
+                "has_building_number",
+                "building_number",
+                "floor",
+                "unit",
+            )
+        },
     }
-    if old and all(getattr(old, key) == value for key, value in values.items()):
+    if (
+        old
+        and old.address_confirmed_at
+        and all(getattr(old, key) == value for key, value in values.items())
+    ):
         return old
     if not old or old.city_id != city.pk:
-        values.update(operational_timezone=city.timezone, timezone_source=TimezoneSource.CITY)
-    values.update(latitude=None, longitude=None)
-    location, _ = BusinessLocation.objects.update_or_create(tenant=tenant, defaults=values)
+        values.update(operational_timezone=IRAN_TIMEZONE, timezone_source=TimezoneSource.CITY)
+    values["address_confirmed_at"] = timezone.now()
+    BusinessLocation.objects.update_or_create(tenant=tenant, defaults=values)
     save_workspace(tenant, actor, "location_changed", public=True)
     return location_for(tenant)
 
 
-def change_coordinates(tenant, actor, data):
-    location = location_for(tenant)
-    if location is None:
-        fail("invalid_location", 409)
-    if (location.latitude, location.longitude) != (data["latitude"], data["longitude"]):
-        location.latitude, location.longitude = data["latitude"], data["longitude"]
-        location.save(update_fields=["latitude", "longitude", "updated_at"])
-        save_workspace(tenant, actor, "coordinates_changed", public=True)
-    return location
+def change_legal_details(tenant, actor, data):
+    current = TenantLegalDetails.objects.filter(tenant=tenant).first()
+    if current and all(getattr(current, key) == value for key, value in data.items()):
+        return current
+    row, _ = TenantLegalDetails.objects.update_or_create(tenant=tenant, defaults=data)
+    save_workspace(tenant, actor, "legal_details_changed", public=True)
+    return row
+
+
+def identity_status(tenant):
+    owner = Membership.objects.filter(
+        tenant=tenant,
+        role=Role.OWNER,
+        status=MemberStatus.ACTIVE,
+        user__is_active=True,
+        user__retired_at__isnull=True,
+    ).values("user_id")
+    return (
+        OwnerIdentity.objects.filter(user_id__in=owner).values_list("status", flat=True).first()
+        or "NOT_SUBMITTED"
+    )
 
 
 def change_timezone(tenant, actor, value):
@@ -356,8 +376,17 @@ def missing_fields(tenant):
         for key in required
         if not getattr(tenant, key)
     ]
-    if not BusinessLocation.objects.filter(tenant=tenant).exists():
-        missing.extend(("country_code", "administrative_area", "city_id", "address"))
+    location = location_for(tenant)
+    if not location or not location_matches(location):
+        missing.extend(("region_id", "city_id", "address", "postal_code", "building_number"))
+    if not TenantLegalDetails.objects.filter(tenant=tenant).exists():
+        missing.append("legal_details")
+    if identity_status(tenant) in (
+        "NOT_SUBMITTED",
+        OwnerIdentity.Status.REQUIRES_RESUBMISSION,
+        OwnerIdentity.Status.REJECTED,
+    ):
+        missing.append("owner_identity")
     return missing
 
 
@@ -372,14 +401,7 @@ def verify_registration(tenant, *, initial=False):
         .exists()
     ):
         fail("category_unavailable", 400)
-    country = location.region.country_id if location.region_id else location.fallback_country_id
-    locked_geography(
-        country,
-        location.region_id,
-        location.city_id,
-        location.administrative_area_text,
-        active=initial,
-    )
+    locked_geography(location.region_id, location.city_id)
 
 
 def registration(tenant, actor, command):
@@ -407,8 +429,25 @@ def registration(tenant, actor, command):
 
 @transaction.atomic
 def moderate(actor, tenant_id, decision, revision, *, reason="", note=""):
-    actor = type(actor).objects.select_for_update().get(pk=actor.pk)
-    if not actor.is_active or not actor.is_staff or not actor.has_perm("tenants.moderate_tenant"):
+    actor_id = actor.pk
+    owner_ids = list(
+        Membership.objects.filter(
+            tenant_id=tenant_id, role=Role.OWNER, status=MemberStatus.ACTIVE
+        ).values_list("user_id", flat=True)
+    )
+    actors = {
+        user.pk: user
+        for user in User.objects.select_for_update()
+        .filter(pk__in={actor_id, *owner_ids})
+        .order_by("pk")
+    }
+    actor = actors.get(actor_id)
+    if (
+        actor is None
+        or not actor.is_active
+        or not actor.is_staff
+        or not actor.has_perm("tenants.moderate_tenant")
+    ):
         fail("forbidden", 403)
     tenant = Tenant.objects.select_for_update().get(pk=tenant_id)
     check_revision(tenant, revision)
@@ -421,6 +460,13 @@ def moderate(actor, tenant_id, decision, revision, *, reason="", note=""):
     if decision not in options or tenant.status not in options[decision][0]:
         fail("invalid_transition")
     if decision == "approve":
+        if (
+            not Membership.objects.filter(
+                tenant=tenant, role=Role.OWNER, status=MemberStatus.ACTIVE, user_id__in=owner_ids
+            ).exists()
+            or identity_status(tenant) != OwnerIdentity.Status.APPROVED
+        ):
+            fail("owner_identity_review_required")
         verify_registration(tenant)
     transition(tenant, options[decision][1])
     tenant.moderation_code, tenant.moderation_note = reason, note
