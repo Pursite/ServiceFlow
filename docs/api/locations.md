@@ -105,3 +105,11 @@ location_unavailable`.
 The browser holds the optional selection outside the signup and OTP payloads.
 Changing or clearing a preference leaves the identity profile, security
 version, and full session assurance intact.
+
+## Language
+
+Send `Accept-Language: fa` or `Accept-Language: en` for human-readable API
+messages. Responses preserve codes, field paths, HTTP statuses, and retry
+headers. Where a read accepts `lang`, it selects reference-display labels
+independently of the error-message language. A bare read has its established
+default. See the [language contract](../architecture/internationalization.md#language-selection).

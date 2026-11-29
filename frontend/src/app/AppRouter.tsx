@@ -1,3 +1,6 @@
+import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
+import { tr } from '../i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
@@ -12,16 +15,17 @@ import { BusinessList, BusinessWorkspace, InvitationInbox } from '../features/te
 import { PublicServiceMenu } from '../features/tenants/services'
 
 function SessionStatus() {
+  useTranslation()
   const { sessionError, busy, refreshSession } = useSession()
   return (
     <div className="card-content app-content">
-      <FormHeader title={sessionError ? 'Could Not Check Your Session' : 'Checking Your Session'} />
+      <FormHeader title={sessionError ? tr('common:could_not_check_your_session') : tr('common:checking_your_session')} />
       {sessionError ? (
         <>
           <Notice>{sessionError}</Notice>
-          <PrimaryButton type="button" pending={busy} onClick={() => void refreshSession()}>Try Again</PrimaryButton>
+          <PrimaryButton type="button" pending={busy} onClick={() => void refreshSession()}>{tr('common:try_again')}</PrimaryButton>
         </>
-      ) : <p role="status" className="form-wait">One moment…</p>}
+      ) : <p role="status" className="form-wait">{tr('common:one_moment')}</p>}
     </div>
   )
 }
@@ -55,33 +59,41 @@ function PageTitle({ title }: { title: string }) {
 }
 
 export function AppRouter() {
+  useTranslation()
   return (
-    <SessionProvider>
+    <LocalizedApplication><SessionProvider>
       <Routes>
         <Route element={<LayoutRoute />}>
           <Route element={<AnonymousRoutes />}>
-            <Route element={<PageTitle title="Sign In" />}>
+            <Route element={<PageTitle title={tr('common:sign_in')} />}>
               <Route path="/login" element={<AuthPage key="login" route="login" />} />
             </Route>
-            <Route element={<PageTitle title="Create Account" />}>
+            <Route element={<PageTitle title={tr('common:create_account')} />}>
               <Route path="/signup" element={<AuthPage key="signup" route="signup" />} />
             </Route>
-            <Route element={<PageTitle title="Forgot Password" />}>
+            <Route element={<PageTitle title={tr('common:forgot_password')} />}>
               <Route path="/forgot-password" element={<AuthPage key="recovery" route="recovery" />} />
             </Route>
           </Route>
-          <Route element={<PageTitle title="Your Account" />}>
+          <Route element={<PageTitle title={tr('common:your_account')} />}>
             <Route path="/app" element={<ProtectedRoute />} />
           </Route>
         </Route>
-        <Route path="/app/businesses" element={<ProtectedRoute><BusinessList /></ProtectedRoute>} />
-        <Route path="/app/businesses/:workspaceId" element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>} />
-        <Route path="/businesses/:tenantId/services" element={<PageTitle title="Service menu" />}>
+        <Route element={<PageTitle title={tr('tenants:your_businesses')} />}>
+          <Route path="/app/businesses" element={<ProtectedRoute><BusinessList /></ProtectedRoute>} />
+        </Route>
+        <Route element={<PageTitle title={tr('tenants:business_workspace')} />}>
+          <Route path="/app/businesses/:workspaceId" element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>} />
+        </Route>
+        <Route path="/businesses/:tenantId/services" element={<PageTitle title={tr('common:service_menu')} />}>
           <Route index element={<PublicServiceMenu />} />
         </Route>
-        <Route path="/app/invitations" element={<ProtectedRoute><InvitationInbox /></ProtectedRoute>} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route element={<PageTitle title={tr('tenants:business_invitations')} />}>
+          <Route path="/app/invitations" element={<ProtectedRoute><InvitationInbox /></ProtectedRoute>} />
+        </Route>
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<ErrorScreen />} />
       </Routes>
-    </SessionProvider>
+    </SessionProvider></LocalizedApplication>
   )
 }

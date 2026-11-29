@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from config.localization import reference_locale
 from django.db import DatabaseError
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ValidationError
@@ -10,6 +11,7 @@ from rest_framework.response import Response
 
 from apps.accounts.api.exceptions import handle_exception
 from apps.accounts.api.serializers import ErrorResponse
+from apps.common.api_messages import error_body
 
 from .. import selectors
 from .serializers import (
@@ -30,7 +32,7 @@ class CatalogContentNegotiation(DefaultContentNegotiation):
 def catalog_exception_handler(error, context):
     if isinstance(error, DatabaseError):
         return Response(
-            {"error": {"code": "catalog_unavailable", "message": "Catalog data is unavailable."}},
+            error_body("catalog_unavailable"),
             status=503,
         )
     return handle_exception(error, context)
@@ -51,9 +53,12 @@ class CatalogList(GenericAPIView):
         query = query_class(data=request.query_params.dict())
         query.is_valid(raise_exception=True)
         filters = dict(query.validated_data)
-        language = filters.pop("lang")
+        language = reference_locale(request, filters.pop("lang", None), "en")
         context = {**self.get_serializer_context(), "lang": language}
-        return Response(self.get_serializer(select(**filters), many=True, context=context).data)
+        return Response(
+            self.get_serializer(select(**filters), many=True, context=context).data,
+            headers={"Content-Language": language},
+        )
 
     def get_exception_handler(self):
         return catalog_exception_handler

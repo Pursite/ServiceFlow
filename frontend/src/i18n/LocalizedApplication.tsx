@@ -1,0 +1,57 @@
+import { Component, useRef } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { tr } from './index'
+import { LanguageSwitcher } from './LanguageSwitcher'
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+
+export function ErrorScreen({ crashed = false }: { crashed?: boolean }) {
+  useTranslation()
+  return <main className="tenant-shell">
+    <h1>{tr(crashed ? 'common:render_failed' : 'common:page_not_found')}</h1>
+    {!crashed && <p>{tr('common:page_not_found_help')}</p>}
+    {crashed
+      ? <button type="button" onClick={() => location.reload()}>{tr('common:retry_page')}</button>
+      : <Link to="/login">{tr('common:return_home')}</Link>}
+  </main>
+}
+
+class RenderBoundary extends Component<{ children: ReactNode }, { crashed: boolean }> {
+  state = { crashed: false }
+
+  static getDerivedStateFromError() {
+    return { crashed: true }
+  }
+
+  render() {
+    return this.state.crashed ? <ErrorScreen crashed /> : this.props.children
+  }
+}
+
+function isControl(target: EventTarget): target is Control {
+  return target instanceof HTMLInputElement || target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+}
+
+export function LocalizedApplication({ children }: { children: ReactNode }) {
+  const invalid = useRef(new WeakSet<Control>())
+
+  function onInvalid(event: FormEvent<HTMLDivElement>) {
+    const target = event.target
+    if (isControl(target) && (!target.validity.customError || invalid.current.has(target))) {
+      target.setCustomValidity(tr(target.validity.valueMissing ? 'common:required_field' : 'common:invalid_field'))
+      invalid.current.add(target)
+    }
+  }
+
+  function onInput(event: FormEvent<HTMLDivElement>) {
+    if (isControl(event.target) && invalid.current.delete(event.target)) event.target.setCustomValidity('')
+  }
+
+  return <div onInvalidCapture={onInvalid} onInputCapture={onInput} onChangeCapture={onInput}>
+    <div className="site-language"><LanguageSwitcher /></div>
+    <RenderBoundary>{children}</RenderBoundary>
+  </div>
+}

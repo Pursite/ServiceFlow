@@ -1,13 +1,15 @@
+import { tr } from '../../i18n'
+import { useTranslation } from 'react-i18next'
 import { Dumbbell, Flower2, HeartPulse, LayoutGrid, Scissors } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 const categories = [
-  { label: 'Massage', Icon: Flower2 },
-  { label: 'Training', Icon: Dumbbell },
-  { label: 'Beauty', Icon: Scissors },
-  { label: 'Wellness', Icon: HeartPulse },
-  { label: 'Barber', Icon: Comb },
-  { label: 'More', Icon: LayoutGrid },
+  { label: 'auth:massage', Icon: Flower2 },
+  { label: 'auth:training', Icon: Dumbbell },
+  { label: 'auth:beauty', Icon: Scissors },
+  { label: 'auth:wellness', Icon: HeartPulse },
+  { label: 'auth:barber', Icon: Comb },
+  { label: 'auth:more', Icon: LayoutGrid },
 ]
 
 function Comb() {
@@ -20,6 +22,7 @@ function Comb() {
 }
 
 export function AuthLayout({ children }: { children: ReactNode }) {
+  useTranslation()
   return (
     <main className="auth-page">
       <div className="auth-shell">
@@ -31,16 +34,16 @@ export function AuthLayout({ children }: { children: ReactNode }) {
                 <path d="M18 29C16 18 20 7 30 3c3 12-1 23-12 26Z" fill="#42644a" stroke="#345839" />
                 <path d="M8 17c4 4 6 7 8 12m10-17c-4 6-7 11-8 17" stroke="#ccd6bf" strokeWidth=".7" />
               </svg>
-              <span><strong>Service</strong>Flow</span>
+              <span dir="ltr"><strong>Service</strong>Flow</span>
             </div>
             <div className="marketing-details">
-              <p className="marketing-title">Your personal services, <span>all in one place</span></p>
-              <p className="marketing-description">Book trusted professionals for massage, training, beauty, wellness, and more.</p>
-              <ul className="categories" aria-label="Service categories">
+              <p className="marketing-title">{tr('auth:marketing_heading')}</p>
+              <p className="marketing-description">{tr('auth:book_trusted_professionals_for_massage_training_beauty_wellness')}</p>
+              <ul className="categories" aria-label={tr('auth:service_categories')}>
                 {categories.map(({ label, Icon }) => (
                   <li key={label}>
                     <span className="category-icon"><Icon aria-hidden="true" size={24} strokeWidth={1.55} /></span>
-                    {label}
+                    {tr(label)}
                   </li>
                 ))}
               </ul>

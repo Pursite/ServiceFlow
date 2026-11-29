@@ -135,3 +135,12 @@ never create, migrate, flush, or drop a database. CI has separate
 
 For tenant service schema and constraint verification, including the
 composite foreign keys, use the [Tenant Service Catalog runbook](tenant-service-catalog.md).
+
+## Localized assets
+
+Install GNU gettext, then run `make localization-build` before developing or
+testing translation changes. Run `make localization-check` and
+`npm --prefix frontend run check:i18n` to verify the catalogs. For Django-site
+fonts in development, run `npm --prefix frontend run package:fonts` after
+`npm --prefix frontend ci`. See the
+[internationalization guide](../architecture/internationalization.md).

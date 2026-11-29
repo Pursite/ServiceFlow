@@ -1,0 +1,7 @@
+{% load i18n %}
+<form method="post" action="{% url 'set-language' %}" aria-label="{% translate 'Language' %}" class="language-switcher">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ language_next }}">
+  <button type="submit" name="language" value="fa" lang="fa" dir="rtl"{% if language == "fa" %} aria-current="true"{% endif %}>فارسی</button>
+  <button type="submit" name="language" value="en" lang="en" dir="ltr"{% if language == "en" %} aria-current="true"{% endif %}>English</button>
+</form>

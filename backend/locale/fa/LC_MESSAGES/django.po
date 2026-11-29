@@ -1,0 +1,495 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ServiceFlow\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-29 14:07+0000\n"
+"PO-Revision-Date: 2026-11-29 00:00+0000\n"
+"Last-Translator: ServiceFlow contributors\n"
+"Language-Team: Persian\n"
+"Language: fa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Provider UUID"
+msgstr "شناسه یکتای ارائه‌دهنده"
+
+msgid "Operational currency"
+msgstr "واحد پول عملیاتی"
+
+#, python-format
+msgid "Service provider %(reference)s"
+msgstr "ارائه‌دهنده خدمات %(reference)s"
+
+msgid "Check the submitted fields."
+msgstr "اطلاعات واردشده را بررسی کنید."
+
+msgid "Sign in to continue."
+msgstr "برای ادامه وارد حساب شوید."
+
+msgid "This operation is unavailable in the current session."
+msgstr "در نشست فعلی امکان انجام این کار وجود ندارد."
+
+msgid "The request could not be verified."
+msgstr "درخواست تأیید نشد."
+
+msgid "This email is unavailable for ownership verification."
+msgstr "تأیید مالکیت این ایمیل ممکن نیست."
+
+msgid "The credentials are invalid."
+msgstr "اطلاعات ورود نادرست است."
+
+msgid "The code is invalid or expired."
+msgstr "کد تأیید نادرست است یا اعتبار آن به پایان رسیده است."
+
+msgid "Start a new verification flow."
+msgstr "فرایند تأیید را دوباره شروع کنید."
+
+msgid "Start a new verification challenge."
+msgstr "درخواست تأیید جدیدی ثبت کنید."
+
+msgid "Reauthenticate to continue."
+msgstr "برای ادامه، هویت خود را دوباره تأیید کنید."
+
+msgid "Choose a password different from your current password."
+msgstr "گذرواژه‌ای متفاوت با گذرواژه فعلی خود انتخاب کنید."
+
+msgid "Choose a stronger password."
+msgstr "گذرواژه قوی‌تری انتخاب کنید."
+
+msgid "This contact could not be assigned."
+msgstr "ثبت این راه ارتباطی ممکن نبود."
+
+msgid "This password operation is unavailable."
+msgstr "انجام این کار برای گذرواژه فعلی امکان‌پذیر نیست."
+
+msgid "The session changed. Refresh and try again."
+msgstr "نشست تغییر کرده است. صفحه را تازه کنید و دوباره تلاش کنید."
+
+msgid "Too many requests. Try again later."
+msgstr "تعداد درخواست‌ها بیش از حد مجاز است. بعداً دوباره تلاش کنید."
+
+msgid "Authentication is temporarily unavailable."
+msgstr "ورود و تأیید هویت موقتاً در دسترس نیست."
+
+msgid "The request body is too large."
+msgstr "حجم درخواست بیش از حد مجاز است."
+
+msgid "Send an application/json body."
+msgstr "درخواست را با قالب application/json ارسال کنید."
+
+msgid "Send a valid JSON object."
+msgstr "یک شیء معتبر JSON ارسال کنید."
+
+msgid "This reauthentication method is unavailable."
+msgstr "این روش تأیید دوباره هویت در دسترس نیست."
+
+msgid "This method is unavailable."
+msgstr "این روش ارسال درخواست در دسترس نیست."
+
+msgid "Check the request and try again."
+msgstr "درخواست را بررسی کنید و دوباره تلاش کنید."
+
+msgid "Something went wrong. Please try again."
+msgstr "مشکلی پیش آمد. دوباره تلاش کنید."
+
+msgid "The requested item or page was not found."
+msgstr "مورد یا صفحه درخواستی پیدا نشد."
+
+msgid "The requested response format is unavailable."
+msgstr "قالب پاسخ درخواستی در دسترس نیست."
+
+msgid "Sign in again to continue."
+msgstr "برای ادامه دوباره وارد حساب شوید."
+
+msgid "Complete all required business details before continuing."
+msgstr "پیش از ادامه، همه اطلاعات ضروری کسب‌وکار را تکمیل کنید."
+
+msgid "This workspace has changed. Refresh and try again."
+msgstr "اطلاعات فضای کاری تغییر کرده است. آن را تازه کنید و دوباره تلاش کنید."
+
+msgid "Ask the owner to disable provider eligibility before removing this member."
+msgstr "پیش از حذف این عضو، از مالک بخواهید امکان ارائه خدمات را برای او غیرفعال کند."
+
+msgid "Verify your phone number to see and respond to invitations."
+msgstr "برای دیدن دعوت‌نامه‌ها و پاسخ به آن‌ها، شماره تلفن خود را تأیید کنید."
+
+msgid "Select a city, country, and matching administrative area."
+msgstr "کشور، شهر و منطقه اداری مربوط به آن‌ها را انتخاب کنید."
+
+msgid "Enter a province, district, or equivalent administrative area."
+msgstr "استان، بخش یا منطقه اداری معادل را وارد کنید."
+
+msgid "Cannot disable this service provider while unresolved bookings exist. Cancel the outstanding bookings or wait until they are completed."
+msgstr "تا زمانی که رزرو تعیین‌تکلیف‌نشده‌ای وجود دارد، ارائه‌دهنده را نمی‌توان غیرفعال کرد. رزروها را لغو کنید یا تا پایان آن‌ها منتظر بمانید."
+
+msgid "Provider bookings could not be checked. Try again later."
+msgstr "بررسی رزروهای ارائه‌دهنده ممکن نبود. بعداً دوباره تلاش کنید."
+
+msgid "Catalog data is unavailable."
+msgstr "اطلاعات فهرست خدمات در دسترس نیست."
+
+msgid "Locations are unavailable."
+msgstr "اطلاعات موقعیت‌های مکانی در دسترس نیست."
+
+msgid "Business workspaces are temporarily unavailable."
+msgstr "فضاهای کاری کسب‌وکار موقتاً در دسترس نیستند."
+
+msgid "Select an available business category."
+msgstr "یک دسته‌بندی در دسترس برای کسب‌وکار انتخاب کنید."
+
+msgid "The currency changed. Refresh it before submitting the price."
+msgstr "واحد پول تغییر کرده است. پیش از ثبت قیمت، آن را تازه کنید."
+
+msgid "This business has offerings, so its currency cannot be changed."
+msgstr "این کسب‌وکار خدمات ثبت‌شده دارد و واحد پول آن قابل تغییر نیست."
+
+msgid "SMS delivery could not be confirmed. Check its status before resending."
+msgstr "تحویل پیامک تأیید نشد. پیش از ارسال دوباره، وضعیت آن را بررسی کنید."
+
+msgid "The business must retain its owner."
+msgstr "کسب‌وکار باید مالک خود را حفظ کند."
+
+msgid "This request key was already used for different values."
+msgstr "این شناسه درخواست قبلاً برای مقادیر دیگری استفاده شده است."
+
+msgid "The original operation result is no longer available."
+msgstr "نتیجه درخواست اولیه دیگر در دسترس نیست."
+
+msgid "This business already has the maximum number of images."
+msgstr "این کسب‌وکار به سقف تعداد تصاویر رسیده است."
+
+msgid "Choose a valid JPEG, PNG, or WebP image that meets the upload limits."
+msgstr "تصویر معتبری با قالب JPEG، PNG یا WebP و در محدوده مجاز بارگذاری انتخاب کنید."
+
+msgid "Send every image once in the desired order."
+msgstr "هر تصویر را یک بار و به ترتیب دلخواه ارسال کنید."
+
+msgid "The current status does not allow this change."
+msgstr "وضعیت فعلی اجازه این تغییر را نمی‌دهد."
+
+msgid "Revoke the pending invitation before inviting this phone to a different role."
+msgstr "پیش از دعوت این شماره برای نقشی دیگر، دعوت‌نامه در انتظار را لغو کنید."
+
+msgid "This invitation is no longer available."
+msgstr "این دعوت‌نامه دیگر در دسترس نیست."
+
+msgid "Business images are temporarily unavailable."
+msgstr "تصاویر کسب‌وکار موقتاً در دسترس نیستند."
+
+msgid "An existing membership prevents this change."
+msgstr "عضویت فعلی مانع انجام این تغییر است."
+
+msgid "You already have an offering for this template."
+msgstr "برای این الگو از قبل خدمتی دارید."
+
+msgid "This operation has expired. Start again."
+msgstr "اعتبار این عملیات پایان یافته است. دوباره شروع کنید."
+
+msgid "This operation is still in progress. Try again shortly."
+msgstr "عملیات هنوز در حال انجام است. کمی دیگر دوباره تلاش کنید."
+
+msgid "Select an available profession."
+msgstr "یک تخصص در دسترس انتخاب کنید."
+
+msgid "Refresh the current version before submitting changes."
+msgstr "پیش از ثبت تغییرات، نسخه فعلی را تازه کنید."
+
+msgid "The owner must set the business currency before an offering can be saved."
+msgstr "پیش از ذخیره خدمت، مالک باید واحد پول کسب‌وکار را تعیین کند."
+
+msgid "This template can no longer be selected."
+msgstr "این الگو دیگر قابل انتخاب نیست."
+
+msgid "This field is required."
+msgstr "تکمیل این فیلد الزامی است."
+
+msgid "This field cannot be blank."
+msgstr "این فیلد نمی‌تواند خالی باشد."
+
+msgid "This field cannot be null."
+msgstr "برای این فیلد مقداری وارد کنید."
+
+msgid "Check this field."
+msgstr "مقدار این فیلد را بررسی کنید."
+
+msgid "Select an available option."
+msgstr "یکی از گزینه‌های موجود را انتخاب کنید."
+
+msgid "Enter a valid email address."
+msgstr "نشانی ایمیل معتبری وارد کنید."
+
+msgid "Enter a valid phone number."
+msgstr "شماره تلفن معتبری وارد کنید."
+
+msgid "Enter a six-digit verification code."
+msgstr "کد تأیید شش‌رقمی را وارد کنید."
+
+msgid "The passwords do not match."
+msgstr "گذرواژه‌ها یکسان نیستند."
+
+msgid "Remove the unsupported field or parameter."
+msgstr "فیلد یا پارامتر پشتیبانی‌نشده را حذف کنید."
+
+msgid "Supply this parameter once."
+msgstr "این پارامتر را فقط یک بار وارد کنید."
+
+msgid "Supply each value only once."
+msgstr "هر مقدار را فقط یک بار وارد کنید."
+
+msgid "This value is too long."
+msgstr "این مقدار بیش از حد طولانی است."
+
+msgid "This value is too short."
+msgstr "این مقدار بیش از حد کوتاه است."
+
+msgid "Enter a value within the allowed maximum."
+msgstr "مقداری کمتر یا برابر با سقف مجاز وارد کنید."
+
+msgid "Enter a value at or above the allowed minimum."
+msgstr "مقداری بیشتر یا برابر با حداقل مجاز وارد کنید."
+
+msgid "The number is too long."
+msgstr "این عدد بیش از حد طولانی است."
+
+msgid "This number has too many digits."
+msgstr "تعداد رقم‌های این عدد بیش از حد مجاز است."
+
+msgid "This number has too many decimal places."
+msgstr "تعداد رقم‌های اعشار این عدد بیش از حد مجاز است."
+
+msgid "The whole number has too many digits."
+msgstr "تعداد رقم‌های بخش صحیح عدد بیش از حد مجاز است."
+
+msgid "Enter a list of values."
+msgstr "فهرستی از مقادیر وارد کنید."
+
+msgid "Enter an object with named fields."
+msgstr "شیئی با فیلدهای نام‌دار وارد کنید."
+
+msgid "Add at least one value."
+msgstr "دست‌کم یک مقدار اضافه کنید."
+
+msgid "Supply at least one field."
+msgstr "دست‌کم یک فیلد وارد کنید."
+
+msgid "Supply a file with a filename."
+msgstr "فایلی دارای نام انتخاب کنید."
+
+msgid "Enter a nonblank name."
+msgstr "نامی وارد کنید که خالی نباشد."
+
+msgid "Remove unsupported characters."
+msgstr "نویسه‌های پشتیبانی‌نشده را حذف کنید."
+
+msgid "Select a region in this country."
+msgstr "منطقه‌ای در همین کشور انتخاب کنید."
+
+msgid "Enter a valid amount for this currency."
+msgstr "مبلغ معتبری برای این واحد پول وارد کنید."
+
+msgid "Supply an idempotency UUID."
+msgstr "شناسه یکتای معتبر درخواست را وارد کنید."
+
+msgid "Supply a quoted revision number."
+msgstr "شماره نسخه را درون گیومه وارد کنید."
+
+msgid "Enter the amount as an unsigned decimal string."
+msgstr "مبلغ را به‌صورت عدد اعشاری بدون علامت وارد کنید."
+
+msgid "Enter a duration of at least one minute."
+msgstr "مدت انجام خدمت باید دست‌کم یک دقیقه باشد."
+
+#, python-format
+msgid "Enter a duration of at most %(limit)s minutes."
+msgstr "مدت انجام خدمت باید حداکثر %(limit)s دقیقه باشد."
+
+#, python-format
+msgid "Enter at most %(limit)s minutes of preparation time."
+msgstr "زمان آماده‌سازی باید حداکثر %(limit)s دقیقه باشد."
+
+#, python-format
+msgid "Enter at most %(limit)s minutes of recovery time."
+msgstr "زمان وقفه پس از خدمت باید حداکثر %(limit)s دقیقه باشد."
+
+msgid "Select a supported language."
+msgstr "یکی از زبان‌های پشتیبانی‌شده را انتخاب کنید."
+
+msgid "A phone can appear once per batch."
+msgstr "هر شماره تلفن در هر گروه فقط یک بار می‌تواند تکرار شود."
+
+msgid "Access unavailable."
+msgstr "دسترسی به این مورد ممکن نیست."
+
+msgid "The location or page was not found."
+msgstr "موقعیت مکانی یا صفحه پیدا نشد."
+
+msgid "A multipart body needs a content length."
+msgstr "برای درخواست بارگذاری، حجم محتوا باید مشخص باشد."
+
+msgid "The upload is too large."
+msgstr "حجم فایل برای بارگذاری بیش از حد مجاز است."
+
+msgid "The amount has too many decimal places for this currency."
+msgstr "تعداد رقم‌های اعشار مبلغ برای این واحد پول بیش از حد مجاز است."
+
+msgid "The amount exceeds the supported maximum."
+msgstr "مبلغ از سقف مجاز بیشتر است."
+
+msgid "Supply a name or null to inherit."
+msgstr "نامی وارد کنید یا برای استفاده از نام الگو مقدار را خالی بگذارید."
+
+msgid "Supply a custom service name."
+msgstr "نام خدمت اختصاصی را وارد کنید."
+
+msgid "The request failed."
+msgstr "انجام درخواست ممکن نبود."
+
+msgid "Decision"
+msgstr "تصمیم"
+
+msgid "Approve"
+msgstr "تأیید"
+
+msgid "Reject"
+msgstr "رد"
+
+msgid "Suspend"
+msgstr "تعلیق"
+
+msgid "Restore"
+msgstr "بازگردانی"
+
+msgid "Reason"
+msgstr "دلیل"
+
+msgid "Select a reason when rejecting or suspending"
+msgstr "برای رد یا تعلیق، دلیلی انتخاب کنید"
+
+msgid "Incomplete information"
+msgstr "اطلاعات ناقص"
+
+msgid "Address needs correction"
+msgstr "نشانی نیاز به اصلاح دارد"
+
+msgid "Public content needs correction"
+msgstr "محتوای عمومی نیاز به اصلاح دارد"
+
+msgid "Policy review"
+msgstr "بررسی براساس ضوابط"
+
+msgid "Note"
+msgstr "یادداشت"
+
+msgid "Select a reason."
+msgstr "دلیلی انتخاب کنید."
+
+msgid "Review"
+msgstr "بررسی"
+
+msgid "Review business"
+msgstr "بررسی کسب‌وکار"
+
+msgid "Moderation updated."
+msgstr "نتیجه بررسی ثبت شد."
+
+msgid "Business draft"
+msgstr "پیش‌نویس کسب‌وکار"
+
+#, python-format
+msgid "Revision %(revision)s"
+msgstr "نسخه %(revision)s"
+
+msgid "Category"
+msgstr "دسته‌بندی"
+
+msgid "Not selected"
+msgstr "انتخاب نشده"
+
+msgid "Contact"
+msgstr "راه‌های تماس"
+
+msgid "Submitted coordinates"
+msgstr "مختصات ثبت‌شده"
+
+msgid "Submitted business image"
+msgstr "تصویر ثبت‌شده کسب‌وکار"
+
+msgid "Apply decision"
+msgstr "ثبت تصمیم"
+
+msgid "Bad request"
+msgstr "درخواست نامعتبر"
+
+msgid "Access denied"
+msgstr "دسترسی مجاز نیست"
+
+msgid "You do not have access to this page."
+msgstr "شما اجازه دسترسی به این صفحه را ندارید."
+
+msgid "Request could not be verified"
+msgstr "تأیید درخواست ممکن نبود"
+
+msgid "Refresh the page and try again."
+msgstr "صفحه را تازه کنید و دوباره تلاش کنید."
+
+msgid "Page not found"
+msgstr "صفحه پیدا نشد"
+
+msgid "The page may have moved or may be unavailable."
+msgstr "ممکن است صفحه جابه‌جا شده باشد یا در دسترس نباشد."
+
+msgid "Something went wrong"
+msgstr "مشکلی پیش آمد"
+
+msgid "Please try again in a moment."
+msgstr "لطفاً کمی دیگر دوباره تلاش کنید."
+
+msgid "Return home"
+msgstr "بازگشت به خانه"
+
+msgid "Personal services"
+msgstr "خدمات شخصی"
+
+msgid "ServiceFlow is a platform in development for discovering and booking personal services."
+msgstr "سرویس‌فلو سامانه‌ای در حال توسعه برای یافتن و رزرو خدمات شخصی است."
+
+msgid "Language"
+msgstr "زبان"
+
+msgid "Supply both coordinates or leave both empty."
+msgstr "هر دو مختصات را وارد کنید یا هر دو را خالی بگذارید."
+
+msgid "Select a valid timezone."
+msgstr "منطقه زمانی معتبری انتخاب کنید."
+
+msgid "Enter a single-line name without control characters."
+msgstr "نام را در یک سطر و بدون نویسه‌های کنترلی وارد کنید."
+
+msgid "Enter a description without control characters other than line breaks."
+msgstr "توضیحات را بدون نویسه‌های کنترلی، به‌جز رفتن به سطر بعد، وارد کنید."
+
+msgid "Draft"
+msgstr "پیش‌نویس"
+
+msgid "Pending review"
+msgstr "در انتظار بررسی"
+
+msgid "Approved"
+msgstr "تأییدشده"
+
+msgid "Rejected"
+msgstr "ردشده"
+
+msgid "Suspended"
+msgstr "تعلیق‌شده"
+
+msgid "Archived"
+msgstr "بایگانی‌شده"
+
+msgid "Moderation status"
+msgstr "وضعیت بررسی"
+
+msgid "Unavailable"
+msgstr "در دسترس نیست"

@@ -1,3 +1,5 @@
+import { tr } from '../../../i18n'
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { Notice, PrimaryButton } from '../../../components/auth/controls'
@@ -7,6 +9,7 @@ import { FormHeader } from '../components/content'
 import { useSession } from '../hooks/session-context'
 
 export function AppPage({ profileComplete }: { profileComplete: boolean }) {
+  useTranslation()
   const [error, setError] = useState<string>()
   const { busy, isBusy, mutate } = useSession()
 
@@ -22,19 +25,19 @@ export function AppPage({ profileComplete }: { profileComplete: boolean }) {
 
   return (
     <div className="card-content app-content">
-      <FormHeader title={profileComplete ? 'Welcome to ServiceFlow' : 'Complete Your Profile'}>
+      <FormHeader title={profileComplete ? tr('auth:welcome_to_serviceflow') : tr('auth:complete_your_profile')}>
         {profileComplete
-          ? 'You’re signed in.'
-          : 'You’re signed in. Add your name and a verified phone number to complete your profile.'}
+          ? tr('auth:you_re_signed_in')
+          : tr('auth:you_re_signed_in_add_your_name_and')}
       </FormHeader>
-      <nav aria-label="Business workspace" className="tenant-nav">
-        <Link to="/app/businesses">Your businesses</Link>
-        <Link to="/app/invitations">Invitations</Link>
+      <nav aria-label={tr('auth:business_workspace')} className="tenant-nav">
+        <Link to="/app/businesses">{tr('auth:your_businesses')}</Link>
+        <Link to="/app/invitations">{tr('auth:invitations')}</Link>
       </nav>
       <AccountSecurity />
       {error && <Notice>{error}</Notice>}
       <PrimaryButton type="button" pending={busy} onClick={() => void signOut()}>
-        {busy ? 'Signing Out…' : 'Sign Out'}
+        {busy ? tr('auth:signing_out') : tr('auth:sign_out')}
       </PrimaryButton>
     </div>
   )

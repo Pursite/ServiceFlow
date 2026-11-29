@@ -1,3 +1,7 @@
+import { apiFeedback } from '../../i18n/api-errors'
+import { formatLocale } from '../../i18n/format'
+import { feedback, tr } from '../../i18n'
+import { useTranslation } from 'react-i18next'
 import { CircleAlert, Eye, EyeOff, LockKeyhole, Mail, Phone } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
@@ -7,15 +11,17 @@ import type { CountryCode } from 'libphonenumber-js/min'
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }
 
 export function Notice({ children, tone = 'error', id }: { children: ReactNode; tone?: 'error' | 'neutral'; id?: string }) {
+  useTranslation()
   return (
     <div className={'notice notice--' + tone} role={tone === 'error' ? 'alert' : 'status'} id={id}>
       {tone === 'error' && <CircleAlert size={17} aria-hidden="true" />}
-      <span>{children}</span>
+      <span>{typeof children === 'string' ? feedback(apiFeedback(children)) : children}</span>
     </div>
   )
 }
 
 export function Field({ label, error, hint, type = 'text', ...props }: InputProps) {
+  useTranslation()
   const id = useId()
   const [shown, setShown] = useState(false)
   const password = type === 'password'
@@ -29,6 +35,7 @@ export function Field({ label, error, hint, type = 'text', ...props }: InputProp
         <input
           {...props}
           id={id}
+          dir={props.dir ?? (password || type === 'email' || type === 'url' || type === 'tel' ? 'ltr' : 'auto')}
           type={password && shown ? 'text' : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? id + '-description' : undefined}
@@ -37,7 +44,7 @@ export function Field({ label, error, hint, type = 'text', ...props }: InputProp
           <button
             type="button"
             className="icon-button"
-            aria-label={(shown ? 'Hide ' : 'Show ') + label.toLowerCase()}
+            aria-label={tr(shown ? 'auth:hide_credential' : 'auth:show_credential', { label: label.toLocaleLowerCase(formatLocale()) })}
             aria-controls={id}
             onClick={() => setShown(!shown)}
           >
@@ -48,41 +55,41 @@ export function Field({ label, error, hint, type = 'text', ...props }: InputProp
       {(error || hint) && (
         <span id={id + '-description'} className={error ? 'field-error' : 'field-hint'} role={error ? 'alert' : undefined}>
           {error && <CircleAlert size={14} aria-hidden="true" />}
-          {error ?? hint}
+          {error ? feedback(apiFeedback(error)) : hint}
         </span>
       )}
     </div>
   )
 }
 
-const regionNames = new Intl.DisplayNames('en', { type: 'region' })
-const countries = getCountries().map((country) => ({
-  country,
-  label: regionNames.of(country) ?? country,
-  callingCode: getCountryCallingCode(country),
-})).sort((a, b) => a.label.localeCompare(b.label, 'en'))
+const phoneCountries = getCountries().map((country) => ({ country, callingCode: getCountryCallingCode(country) }))
 
 export function PhoneField({ country, onCountryChange, error, ...input }: InputHTMLAttributes<HTMLInputElement> & {
   country: CountryCode
   onCountryChange: (country: CountryCode) => void
   error?: string
 }) {
+  useTranslation()
   const id = useId()
+  const locale = formatLocale()
+  const displayNames = new Intl.DisplayNames(locale, { type: 'region' })
+  const countries = phoneCountries.map((item) => ({ ...item, label: displayNames.of(item.country) ?? item.country }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale))
   return (
     <div className="field">
-      <label htmlFor={id}>Phone number</label>
+      <label htmlFor={id}>{tr('auth:phone_number')}</label>
       <div className="input-frame phone-frame" data-invalid={Boolean(error)}>
         <div className="calling-code">
           <Phone size={17} aria-hidden="true" />
-          <span aria-hidden="true">+{getCountryCallingCode(country)}</span>
+          <bdi dir="ltr" aria-hidden="true">+{getCountryCallingCode(country)}</bdi>
           <select
-            aria-label="Country calling code"
+            aria-label={tr('auth:country_calling_code')}
             value={country}
             disabled={input.readOnly}
             onChange={(event) => onCountryChange(event.currentTarget.value as CountryCode)}
           >
             {countries.map(({ country, label, callingCode }) => (
-              <option key={country} value={country}>{label} (+{callingCode})</option>
+              <option key={country} value={country}>{label} (⁦+{callingCode}⁩)</option>
             ))}
           </select>
         </div>
@@ -103,7 +110,7 @@ export function PhoneField({ country, onCountryChange, error, ...input }: InputH
       {error && (
         <span id={id + '-error'} className="field-error" role="alert">
           <CircleAlert size={14} aria-hidden="true" />
-          {error}
+          {feedback(apiFeedback(error))}
         </span>
       )}
     </div>

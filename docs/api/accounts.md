@@ -331,3 +331,11 @@ Redis restarts and commits a unique redemption receipt with the account
 change or reset-proof issuance. An epoch change invalidates old codes. Notifications persists the
 delivery payload encrypted and sends it only for an eligible challenge.
 [OTP lifecycle and recovery](../adr/0006-redis-otp-and-notifications.md)
+
+## Language
+
+Send `Accept-Language: fa` or `Accept-Language: en` for human-readable API
+messages. Responses preserve codes, field paths, HTTP statuses, and retry
+headers. Where a read accepts `lang`, it selects reference-display labels
+independently of the error-message language. A bare read has its established
+default. See the [language contract](../architecture/internationalization.md#language-selection).

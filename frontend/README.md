@@ -150,3 +150,12 @@ before offerings and works anonymously. The existing API client handles
 session assurance and CSRF. Offering revisions are sent in quoted
 `If-Match` headers. Creation retries reuse the key for the same form
 submission. See the [provider guide](../docs/product/provider-services.md).
+
+## Persian and English
+
+The public SPA defaults to Persian RTL. The language switcher keeps the current
+route, session, and in-progress forms. Use the existing i18next namespaces and
+logical CSS properties for new screens. Keep technical inputs and identifiers
+LTR and preserve authored text. Run `npm run check:i18n` with the existing
+frontend checks. See the
+[internationalization guide](../docs/architecture/internationalization.md).

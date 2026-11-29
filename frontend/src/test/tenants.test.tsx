@@ -286,3 +286,52 @@ describe('provider services', () => {
     expect(screen.queryByText('20.00 EUR · 30 min')).not.toBeInTheDocument()
   })
 })
+
+describe('localized workspaces', () => {
+  it('keeps a selected upload and reloads reference labels in Persian', async () => {
+    const references = {
+      '/api/v1/catalog/business-categories/?lang=en': [{ slug: 'salon', display_name: 'Salon' }],
+      '/api/v1/catalog/business-categories/?lang=fa': [{ slug: 'salon', display_name: 'آرایشگاه' }],
+      '/api/v1/locations/countries/?lang=en': [],
+    }
+    const fetch = open('/app/businesses/biz', endpoints(references), () => undefined)
+    const name = await screen.findByLabelText('Business name')
+    fireEvent.change(name, { target: { value: 'Unsaved studio' } })
+    fireEvent.click(screen.getByRole('button', { name: 'فارسی' }))
+    expect(name).toHaveValue('Unsaved studio')
+    expect(await screen.findByRole('option', { name: 'آرایشگاه' })).toHaveValue('salon')
+    fireEvent.click(screen.getByRole('button', { name: 'تصاویر' }))
+    const upload = screen.getByLabelText('بارگذاری تصویر') as HTMLInputElement
+    const file = new File(['synthetic'], 'example.webp', { type: 'image/webp' })
+    fireEvent.change(upload, { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
+    expect(await screen.findByLabelText('Upload image')).toBe(upload)
+    expect(upload.files?.[0]).toBe(file)
+    expect(screen.getByText('example.webp')).toBeVisible()
+    expect(fetch).toHaveBeenCalledWith('/api/v1/catalog/business-categories/?lang=fa', expect.objectContaining({
+      headers: expect.objectContaining({ 'Accept-Language': 'fa' }),
+    }))
+  })
+
+  it('preserves the original locale and key of an invitation retry', async () => {
+    const path = root + 'biz/invitations/'
+    const fetch = open('/app/businesses/biz', endpoints(), (url, init) => {
+      if (url === path && init?.method === 'POST') throw new Error('Response lost')
+      return undefined
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Team and invitations' }))
+    fireEvent.change(screen.getByLabelText('Employee phone numbers'), { target: { value: '+12025550123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save invitations' }))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'فارسی' }))
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت دعوت‌نامه‌ها' }))
+    await waitFor(() => expect(fetch.mock.calls.filter(([url, init]) => url === path && init?.method === 'POST')).toHaveLength(2))
+    const [first, retry] = fetch.mock.calls.filter(([url, init]) => url === path && init?.method === 'POST')
+    expect(first[1]?.body).toBe(retry[1]?.body)
+    expect(retry[1]?.body).toContain('"locale":"en"')
+    expect(retry[1]?.headers).toMatchObject({
+      'Idempotency-Key': (first[1]?.headers as Record<string, string>)['Idempotency-Key'],
+      'Accept-Language': 'fa',
+    })
+  })
+})

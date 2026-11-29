@@ -1,0 +1,20 @@
+{
+  "checking_your_session": "Checking Your Session",
+  "could_not_check_your_session": "Could Not Check Your Session",
+  "create_account": "Create Account",
+  "forgot_password": "Forgot Password",
+  "invalid_field": "Check the value in this field.",
+  "language": "Language",
+  "language_save_failed": "The language preference could not be saved.",
+  "one_moment": "One moment…",
+  "page_not_found": "Page not found",
+  "page_not_found_help": "The page may have moved or may be unavailable.",
+  "render_failed": "Something went wrong",
+  "required_field": "Complete this field.",
+  "retry_page": "Reload page",
+  "return_home": "Return home",
+  "service_menu": "Service menu",
+  "sign_in": "Sign In",
+  "try_again": "Try Again",
+  "your_account": "Your Account"
+}

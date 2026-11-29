@@ -27,7 +27,7 @@ class SlugQuery(serializers.RegexField):
 
 
 class CategoryQuery(StrictInput):
-    lang = serializers.ChoiceField(choices=("en", "fa"), default="en")
+    lang = serializers.ChoiceField(choices=("en", "fa"), required=False)
     search = CatalogSearch(required=False, allow_blank=True, trim_whitespace=False, max_length=100)
 
 

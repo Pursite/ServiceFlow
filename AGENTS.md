@@ -185,3 +185,12 @@ database-dependent tests are permitted during a model-review checkpoint.
 GitHub Actions may apply migrations only to verified disposable CI PostgreSQL
 containers. Keep developer, isolated test, CI and production data separate.
 See the [CI guide](docs/engineering/ci-cd.md).
+
+## Internationalization
+
+ServiceFlow supports Persian RTL and English LTR. Add both locales for
+application copy. Use Django gettext and the existing React namespaces.
+Preserve stable API codes and field paths and keep technical diagnostics
+in English. Keep user-authored content intact and isolate mixed-direction
+values. Use logical CSS properties. Verify resource consistency and both
+directions. See [Internationalization](docs/architecture/internationalization.md).

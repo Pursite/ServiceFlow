@@ -479,10 +479,18 @@ def test_prepared_invitation_is_private_and_has_no_outbox(geography, invitation_
     assert InvitationDeliveryIntent.objects.filter(invitation_id=identifier).count() == 1
     advance_intent(intent.pk)
     assert not NotificationDelivery.objects.filter(guard_ref=identifier).exists()
-    assert browser.get(API + "me/invitations/").json()["results"] == []
-    for action in ("accept", "decline"):
-        response = write(browser, "post", f"me/invitations/{identifier}/{action}/")
-        assert response.status_code == 404 and response.json()["error"]["code"] == "not_found"
+    messages = {}
+    for language in ("en", "fa"):
+        browser.cookies["serviceflow_language"] = language
+        listing = browser.get(API + "me/invitations/")
+        assert listing.headers["Content-Language"] == language
+        assert listing.json()["results"] == []
+        for action in ("accept", "decline"):
+            response = write(browser, "post", f"me/invitations/{identifier}/{action}/")
+            assert response.status_code == 404 and response.json()["error"]["code"] == "not_found"
+            assert response.headers["Content-Language"] == language
+            messages[language] = response.json()["error"]["message"]
+    assert messages["en"] != messages["fa"]
     assert not Membership.objects.filter(tenant_id=tenant_id, user=recipient).exists()
     assert not StaffProfile.objects.filter(membership__user=recipient).exists()
 

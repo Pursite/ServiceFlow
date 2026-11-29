@@ -5,6 +5,7 @@ from django.contrib import admin, messages
 from django.db import IntegrityError
 from django.db.models import Q
 from django.http import HttpResponseRedirect
+from django.utils.translation import gettext_lazy as _
 
 from .models import (
     TEMPLATE_NAME_CONSTRAINT,
@@ -159,10 +160,10 @@ class StaffServiceInspection(OfferingInspection):
             Q(pk=identifier) | Q(tenant_id=identifier) | Q(staff_profile_id=identifier)
         ), False
 
-    @admin.display(description="Provider UUID")
+    @admin.display(description=_("Provider UUID"))
     def provider_reference(self, obj):
         return obj.staff_profile_id
 
-    @admin.display(description="Operational currency")
+    @admin.display(description=_("Operational currency"))
     def currency(self, obj):
         return obj.tenant.service_currency_code

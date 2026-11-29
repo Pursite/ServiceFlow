@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import timedelta
 
+from config.localization import request_locale
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.db import DatabaseError, IntegrityError, transaction
@@ -40,12 +41,12 @@ from .errors import AccountError
 from .reauthentication import consume_proof
 
 
-def _notice(email):
+def _notice(email, *, locale):
     if email:
         enqueue_notification(
             channel="email",
             template=EmailTemplate.SECURITY_NOTICE,
-            locale="en",
+            locale=locale,
             recipient=email,
             context=NoticeMessageContext(),
             expires_at=timezone.now() + timedelta(minutes=55),
@@ -120,7 +121,7 @@ def change_phone(request, phone_number, *, proof=None, challenge_id=None, code=N
                 raise AccountError("identity_conflict", 409) from None
             raise
         try:
-            _notice(previous_email)
+            _notice(previous_email, locale=request_locale(request))
         except ProviderUnavailable, DeliveryKeyUnavailable:
             audit(current, "security_notice_unavailable", purpose)
         audit(current, "identity_changed", purpose)
@@ -182,7 +183,7 @@ def change_email(request, email, current_password):
     refresh_session(request, user)
     if previous_email:
         try:
-            _notice(previous_email)
+            _notice(previous_email, locale=request_locale(request))
         except ProviderUnavailable, DeliveryKeyUnavailable, DatabaseError:
             # The committed email edit is independent of notice delivery.
             pass

@@ -89,3 +89,11 @@ field. Unpublished businesses and unavailable providers return a structured
 The menu displays current offerings without promising appointment availability.
 
 [Private service management](catalog.md#tenant-service-catalog)
+
+## Language
+
+Send `Accept-Language: fa` or `Accept-Language: en` for human-readable API
+messages. Responses preserve codes, field paths, HTTP statuses, and retry
+headers. Where a read accepts `lang`, it selects reference-display labels
+independently of the error-message language. A bare read has its established
+default. See the [language contract](../architecture/internationalization.md#language-selection).

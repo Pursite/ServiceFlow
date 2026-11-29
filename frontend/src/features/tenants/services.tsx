@@ -1,8 +1,12 @@
+import { apiFeedback } from '../../i18n/api-errors'
+import { formatAmount, formatCount, formatList } from '../../i18n/format'
+import { feedback, language, tr } from '../../i18n'
+import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { AuthApiError, AuthClient } from '../auth/api/client'
-import { errorMessage } from '../auth/api/errors'
+import { errorMessage, firstFieldMessage } from '../auth/api/errors'
 import { useSession } from '../auth/hooks/session-context'
 import './workspace.css'
 
@@ -26,24 +30,23 @@ type Provider = { id: string; display_name: string; biography: string; professio
 const client = new AuthClient()
 const get = <T,>(path: string) => client.tenantRequest<T>(path)
 const textKeys = ['name', 'name_fa', 'description', 'description_fa'] as const
-const textLabels = { name: 'Service name', name_fa: 'Persian name', description: 'Description', description_fa: 'Persian description' }
-const language = () => document.documentElement.lang === 'fa' ? 'fa' : 'en'
+const textLabels = { name: 'catalog:service_name', name_fa: 'catalog:persian_name', description: 'catalog:description', description_fa: 'catalog:persian_description' }
 
 function catalogError(error: unknown) {
   if (error instanceof AuthApiError) {
     const messages: Record<string, string> = {
-      stale_revision: 'The saved values changed. Review the latest values before retrying.',
-      currency_locked: 'This business already has an offering. Its currency is locked.',
-      currency_changed: 'The currency changed. Refresh the currency before submitting the price.',
-      service_currency_required: 'The owner needs to set the business currency before saving an offering.',
-      template_unavailable: 'This template can no longer be selected.',
-      offering_exists: 'You already have an offering for this template. Edit it in My Services.',
-      idempotency_conflict: 'This request key was already used for different values.',
-      invalid_transition: 'The current workspace or member status does not allow this change.',
+      stale_revision: tr('catalog:the_saved_values_changed_review_the_latest_values'),
+      currency_locked: tr('catalog:this_business_already_has_an_offering_its_currency'),
+      currency_changed: tr('catalog:the_currency_changed_refresh_the_currency_before_submitting'),
+      service_currency_required: tr('catalog:the_owner_needs_to_set_the_business_currency'),
+      template_unavailable: tr('catalog:this_template_can_no_longer_be_selected'),
+      offering_exists: tr('catalog:you_already_have_an_offering_for_this_template'),
+      idempotency_conflict: tr('catalog:this_request_key_was_already_used_for_different'),
+      invalid_transition: tr('catalog:the_current_workspace_or_member_status_does_not'),
     }
-    const field = Object.keys(error.fields)[0]
-    if (field) return 'Check the value for ' + field.replaceAll('_', ' ') + '.'
-    if (messages[error.code]) return messages[error.code]
+    const field = firstFieldMessage(error)
+    if (field) return field
+    if (Object.hasOwn(messages, error.code)) return messages[error.code]
   }
   return errorMessage(error)
 }
@@ -51,41 +54,57 @@ function catalogError(error: unknown) {
 function useCatalogPage<T>(path: string | null) {
   const [page, setPage] = useState<Page<T>>()
   const [error, setError] = useState('')
-  useEffect(() => {
-    if (!path) return
-    let current = true
-    void get<Page<T>>(path).then((result) => {
-      if (current) { setPage(result); setError('') }
-    }).catch((failure: unknown) => {
-      if (current) setError(catalogError(failure))
-    })
-    return () => { current = false }
-  }, [path])
+  const revision = useRef({ latest: 0 })
 
-  async function move(url: string) {
+  const move = useCallback(async (url: string) => {
+    const request = ++revision.current.latest
     try {
-      setPage(await get<Page<T>>(url))
-      setError('')
-    } catch (failure) { setError(catalogError(failure)) }
-  }
+      const result = await get<Page<T>>(url)
+      if (revision.current.latest === request) { setPage(result); setError('') }
+    } catch (failure) {
+      if (revision.current.latest === request) setError(catalogError(failure))
+    }
+  }, [])
+
+  useEffect(() => {
+    const counter = revision.current
+    if (path) void move(path)
+    return () => { counter.latest++ }
+  }, [path, move])
 
   return { page, error, move, setPage }
 }
 
 function PageButtons({ page, onMove }: { page?: Page<unknown>; onMove: (url: string) => void }) {
+  useTranslation()
   return <div className="tenant-actions">
-    {page?.previous && <button type="button" onClick={() => onMove(page.previous!)}>Previous page</button>}
-    {page?.next && <button type="button" onClick={() => onMove(page.next!)}>Next page</button>}
+    {page?.previous && <button type="button" onClick={() => onMove(page.previous!)}>{tr('catalog:previous_page')}</button>}
+    {page?.next && <button type="button" onClick={() => onMove(page.next!)}>{tr('catalog:next_page')}</button>}
   </div>
 }
 
+function isolated(value: string) {
+  return language() === 'fa' ? '⁨' + value + '⁩' : value
+}
+
+function offeringName(row: Offering) {
+  if (language() === 'en') return row.name
+  return (row.overrides.name_fa ?? row.base_text.name_fa) || row.name
+}
+
 function TermsHint({ row }: { row: Offering }) {
-  return <p>{row.price_amount} {row.currency} · {row.duration_minutes} min · {row.buffer_before_minutes} min preparation · {row.buffer_after_minutes} min recovery · {row.is_active ? 'Active' : 'Inactive'}</p>
+  useTranslation()
+  return <p><bdi>{formatAmount(row.price_amount)}</bdi> <bdi dir="ltr">{row.currency}</bdi> · {minutes(row.duration_minutes)} · {tr('catalog:preparation', { value: formatCount(row.buffer_before_minutes) })} · {tr('catalog:recovery', { value: formatCount(row.buffer_after_minutes) })} · {row.is_active ? tr('catalog:active') : tr('catalog:inactive')}</p>
+}
+
+function minutes(value: number) {
+  return tr('catalog:minutes', { count: value, value: formatCount(value) })
 }
 
 function MoneyInput({ currency, initial }: { currency: Currency; initial?: string }) {
+  useTranslation()
   const fraction = currency.minor_units ? '(\\.[0-9]{1,' + currency.minor_units + '})?' : ''
-  return <label>Price ({currency.code})<input
+  return <label>{tr('catalog:amount_label', { currency: isolated(currency.code) })}<input dir="ltr"
     name="price_amount" inputMode={currency.minor_units ? 'decimal' : 'numeric'}
     pattern={'(0|[1-9][0-9]{0,11})' + fraction} required maxLength={16} defaultValue={initial}
   /></label>
@@ -94,7 +113,7 @@ function MoneyInput({ currency, initial }: { currency: Currency; initial?: strin
 function MinutesInput({ name, label, max, min = 0, initial }: {
   name: string; label: string; max: number; min?: number; initial?: number
 }) {
-  return <label>{label}<input name={name} type="number" min={min} max={max} step={1} required defaultValue={initial} /></label>
+  return <label>{label}<input name={name} dir="ltr" type="number" min={min} max={max} step={1} required defaultValue={initial} /></label>
 }
 
 function offeringData(form: FormData, personal: boolean) {
@@ -111,17 +130,18 @@ function offeringData(form: FormData, personal: boolean) {
 function TextInputs({ template, current, inherited }: {
   template: boolean; current?: TextFields; inherited?: TextFields
 }) {
+  useTranslation()
   return <fieldset className="tenant-panel">
-    <legend>{template ? 'Personal display text' : 'Service details'}</legend>
+    <legend>{template ? tr('catalog:personal_display_text') : tr('catalog:service_details')}</legend>
     {textKeys.map((name) => <div key={name}>
-      <label>{textLabels[name]}
+      <label>{tr(textLabels[name])}
         {name.startsWith('description')
-          ? <textarea name={name} maxLength={1000} defaultValue={current?.[name] ?? ''} placeholder={inherited?.[name] ?? undefined} />
-          : <input name={name} maxLength={120} required={name === 'name' && !template} defaultValue={current?.[name] ?? ''} placeholder={inherited?.[name] ?? undefined} />}
+          ? <textarea dir="auto" name={name} maxLength={1000} defaultValue={current?.[name] ?? ''} placeholder={inherited?.[name] ?? undefined} />
+          : <input dir="auto" name={name} maxLength={120} required={name === 'name' && !template} defaultValue={current?.[name] ?? ''} placeholder={inherited?.[name] ?? undefined} />}
       </label>
       {template && name !== 'name' && <label>
         <input type="checkbox" name={'clear_' + name} defaultChecked={current?.[name] === ''} />
-        {name === 'name_fa' ? 'Use English for the Persian display name' : 'Hide this description'}
+        {name === 'name_fa' ? tr('catalog:use_english_for_the_persian_display_name') : tr('catalog:hide_this_description')}
       </label>}
     </div>)}
   </fieldset>
@@ -137,6 +157,7 @@ function displayData(form: FormData, template: boolean) {
 function CreateForm({ prefix, currency, template, onCreated }: {
   prefix: string; currency: Currency; template?: Template; onCreated: (row: Offering) => void
 }) {
+  useTranslation()
   const { mutate, busy } = useSession()
   const attempt = useRef<{ body: string; key: string } | undefined>(undefined)
   const [error, setError] = useState('')
@@ -165,45 +186,47 @@ function CreateForm({ prefix, currency, template, onCreated }: {
     } catch (failure) { setError(catalogError(failure)) }
   }
   return <form onSubmit={(event) => void submit(event)}>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
     <TextInputs template={Boolean(template)} />
     <MoneyInput currency={currency} />
-    <MinutesInput name="duration_minutes" label="Duration (minutes)" min={1} max={720}
+    <MinutesInput name="duration_minutes" label={tr('catalog:duration_minutes')} min={1} max={720}
       initial={template?.suggested_duration_minutes ?? undefined} />
-    <MinutesInput name="buffer_before_minutes" label="Preparation (minutes)" max={180} initial={0} />
-    <MinutesInput name="buffer_after_minutes" label="Recovery (minutes)" max={180} initial={0} />
-    <label><input type="checkbox" name="is_active" /> Activate this offering</label>
-    <button disabled={busy}>Save new offering</button>
+    <MinutesInput name="buffer_before_minutes" label={tr('catalog:preparation_minutes')} max={180} initial={0} />
+    <MinutesInput name="buffer_after_minutes" label={tr('catalog:recovery_minutes')} max={180} initial={0} />
+    <label><input type="checkbox" name="is_active" /> {tr('catalog:activate_this_offering')}</label>
+    <button disabled={busy}>{tr('catalog:save_new_offering')}</button>
   </form>
 }
 
 function TemplatePicker({ prefix, select }: { prefix: string; select: (template: Template) => void }) {
+  useTranslation()
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState('recommended')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const params = new URLSearchParams({ search: submittedSearch, scope, lang: language() })
   return <section>
-    <h3>Choose a template</h3>
+    <h3>{tr('catalog:choose_a_template')}</h3>
     <form onSubmit={(event) => { event.preventDefault(); setSubmittedSearch(search) }}>
-      <label>Search templates<input value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /></label>
-      <label>Template scope<select value={scope} onChange={(event) => setScope(event.target.value)}>
-        <option value="recommended">Recommended</option><option value="all">All active templates</option>
+      <label>{tr('catalog:search_templates')}<input value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} /></label>
+      <label>{tr('catalog:template_scope')}<select value={scope} onChange={(event) => setScope(event.target.value)}>
+        <option value="recommended">{tr('catalog:recommended')}</option><option value="all">{tr('catalog:all_active_templates')}</option>
       </select></label>
-      <button>Search</button>
+      <button>{tr('catalog:search')}</button>
     </form>
-    <TemplateResults key={String(params)} path={prefix + 'me/templates/?' + params} select={select} />
+    <TemplateResults path={prefix + 'me/templates/?' + params} select={select} />
   </section>
 }
 
 function TemplateResults({ path, select }: { path: string; select: (template: Template) => void }) {
+  useTranslation()
   const { page, error, move } = useCatalogPage<Template>(path)
-  if (error) return <p role="alert">{error}</p>
-  if (!page) return <p role="status">Loading templates…</p>
+  if (error) return <p role="alert">{feedback(apiFeedback(error))}</p>
+  if (!page) return <p role="status">{tr('catalog:loading_templates')}</p>
   return <>
-    {page.results.length === 0 && <p>No templates match. Try all active templates or create a custom service.</p>}
+    {page.results.length === 0 && <p>{tr('catalog:no_templates_match_try_all_active_templates_or')}</p>}
     <ul className="tenant-list">{page.results.map((item) => <li key={item.slug}>
       <button type="button" disabled={Boolean(item.existing_offering_id)} onClick={() => select(item)}>{item.display_name}</button>
-      {item.existing_offering_id && <span>Already configured</span>}
+      {item.existing_offering_id && <span>{tr('catalog:already_configured')}</span>}
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
   </>
@@ -213,6 +236,7 @@ function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSave
   initial: Offering; prefix: string; currency: Currency; ownerOverride: boolean
   reload: () => Promise<Offering>; onSaved: (row: Offering) => void
 }) {
+  useTranslation()
   const { mutate, busy } = useSession()
   const formRef = useRef<HTMLFormElement>(null)
   const [current, setCurrent] = useState(initial)
@@ -269,7 +293,7 @@ function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSave
       setCurrent(row)
       refreshInputs(row, activation)
       onSaved(row)
-      setNotice('Changes saved.')
+      setNotice(tr('catalog:changes_saved'))
     } catch (failure) {
       if (failure instanceof AuthApiError && failure.code === 'stale_revision') setStale(true)
       setError(catalogError(failure))
@@ -282,7 +306,7 @@ function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSave
       setCurrent(latest)
       refreshInputs(latest, true)
       setStale(false); setError('')
-      setNotice('Latest values loaded. Your unsaved inputs are still in the form.')
+      setNotice(tr('catalog:latest_values_loaded_your_unsaved_inputs_are_still'))
     } catch (failure) { setError(catalogError(failure)) }
   }
 
@@ -293,33 +317,34 @@ function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSave
     for (const [field, value] of Object.entries(data)) {
       if (value === previous[field]) delete data[field]
     }
-    if (!Object.keys(data).length) { setNotice('No changes to save.'); return }
+    if (!Object.keys(data).length) { setNotice(tr('catalog:no_changes_to_save')); return }
     void save(data)
   }
 
   return <>
     <TermsHint row={current} />
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {stale && <button type="button" disabled={busy} onClick={() => void loadCurrent()}>Load latest values</button>}
+    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
+    {notice && <p role="status">{feedback(apiFeedback(notice))}</p>}
+    {stale && <button type="button" disabled={busy} onClick={() => void loadCurrent()}>{tr('catalog:load_latest_values')}</button>}
     <form ref={formRef} onSubmit={submit}>
       {personal && <TextInputs template={template} current={template ? initial.overrides : initial.base_text} inherited={initial.base_text} />}
       <MoneyInput currency={currency} initial={initial.price_amount} />
-      <MinutesInput name="duration_minutes" label="Duration (minutes)" min={1} max={720} initial={initial.duration_minutes} />
+      <MinutesInput name="duration_minutes" label={tr('catalog:duration_minutes')} min={1} max={720} initial={initial.duration_minutes} />
       {personal && <>
-        <MinutesInput name="buffer_before_minutes" label="Preparation (minutes)" max={180} initial={initial.buffer_before_minutes} />
-        <MinutesInput name="buffer_after_minutes" label="Recovery (minutes)" max={180} initial={initial.buffer_after_minutes} />
+        <MinutesInput name="buffer_before_minutes" label={tr('catalog:preparation_minutes')} max={180} initial={initial.buffer_before_minutes} />
+        <MinutesInput name="buffer_after_minutes" label={tr('catalog:recovery_minutes')} max={180} initial={initial.buffer_after_minutes} />
       </>}
       <div className="tenant-actions">
-        <button disabled={busy || stale}>{personal ? 'Save offering' : 'Save price and duration'}</button>
+        <button disabled={busy || stale}>{personal ? tr('catalog:save_offering') : tr('catalog:save_price_and_duration')}</button>
         {personal && <button type="button" disabled={busy || stale}
-          onClick={() => void save({ is_active: !current.is_active }, true)}>{current.is_active ? 'Deactivate offering' : 'Activate offering'}</button>}
+          onClick={() => void save({ is_active: !current.is_active }, true)}>{current.is_active ? tr('catalog:deactivate_offering') : tr('catalog:activate_offering')}</button>}
       </div>
     </form>
   </>
 }
 
 export function MyServices({ tenantId, providerEnabled }: { tenantId: string; providerEnabled: boolean }) {
+  useTranslation()
   const prefix = '/api/v1/tenants/' + tenantId + '/catalog/'
   const { page, error, move, setPage } = useCatalogPage<Offering>(prefix + 'me/offerings/')
   const [configuration, setConfiguration] = useState<Configuration>()
@@ -336,34 +361,34 @@ export function MyServices({ tenantId, providerEnabled }: { tenantId: string; pr
   const currency = configuration?.currency
 
   function created(row: Offering) {
-    setCreating(undefined); setNotice('Offering saved.'); setEditing(row)
+    setCreating(undefined); setNotice(tr('catalog:offering_saved')); setEditing(row)
     void move(prefix + 'me/offerings/')
   }
 
   return <section>
-    <h2>My Services</h2>
-    <p>Service setup is optional. {providerEnabled ? 'Your provider eligibility is enabled.' : 'Your provider eligibility is disabled. You can still configure offerings.'} Appointment scheduling is unavailable.</p>
-    {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert">{error}</p>}
-    {currencyError && <p role="alert">{currencyError}</p>}
-    {!configuration && !currencyError && <p role="status">Loading currency…</p>}
-    {configuration && !currency && <p>The owner must set the operational currency before an offering can be saved.</p>}
-    <button type="button" onClick={() => void loadCurrency()}>Refresh currency</button>
-    {currency && <button type="button" onClick={() => { setCreating('custom'); setEditing(undefined) }}>Add custom service</button>}
+    <h2>{tr('catalog:my_services')}</h2>
+    <p>{tr('catalog:service_setup_is_optional')} {providerEnabled ? tr('catalog:your_provider_eligibility_is_enabled') : tr('catalog:your_provider_eligibility_is_disabled_you_can_still')} {tr('catalog:appointment_scheduling_is_unavailable')}</p>
+    {notice && <p role="status">{feedback(apiFeedback(notice))}</p>}
+    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
+    {currencyError && <p role="alert">{feedback(apiFeedback(currencyError))}</p>}
+    {!configuration && !currencyError && <p role="status">{tr('catalog:loading_currency')}</p>}
+    {configuration && !currency && <p>{tr('catalog:the_owner_must_set_the_operational_currency_before')}</p>}
+    <button type="button" onClick={() => void loadCurrency()}>{tr('catalog:refresh_currency')}</button>
+    {currency && <button type="button" onClick={() => { setCreating('custom'); setEditing(undefined) }}>{tr('catalog:add_custom_service')}</button>}
     {creating && currency && <section>
-      <h3>{creating === 'custom' ? 'New custom service' : creating.display_name}</h3>
+      <h3>{creating === 'custom' ? tr('catalog:new_custom_service') : creating.display_name}</h3>
       <CreateForm key={(creating === 'custom' ? creating : creating.slug) + currency.code} prefix={prefix} currency={currency} template={creating === 'custom' ? undefined : creating} onCreated={created} />
     </section>}
     <TemplatePicker prefix={prefix} select={(template) => { setCreating(template); setEditing(undefined) }} />
-    <h3>Your offerings</h3>
-    {!page && !error && <p role="status">Loading offerings…</p>}
-    {page?.results.length === 0 && <p>You have no configured offerings.</p>}
+    <h3>{tr('catalog:your_offerings')}</h3>
+    {!page && !error && <p role="status">{tr('catalog:loading_offerings')}</p>}
+    {page?.results.length === 0 && <p>{tr('catalog:you_have_no_configured_offerings')}</p>}
     <ul className="tenant-list">{page?.results.map((row) => <li key={row.id}>
-      <strong>{row.name}</strong><TermsHint row={row} />
-      <button type="button" onClick={() => { setEditing(row); setCreating(undefined) }}>Edit {row.name}</button>
+      <strong><bdi>{offeringName(row)}</bdi></strong><TermsHint row={row} />
+      <button type="button" onClick={() => { setEditing(row); setCreating(undefined) }}>{tr('catalog:edit_service', { name: isolated(offeringName(row)) })}</button>
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
-    {editing && currency && <section><h3>Edit {editing.name}</h3>
+    {editing && currency && <section><h3>{tr('catalog:edit_service', { name: isolated(offeringName(editing)) })}</h3>
       <EditOffering key={editing.id} initial={editing} prefix={prefix} currency={currency} ownerOverride={false}
         reload={() => get<Offering>(prefix + 'me/offerings/' + editing.id + '/')}
         onSaved={(row) => setPage((old) => old && { ...old, results: old.results.map((item) => item.id === row.id ? row : item) })} />
@@ -372,6 +397,7 @@ export function MyServices({ tenantId, providerEnabled }: { tenantId: string; pr
 }
 
 function CurrencyForm({ prefix, onChanged }: { prefix: string; onChanged: () => void }) {
+  useTranslation()
   const { mutate, busy } = useSession()
   const [data, setData] = useState<Configuration>()
   const [error, setError] = useState('')
@@ -392,7 +418,7 @@ function CurrencyForm({ prefix, onChanged }: { prefix: string; onChanged: () => 
       setData(await mutate((api) => api.tenantRequest<Configuration>(path, {
         method: 'PUT', body: { code }, revision: data.revision,
       })))
-      setNotice('Operational currency saved.')
+      setNotice(tr('catalog:operational_currency_saved'))
       onChanged()
     } catch (failure) {
       setError(catalogError(failure))
@@ -402,18 +428,18 @@ function CurrencyForm({ prefix, onChanged }: { prefix: string; onChanged: () => 
     }
   }
   return <section>
-    <h3>Operational currency</h3>
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {!data && !error && <p role="status">Loading currency…</p>}
-    {data?.locked && <p>{data.currency?.code} is locked because this business has offerings.</p>}
+    <h3>{tr('catalog:operational_currency')}</h3>
+    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
+    {notice && <p role="status">{feedback(apiFeedback(notice))}</p>}
+    {!data && !error && <p role="status">{tr('catalog:loading_currency')}</p>}
+    {data?.locked && <p>{tr('catalog:currency_locked_detail', { currency: isolated(data.currency?.code ?? '') })}</p>}
     {data && !data.locked && <form onSubmit={(event) => void save(event)}>
-      <p>The currency locks after the first offering is saved.</p>
-      <label>Currency<select name="code" required defaultValue={data.currency?.code ?? ''}>
-        <option value="">Choose a currency</option>
+      <p>{tr('catalog:the_currency_locks_after_the_first_offering_is')}</p>
+      <label>{tr('catalog:currency')}<select name="code" required defaultValue={data.currency?.code ?? ''}>
+        <option value="">{tr('catalog:choose_a_currency')}</option>
         {data.supported_currencies.map((item) => <option key={item.code} value={item.code}>{item.code}</option>)}
       </select></label>
-      <button disabled={busy}>Set currency</button>
+      <button disabled={busy}>{tr('catalog:set_currency')}</button>
     </form>}
   </section>
 }
@@ -422,6 +448,7 @@ export function ProviderServices({ tenantId, memberId, canOverride, canSetCurren
   tenantId: string; memberId: string; canOverride: boolean
   canSetCurrency: boolean; onCurrencyChanged: () => void
 }) {
+  useTranslation()
   const prefix = '/api/v1/tenants/' + tenantId + '/catalog/'
   const { page, error, move, setPage } = useCatalogPage<Offering>(prefix + 'providers/offerings/')
   const [editing, setEditing] = useState<Offering>()
@@ -445,22 +472,22 @@ export function ProviderServices({ tenantId, memberId, canOverride, canSetCurren
     throw new AuthApiError('not_found', 404)
   }
   function providerName(row: Offering) {
-    return row.provider_display_name?.trim() || 'Provider ' + row.provider_id.slice(0, 8)
+    return row.provider_display_name?.trim() || tr('catalog:provider_label', { reference: isolated(row.provider_id.slice(0, 8)) })
   }
   return <section>
-    <h2>Provider Services</h2>
+    <h2>{tr('catalog:provider_services')}</h2>
     {canSetCurrency && <CurrencyForm prefix={prefix} onChanged={onCurrencyChanged} />}
-    {currencyError && <p role="alert">{currencyError}</p>}
-    {error && <p role="alert">{error}</p>}
-    {!page && !error && <p role="status">Loading provider offerings…</p>}
-    {page?.results.length === 0 && <p>No provider offerings are configured.</p>}
+    {currencyError && <p role="alert">{feedback(apiFeedback(currencyError))}</p>}
+    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
+    {!page && !error && <p role="status">{tr('catalog:loading_provider_offerings')}</p>}
+    {page?.results.length === 0 && <p>{tr('catalog:no_provider_offerings_are_configured')}</p>}
     <ul className="tenant-list">{page?.results.map((row) => <li key={row.id}>
-      <strong>{row.name} · {providerName(row)}</strong><TermsHint row={row} />
+      <strong>{language() === 'en' ? offeringName(row) : isolated(offeringName(row))} · {providerName(row)}</strong><TermsHint row={row} />
       {canOverride && row.provider_id !== memberId && row.provider_membership_status === 'ACTIVE' &&
-        <button type="button" onClick={() => setEditing(row)}>Edit price or duration for {row.name}</button>}
+        <button type="button" onClick={() => setEditing(row)}>{tr('catalog:edit_terms', { name: isolated(offeringName(row)) })}</button>}
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
-    {editing && configuration?.currency && <section><h3>Edit price or duration for {editing.name} · {providerName(editing)}</h3>
+    {editing && configuration?.currency && <section><h3>{tr('catalog:edit_terms', { name: isolated(offeringName(editing)) })} · {providerName(editing)}</h3>
       <EditOffering key={editing.id} initial={editing} prefix={prefix} currency={configuration.currency} ownerOverride
         reload={() => reload(editing)}
         onSaved={(row) => setPage((old) => old && { ...old, results: old.results.map((item) => item.id === row.id ? row : item) })} />
@@ -469,47 +496,51 @@ export function ProviderServices({ tenantId, memberId, canOverride, canSetCurren
 }
 
 function PublicServiceList({ path, stale }: { path: string; stale: () => void }) {
+  useTranslation()
   const { page, error, move } = useCatalogPage<PublicOffering>(path)
-  if (error) return <p role="alert">{error} <button type="button" onClick={stale}>Refresh providers</button></p>
-  if (!page) return <p role="status">Loading services…</p>
+  if (error) return <p role="alert">{feedback(apiFeedback(error))} <button type="button" onClick={stale}>{tr('catalog:refresh_providers')}</button></p>
+  if (!page) return <p role="status">{tr('catalog:loading_services')}</p>
   return <>
-    {page.results.length === 0 && <p>This provider currently has no public offerings.</p>}
+    {page.results.length === 0 && <p>{tr('catalog:this_provider_currently_has_no_public_offerings')}</p>}
     <ul className="tenant-list">{page.results.map((row) => <li key={row.id}>
-      <strong>{row.name}</strong>
-      {row.description && <p>{row.description}</p>}
-      <span>{row.price_amount} {row.currency} · {row.duration_minutes} min</span>
+      <strong><bdi>{row.name}</bdi></strong>
+      {row.description && <p dir="auto">{row.description}</p>}
+      <span>{isolated(formatAmount(row.price_amount))} {isolated(row.currency)} · {minutes(row.duration_minutes)}</span>
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
   </>
 }
 
 function ProviderMenu({ tenantId, refresh }: { tenantId: string; refresh: () => void }) {
+  useTranslation()
   const prefix = '/api/v1/tenants/public/' + tenantId + '/providers/'
   const lang = language()
   const { page, error, move } = useCatalogPage<Provider>(prefix + '?lang=' + lang)
   const [selected, setSelected] = useState<Provider>()
+  const currentProvider = page?.results.find((provider) => provider.id === selected?.id)
   return <>
-    {error && <p role="alert">{error}</p>}
-    {!page && !error && <p role="status">Loading providers…</p>}
-    {page?.results.length === 0 && <p>This business has no public service providers.</p>}
+    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
+    {!page && !error && <p role="status">{tr('catalog:loading_providers')}</p>}
+    {page?.results.length === 0 && <p>{tr('catalog:this_business_has_no_public_service_providers')}</p>}
     <ul className="tenant-list">{page?.results.map((provider) => <li key={provider.id}>
-      <button type="button" aria-pressed={selected?.id === provider.id} onClick={() => setSelected(provider)}>{provider.display_name}</button>
-      {provider.biography && <p>{provider.biography}</p>}
-      {provider.professions.length > 0 && <span>{provider.professions.map((item) => item.display_name).join(', ')}</span>}
+      <button type="button" aria-pressed={selected?.id === provider.id} onClick={() => setSelected(provider)}><bdi>{provider.display_name}</bdi></button>
+      {provider.biography && <p dir="auto">{provider.biography}</p>}
+      {provider.professions.length > 0 && <span>{formatList(provider.professions.map((item) => isolated(item.display_name)))}</span>}
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
-    {selected && <section><h2>Services from {selected.display_name}</h2>
+    {selected && <section><h2>{tr('catalog:services_from', { name: isolated(currentProvider?.display_name ?? selected.display_name) })}</h2>
       <PublicServiceList key={selected.id} path={prefix + selected.id + '/services/?lang=' + lang} stale={refresh} />
     </section>}
   </>
 }
 
 export function PublicServiceMenu() {
+  useTranslation()
   const { tenantId } = useParams()
   const [load, setLoad] = useState(0)
   if (!tenantId) return null
-  return <main className="tenant-shell"><h1>Service menu</h1>
-    <p>Choose a provider to see their services, prices, and durations.</p>
+  return <main className="tenant-shell"><h1>{tr('catalog:service_menu')}</h1>
+    <p>{tr('catalog:choose_a_provider_to_see_their_services_prices')}</p>
     <ProviderMenu key={tenantId + String(load)} tenantId={tenantId} refresh={() => setLoad((current) => current + 1)} />
   </main>
 }

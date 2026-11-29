@@ -1,3 +1,4 @@
+import { language } from '../../../i18n'
 import type { AccountProfile, AuthSession, FlowReceipt, ProofReceipt, QueuedReceipt, RecoveryContact, RecoveryOptions, VerificationContact } from './types'
 import { authAvailability } from '../availability'
 
@@ -23,6 +24,8 @@ export class AuthApiError extends Error {
     readonly status = 0,
     readonly retryAfter?: number,
     readonly fields: Record<string, string[]> = {},
+    readonly wireMessage?: string,
+    readonly fieldMessages: Record<string, string[]> = {},
   ) {
     super(code)
   }
@@ -37,12 +40,12 @@ function requirePhoneOtp(forPhone: boolean) {
 function readError(response: Response, body: unknown) {
   const error = object(object(body)?.error)
   const fields: Record<string, string[]> = Object.create(null)
+  const messages: Record<string, string[]> = Object.create(null)
   for (const [field, issues] of Object.entries(object(error?.fields) ?? {})) {
     if (Array.isArray(issues)) {
-      fields[field] = issues.flatMap((issue: unknown) => {
-        const code = object(issue)?.code
-        return typeof code === 'string' ? [code] : []
-      })
+      const valid = issues.map(object).filter((issue) => typeof issue?.code === 'string')
+      fields[field] = valid.map((issue) => issue!.code as string)
+      messages[field] = valid.map((issue) => typeof issue!.message === 'string' ? issue!.message : '')
     }
   }
   return new AuthApiError(
@@ -50,6 +53,8 @@ function readError(response: Response, body: unknown) {
     response.status,
     retryAfter(response.headers.get('Retry-After')),
     fields,
+    typeof error?.message === 'string' ? error.message : undefined,
+    messages,
   )
 }
 
@@ -102,6 +107,7 @@ export class AuthClient {
 
   private async request(path: string, expected: number, post?: object): Promise<unknown> {
     let response: Response
+    const locale = language()
     try {
       response = await fetch(accountPrefix + path + '/', {
         method: post === undefined ? 'GET' : 'POST',
@@ -109,9 +115,10 @@ export class AuthClient {
         cache: 'no-store',
         redirect: 'error',
         headers: post === undefined
-          ? { Accept: 'application/json' }
+          ? { Accept: 'application/json', 'Accept-Language': locale }
           : {
               Accept: 'application/json',
+              'Accept-Language': locale,
               'Content-Type': 'application/json',
               'X-CSRFToken': this.csrfToken ?? '',
             },
@@ -149,8 +156,9 @@ export class AuthClient {
       options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
     ))) throw new AuthApiError('invalid_request')
 
+    const locale = language()
     const send = async () => {
-      const headers: Record<string, string> = { Accept: 'application/json' }
+      const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': locale }
       if (options.method) headers['X-CSRFToken'] = this.csrfToken ?? ''
       if (options.revision !== undefined) headers['If-Match'] = '"' + options.revision + '"'
       if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
@@ -215,11 +223,11 @@ export class AuthClient {
 
   async startPhone(phone_number: string) {
     requirePhoneOtp(true)
-    return flowReceipt(await this.post('auth/phone/start', 202, { phone_number, locale: 'en' }))
+    return flowReceipt(await this.post('auth/phone/start', 202, { phone_number, locale: language() }))
   }
 
   async startRecovery(contact: RecoveryContact) {
-    return flowReceipt(await this.post('auth/password/recovery/start', 202, { ...contact, locale: 'en' }))
+    return flowReceipt(await this.post('auth/password/recovery/start', 202, { ...contact, locale: language() }))
   }
 
   async verify(flow: Exclude<VerificationContact, { kind: 'recovery' }>, receipt: FlowReceipt, code: string) {
@@ -262,7 +270,7 @@ export class AuthClient {
   }
 
   async startEmailOwnership(current_password: string) {
-    return queuedReceipt(await this.post('me/email/ownership/start', 202, { current_password }))
+    return queuedReceipt(await this.post('me/email/ownership/start', 202, { current_password, locale: language() }))
   }
 
   async resendEmailOwnership(challenge_id: string) {
@@ -274,7 +282,7 @@ export class AuthClient {
   }
 
   async startFirstPassword() {
-    return queuedReceipt(await this.post('me/reauth/phone/start', 202, { purpose: 'set_password' }))
+    return queuedReceipt(await this.post('me/reauth/phone/start', 202, { purpose: 'set_password', locale: language() }))
   }
 
   async resendFirstPassword(challenge_id: string) {

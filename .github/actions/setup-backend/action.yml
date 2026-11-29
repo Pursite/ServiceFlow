@@ -13,6 +13,11 @@ runs:
         python -m pip check
     - shell: bash
       run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends gettext
+        msgfmt --check -o backend/locale/fa/LC_MESSAGES/django.mo backend/locale/fa/LC_MESSAGES/django.po
+    - shell: bash
+      run: |
         if [[ -e .env || -L .env ]]; then
           echo "The CI checkout must not contain a local .env." >&2
           exit 1

@@ -130,3 +130,8 @@ saving. CODEOWNERS routes reviews and does not configure enforcement.
 Use the separate [release candidate workflow](release.md) after a successful
 push CI run. It produces a source candidate and provenance metadata.
 Production deployment requires a separate infrastructure and approval design.
+
+Backend CI compiles the Persian catalog with GNU gettext. The static job checks
+the source inventory, placeholders, and generated frontend API message
+registry. The frontend job checks locale keys and interpolation before
+building the SPA and packaging font assets.

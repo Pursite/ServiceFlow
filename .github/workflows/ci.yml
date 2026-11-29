@@ -38,6 +38,7 @@ jobs:
           python backend/manage.py check
           python backend/manage.py spectacular --validate --fail-on-warn >/dev/null
           python scripts/ci/check-repository.py
+          python scripts/ci/check-localizations.py
       - run: |
           bash scripts/ci/install-tool.sh actionlint
           "$RUNNER_TEMP/ci-tools/actionlint" -color
@@ -127,6 +128,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run check:i18n
       - run: npm test
       - run: npm run build
 

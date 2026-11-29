@@ -60,3 +60,11 @@ hosts and mount Admin only on its own host. Serve the public SPA and API
 on the same origin. Keep cookie domains unset and trusted origins explicit.
 The trusted reverse proxy must remove or overwrite client-supplied forwarded
 HTTPS headers before passing the request to Django.
+
+## Delivery language
+
+The browser supplies its selected language for new verification and recovery
+flows. Resends retain the locale stored with the original flow. Security
+notices use the request locale. Provider-approved SMS templates remain a
+per-purpose and per-locale configuration requirement. See the
+[language contract](../architecture/internationalization.md#language-selection).

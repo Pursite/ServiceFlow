@@ -1,0 +1,7 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block branding %}
+  {{ block.super }}
+  {% get_current_language as language %}
+  {% include "language_switcher.html" with language=language language_next=request.get_full_path %}
+{% endblock %}
