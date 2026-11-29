@@ -202,3 +202,5 @@ target identity, protected references, and backups before any geographic
 publication or pruning. Keep coordinate deletion separately authorized.
 Never log raw owner identifiers or use real values in tests. See the
 [cutover runbook](docs/engineering/iran-locations-cutover.md).
+
+Use the release-bound cleanup command for reviewed geographic pruning. Resume an approved run with its original fingerprint and backup reference. Preserve the geographic revision and protected-reference checks.

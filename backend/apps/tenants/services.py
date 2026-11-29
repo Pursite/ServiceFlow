@@ -47,6 +47,7 @@ OWNER = (Role.OWNER,)
 OPERATORS = (Role.OWNER, Role.MANAGER)
 ALL_ROLES = tuple(Role.values)
 AUDIT_FIELDS = {
+    "geographic_publication_withdrawn": ("release",),
     "service_currency_changed": ("previous", "current"),
     "service_offering_created": ("service_id", "provider_id", "kind"),
     "service_offering_updated": ("service_id", "provider_id", "fields", "changes"),
@@ -290,6 +291,27 @@ def locked_geography(region_id, city_id):
         return lock_city_hierarchy(city_id=city_id, country_id=IRAN, region_id=region_id)
     except InvalidSelection:
         fail("invalid_location", 400)
+
+
+def lock_geographic_publication_tenants():
+    # Workspace writers and moderation lock the tenant before locking geography.
+    return list(Tenant.objects.select_for_update().order_by("pk").values_list("pk", flat=True))
+
+
+def withdraw_invalid_geographic_publications(locked_ids, release):
+    tenants = Tenant.objects.filter(
+        pk__in=locked_ids, status__in=(TenantStatus.APPROVED, TenantStatus.PENDING_REVIEW)
+    ).order_by("pk")
+    for tenant in tenants.iterator():
+        location = location_for(tenant)
+        if location and location_matches(location):
+            continue
+        if location and location.address_confirmed_at is not None:
+            location.address_confirmed_at = None
+            location.save(update_fields=("address_confirmed_at", "updated_at"))
+        save_workspace(
+            tenant, None, "geographic_publication_withdrawn", public=True, release=release
+        )
 
 
 def change_location(tenant, actor, data):

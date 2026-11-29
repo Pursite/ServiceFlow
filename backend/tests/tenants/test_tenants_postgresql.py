@@ -83,7 +83,7 @@ def geography():
     return country, region, city, fallback, category
 
 
-def setup_business(client, geography, *, mode="TEAM"):
+def prepare_business(client, geography, *, mode="TEAM", legal_details=None):
     country, region, city, _, category = geography
     item, etag = draft(client)
     base = item["id"] + "/"
@@ -123,12 +123,17 @@ def setup_business(client, geography, *, mode="TEAM"):
         client,
         "put",
         base + "legal-details/",
-        {"legal_type": "NATURAL_PERSON"},
+        legal_details or {"legal_type": "NATURAL_PERSON"},
         etag=location["ETag"],
     )
     assert legal.status_code == 200, legal.content
+    return item, legal["ETag"]
+
+
+def setup_business(client, geography, *, mode="TEAM"):
+    item, etag = prepare_business(client, geography, mode=mode)
     approve_owner(Tenant.objects.get(pk=item["id"]))
-    done = write(client, "post", base + "registration/complete/", etag=legal["ETag"])
+    done = write(client, "post", item["id"] + "/registration/complete/", etag=etag)
     assert done.status_code == 200, done.content
     return done.json(), done.headers["ETag"]
 

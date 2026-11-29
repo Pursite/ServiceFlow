@@ -7,3 +7,5 @@ Public selectors and transactional preference and business-address writes check 
 The default operational timezone for a new address is `Asia/Tehran`. Language and geographic selection remain independent. Persian search folds Arabic and Persian Yeh and Kaf, whitespace, and half-spaces. English search is case-insensitive. Localized names are selected without altering stored identities. English names come from a separately reviewed supplement with explicit provenance and fall back to the Persian canonical value in legacy representations.
 
 See the [dataset and cutover runbook](../engineering/iran-locations-cutover.md) and [API contract](../api/locations.md).
+
+Publication withdraws geographically invalid businesses within the catalog transaction. The separate cleanup command persists a release-bound primary-key checkpoint and checks a transactional geography revision, so a resumed run stops if geographic tables changed outside that run.

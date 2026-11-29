@@ -71,14 +71,31 @@ IRAN_CATALOG_PUBLICATION_ENABLED=true .venv/bin/python backend/manage.py import_
   --backup-reference '<reviewed-backup-reference>'
 ```
 
-5. Confirm 1 selectable country, 31 provinces, 1,481 cities, stable mapped IDs, and unavailable retired references before deploying traffic. Expect existing businesses without current approved owner details or confirmed Iranian addresses to require remediation before going public. Accepted memberships persist. Use the onboarding workflow for reconfirmation.
-6. Pruning is a separate owner-authorized operation. Each transaction removes at most one bounded batch of unreferenced cities, then orphaned regions and countries when appropriate. Generate and review a new report for each bounded call. Keep protected rows and historical import records.
+5. Confirm 1 selectable country, 31 provinces, 1,481 cities, stable mapped IDs, and unavailable retired references before deploying traffic. Expect existing businesses without current approved owner details or confirmed Iranian addresses to require remediation before going public. The publish transaction moves geographically affected approved and pending-review tenants to DRAFT, clears any invalid address confirmation, and audits the revision change. Accepted memberships and pending invitations persist. Publication and recipient invitations stay hidden until reconfirmation and explicit moderation.
+6. Pruning requires one approval for a complete bounded plan. Review Locations
+   migration `0004_iran_cleanup_checkpoint` before authorizing its application
+   on the target. It adds checkpoint tables and lightweight statement triggers
+   for geographic writes. It does not alter existing geographic rows.
 
 ```bash
-.venv/bin/python backend/manage.py import_iran_locations --source-dir /secure/iran-v3.1.2 --operation prune --batch-size 5000
-IRAN_CATALOG_PUBLICATION_ENABLED=true .venv/bin/python backend/manage.py import_iran_locations \
-  --source-dir /secure/iran-v3.1.2 --operation prune --batch-size 5000 \
-  --apply --approve-fingerprint '<reviewed-fingerprint>' --backup-reference '<reviewed-backup-reference>'
+SERVICEFLOW_ENV=development .venv/bin/python backend/manage.py cleanup_iran_locations --batch-size 10000
+SERVICEFLOW_ENV=development IRAN_CATALOG_PUBLICATION_ENABLED=true .venv/bin/python backend/manage.py cleanup_iran_locations \
+  --batch-size 10000 --apply --approve-fingerprint '<approved-cleanup-fingerprint>' \
+  --backup-reference '<reviewed-backup-reference>'
 ```
+
+The cleanup report binds the approved upper bounds per table, reviewed
+references, target identity, active release, and geographic change counter.
+Once started, re-run the same command to resume from its committed
+checkpoint. Use `--max-batches` to pause after a chosen number of
+transactions. The command scans primary-key ranges, deletes at most 10,000
+rows per transaction, and rechecks foreign-key definitions, release,
+target, geography revision, and live references. An unexpected geographic
+change or database dependency invalidates the plan. Review a fresh plan
+after resolving the cause. A reference that appears before a batch is
+retained. A concurrent reference conflict rolls back that batch. On
+completion, compare actual deletion counts and retained references with the
+approved plan. Use ordinary ANALYZE or VACUUM only under the approved
+maintenance policy. PostgreSQL may reuse freed space without shrinking files.
 
 A failed publication rolls back atomically. An interrupted prune retains already committed batches. After an unexpected successful cutover, quiesce writes again, disable publication, and follow the approved restore procedure. Avoid a blanket restore over new business writes. Review point-in-time recovery or selective restoration on a separate authorized recovery target first. Keep schema and data rollback independent. Coordinate values dropped by migration 0004 require the backup for recovery.

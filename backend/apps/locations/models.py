@@ -266,3 +266,20 @@ class UserLocationPreference(models.Model):
     @property
     def is_available(self):
         return self.city.is_available
+
+
+class IranCleanupRun(models.Model):
+    fingerprint = models.CharField(max_length=64, primary_key=True)
+    plan = models.JSONField()
+    backup_reference = models.CharField(max_length=512)
+    epoch = models.PositiveBigIntegerField()
+    phase = models.PositiveSmallIntegerField(default=0)
+    checkpoint = models.CharField(max_length=36, blank=True, default="")
+    deleted = models.JSONField(default=dict)
+
+
+class IranGeographyEpoch(models.Model):
+    """A transactional change counter for the three geographic tables."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    revision = models.PositiveBigIntegerField(default=0)
