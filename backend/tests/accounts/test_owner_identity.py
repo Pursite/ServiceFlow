@@ -1,3 +1,4 @@
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +10,7 @@ from apps.common.iran_identifiers import national_id
 from apps.tenants import services
 from apps.tenants.models import Membership, Role, Tenant, TenantStatus
 from django.test import Client
+from django.utils import timezone
 from tests.tenants.test_tenants_postgresql import (
     account,
     draft,
@@ -21,8 +23,7 @@ from tests.tenants.test_tenants_postgresql import geography as geography
 URL = "/api/v1/account/me/owner-identity/"
 
 
-def synthetic_id():
-    value = "012345678"
+def synthetic_id(value="012345678"):
     remainder = (
         sum(int(digit) * weight for digit, weight in zip(value, range(10, 1, -1), strict=True)) % 11
     )
@@ -154,7 +155,8 @@ def test_synthetic_business_onboarding_keeps_private_identifiers_out_of_public_m
 
     settings.PHONE_OWNERSHIP_HMAC_KEY = b"I" * 32
     settings.NOTIFICATIONS_DISPATCH_ENABLED = False
-    browser = public_session(account())
+    owner = account()
+    browser = public_session(owner)
     enterprise = "00012345678"
     item, etag = prepare_business(
         browser,
@@ -171,18 +173,28 @@ def test_synthetic_business_onboarding_keeps_private_identifiers_out_of_public_m
     assert invitation.status_code == 201
     assert recipient.get("/api/v1/tenants/me/invitations/").json()["results"] == []
     assert invitation.json()[0]["delivery_status"] == "AWAITING_APPROVAL"
-    value = synthetic_id()
+    value = synthetic_id("012346578")
     identity_data = {"first_name": "Synthetic", "last_name": "Owner", "national_id": value}
     response = browser.put(URL, identity_data, content_type="application/json", HTTP_IF_MATCH='"0"')
     assert response.status_code == 200 and value.encode() not in response.content
     reviewer = User.objects.create(username="synthetic-reviewer", is_staff=True, is_superuser=True)
-    row = owner_identity.review(reviewer, response.wsgi_request.user.pk, 1, "approve")
+    rejected = owner_identity.review(reviewer, owner.pk, 1, "reject", reason="inconsistent")
+    assert rejected.status == OwnerIdentity.Status.REJECTED
+    assert write(browser, "post", prefix + "registration/complete/", etag=etag).status_code == 409
+    OwnerIdentity.objects.filter(pk=owner.pk).update(
+        submitted_at=timezone.now() - timedelta(minutes=1)
+    )
+    resubmitted = browser.put(
+        URL, identity_data, content_type="application/json", HTTP_IF_MATCH='"2"'
+    )
+    assert resubmitted.status_code == 200
+    row = owner_identity.review(reviewer, owner.pk, 3, "approve")
     assert row.status == OwnerIdentity.Status.APPROVED
     completed = write(browser, "post", prefix + "registration/complete/", etag=etag)
     assert completed.status_code == 200, completed.content
     currency = enable_currency(browser, prefix + "catalog/", completed["ETag"])
     assert currency.status_code == 200
-    offering = add_offering(browser, prefix + "catalog/", name_fa="خدمت آزمایشی")
+    offering = add_offering(browser, prefix + "catalog/", name_fa="خدمت آزمایشی", is_active=True)
     assert offering.status_code == 201, offering.content
     provider = completed.json()["membership_id"]
     assert (
