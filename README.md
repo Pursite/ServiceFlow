@@ -83,7 +83,7 @@ and `/app`. See the [frontend setup guide](frontend/README.md) for the Vite
 server, the Django proxy, and frontend checks.
 The [Locations API](docs/api/locations.md) defines country and city lookup and an
 optional customer preference. The worldwide dataset is loaded by an explicit
-[GeoNames import](docs/engineering/geonames-import.md) after schema application.
+[Iranian geographic catalog runbook](docs/engineering/iran-locations-cutover.md) after separate schema and data approval.
 Customers can register, sign in, and use their account without a location.
 
 The [Global Catalog API](docs/api/catalog.md) exposes platform-managed business
@@ -134,7 +134,7 @@ and isolated Redis processes. See the
 [architecture and schema gates](docs/architecture/accounts.md#notifications-outbox)
 before applying or running schema-dependent tests.
 
-The [Locations schema and testing guide](docs/architecture/locations.md#schema-review-and-testing)
+The [Locations schema and testing guide](docs/engineering/iran-locations-cutover.md#review-and-publish)
 covers forward migrations, isolated PostgreSQL tests, and demonstration data.
 
 Use authenticated, per-instance Redis probes from the
@@ -201,3 +201,8 @@ The website and SPA support Persian RTL and English LTR. Persian is the
 default web language. See the
 [internationalization guide](docs/architecture/internationalization.md) for the
 language contract, build tools, and translation workflow.
+
+
+Iranian geographic data and private owner-details collection each have an
+explicit deployment gate. See the [cutover runbook](docs/engineering/iran-locations-cutover.md)
+and [owner-details operations](docs/engineering/owner-identity.md).

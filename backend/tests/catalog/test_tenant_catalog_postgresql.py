@@ -13,7 +13,6 @@ from apps.catalog.models import (
 )
 from apps.catalog.tenant_selectors import public_provider_list
 from apps.tenants.models import (
-    BusinessLocation,
     Membership,
     Role,
     StaffProfile,
@@ -81,15 +80,10 @@ def template():
 
 
 def add_publishable_address(tenant, category):
-    from apps.locations.models import City, Country, Region
     from django.utils import timezone
+    from tests.tenants.iran_fixtures import add_ready_address
 
-    country = Country.objects.create(code="ZZ", name="Test country")
-    region = Region.objects.create(country=country, name="Test region")
-    city = City.objects.create(region=region, name="Test city")
-    BusinessLocation.objects.create(
-        tenant=tenant, city=city, region=region, address="1 Example Street"
-    )
+    add_ready_address(tenant)
     tenant.name = "Test salon"
     tenant.description = "Test business"
     tenant.contact_phone = "+12025550120"

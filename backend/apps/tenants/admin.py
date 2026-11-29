@@ -9,6 +9,7 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
 
+from apps.accounts.services.owner_identity import reviewer_allowed
 from apps.common.api_messages import api_message
 
 from . import media, services
@@ -146,6 +147,12 @@ class TenantAdmin(InspectionAdmin):
                 "form": form,
                 "can_moderate": can_moderate,
                 "location": services.location_for(tenant),
+                "legal": getattr(tenant, "legal_details", None)
+                if request.user.has_perm("tenants.view_tenantlegaldetails")
+                else None,
+                "owner_identity_status": services.identity_status(tenant)
+                if reviewer_allowed(request.user)
+                else None,
                 "images": tenant.images.filter(media_object__tenant=tenant),
             },
         )

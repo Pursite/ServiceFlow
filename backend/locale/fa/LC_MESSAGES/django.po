@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ServiceFlow\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 14:07+0000\n"
+"POT-Creation-Date: 2026-11-29 19:21+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0000\n"
 "Last-Translator: ServiceFlow contributors\n"
 "Language-Team: Persian\n"
@@ -11,6 +11,51 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Review submitted owner details"
+msgstr "بررسی اطلاعات ارسالی مالک"
+
+msgid "Enter a valid national ID."
+msgstr "کد ملی معتبری وارد کنید."
+
+msgid "Review the submitted owner details. Approval records a manual review of these details."
+msgstr "اطلاعات ارسالی مالک را بررسی کنید. تأیید به‌معنای ثبت نتیجه بررسی دستی این اطلاعات است."
+
+msgid "First name"
+msgstr "نام"
+
+msgid "Last name"
+msgstr "نام خانوادگی"
+
+msgid "Masked national ID"
+msgstr "کد ملی پوشانده‌شده"
+
+msgid "Submitted at"
+msgstr "زمان ارسال"
+
+msgid "Reason for rejection"
+msgstr "دلیل رد"
+
+msgid "Select a reason if rejecting"
+msgstr "در صورت رد، دلیل را انتخاب کنید"
+
+msgid "Incomplete information"
+msgstr "اطلاعات ناقص"
+
+msgid "Inconsistent information"
+msgstr "مغایرت در اطلاعات"
+
+msgid "Please resubmit"
+msgstr "لطفاً اطلاعات را دوباره ارسال کنید"
+
+msgid "Approve owner details"
+msgstr "تأیید اطلاعات مالک"
+
+msgid "Reject owner details"
+msgstr "رد اطلاعات مالک"
+
+msgid "Return to owner details"
+msgstr "بازگشت به اطلاعات مالک"
 
 msgid "Provider UUID"
 msgstr "شناسه یکتای ارائه‌دهنده"
@@ -115,8 +160,14 @@ msgstr "پیش از حذف این عضو، از مالک بخواهید امکا
 msgid "Verify your phone number to see and respond to invitations."
 msgstr "برای دیدن دعوت‌نامه‌ها و پاسخ به آن‌ها، شماره تلفن خود را تأیید کنید."
 
-msgid "Select a city, country, and matching administrative area."
-msgstr "کشور، شهر و منطقه اداری مربوط به آن‌ها را انتخاب کنید."
+msgid "Select an Iranian city and its province."
+msgstr "استان و شهر موردنظر در ایران را انتخاب کنید."
+
+msgid "Owner details submission is temporarily unavailable."
+msgstr "ارسال اطلاعات مالک موقتاً در دسترس نیست."
+
+msgid "Approve the current owner details before publishing this business."
+msgstr "پیش از انتشار کسب‌وکار، اطلاعات فعلی مالک را تأیید کنید."
 
 msgid "Enter a province, district, or equivalent administrative area."
 msgstr "استان، بخش یا منطقه اداری معادل را وارد کنید."
@@ -201,6 +252,24 @@ msgstr "پیش از ذخیره خدمت، مالک باید واحد پول کس
 
 msgid "This template can no longer be selected."
 msgstr "این الگو دیگر قابل انتخاب نیست."
+
+msgid "Enter a ten-digit postal code."
+msgstr "کد پستی ده‌رقمی را وارد کنید."
+
+msgid "Enter an eleven-digit legal entity identifier for a legal entity only."
+msgstr "فقط برای شخص حقوقی، شناسه ملی یازده‌رقمی وارد کنید."
+
+msgid "Enter the building number or select that the address has no building number."
+msgstr "پلاک ساختمان را وارد کنید یا مشخص کنید که نشانی پلاک ندارد."
+
+msgid "Select a valid timezone."
+msgstr "منطقه زمانی معتبری انتخاب کنید."
+
+msgid "Enter a single-line name without control characters."
+msgstr "نام را در یک سطر و بدون نویسه‌های کنترلی وارد کنید."
+
+msgid "Enter a description without control characters other than line breaks."
+msgstr "توضیحات را بدون نویسه‌های کنترلی، به‌جز رفتن به سطر بعد، وارد کنید."
 
 msgid "This field is required."
 msgstr "تکمیل این فیلد الزامی است."
@@ -346,6 +415,24 @@ msgstr "نام خدمت اختصاصی را وارد کنید."
 msgid "The request failed."
 msgstr "انجام درخواست ممکن نبود."
 
+msgid "Draft"
+msgstr "پیش‌نویس"
+
+msgid "Pending review"
+msgstr "در انتظار بررسی"
+
+msgid "Approved"
+msgstr "تأییدشده"
+
+msgid "Rejected"
+msgstr "ردشده"
+
+msgid "Suspended"
+msgstr "تعلیق‌شده"
+
+msgid "Archived"
+msgstr "بایگانی‌شده"
+
 msgid "Decision"
 msgstr "تصمیم"
 
@@ -367,9 +454,6 @@ msgstr "دلیل"
 msgid "Select a reason when rejecting or suspending"
 msgstr "برای رد یا تعلیق، دلیلی انتخاب کنید"
 
-msgid "Incomplete information"
-msgstr "اطلاعات ناقص"
-
 msgid "Address needs correction"
 msgstr "نشانی نیاز به اصلاح دارد"
 
@@ -384,6 +468,12 @@ msgstr "یادداشت"
 
 msgid "Select a reason."
 msgstr "دلیلی انتخاب کنید."
+
+msgid "Moderation status"
+msgstr "وضعیت بررسی"
+
+msgid "Unavailable"
+msgstr "در دسترس نیست"
 
 msgid "Review"
 msgstr "بررسی"
@@ -410,8 +500,26 @@ msgstr "انتخاب نشده"
 msgid "Contact"
 msgstr "راه‌های تماس"
 
-msgid "Submitted coordinates"
-msgstr "مختصات ثبت‌شده"
+msgid "Building number"
+msgstr "پلاک ساختمان"
+
+msgid "Floor"
+msgstr "طبقه"
+
+msgid "Unit"
+msgstr "واحد"
+
+msgid "Business legal classification"
+msgstr "نوع شخصیت کسب‌وکار"
+
+msgid "Business license number"
+msgstr "شماره مجوز کسب‌وکار"
+
+msgid "Legal entity identifier"
+msgstr "شناسه ملی شخص حقوقی"
+
+msgid "Owner details review status"
+msgstr "وضعیت بررسی اطلاعات مالک"
 
 msgid "Submitted business image"
 msgstr "تصویر ثبت‌شده کسب‌وکار"
@@ -458,38 +566,8 @@ msgstr "سرویس‌فلو سامانه‌ای در حال توسعه برای 
 msgid "Language"
 msgstr "زبان"
 
-msgid "Supply both coordinates or leave both empty."
-msgstr "هر دو مختصات را وارد کنید یا هر دو را خالی بگذارید."
+#~ msgid "Select a city, country, and matching administrative area."
+#~ msgstr "کشور، شهر و منطقه اداری مربوط به آن‌ها را انتخاب کنید."
 
-msgid "Select a valid timezone."
-msgstr "منطقه زمانی معتبری انتخاب کنید."
-
-msgid "Enter a single-line name without control characters."
-msgstr "نام را در یک سطر و بدون نویسه‌های کنترلی وارد کنید."
-
-msgid "Enter a description without control characters other than line breaks."
-msgstr "توضیحات را بدون نویسه‌های کنترلی، به‌جز رفتن به سطر بعد، وارد کنید."
-
-msgid "Draft"
-msgstr "پیش‌نویس"
-
-msgid "Pending review"
-msgstr "در انتظار بررسی"
-
-msgid "Approved"
-msgstr "تأییدشده"
-
-msgid "Rejected"
-msgstr "ردشده"
-
-msgid "Suspended"
-msgstr "تعلیق‌شده"
-
-msgid "Archived"
-msgstr "بایگانی‌شده"
-
-msgid "Moderation status"
-msgstr "وضعیت بررسی"
-
-msgid "Unavailable"
-msgstr "در دسترس نیست"
+#~ msgid "Supply both coordinates or leave both empty."
+#~ msgstr "هر دو مختصات را وارد کنید یا هر دو را خالی بگذارید."

@@ -676,3 +676,56 @@ class PhoneOwnershipRevision(models.Model):
                 name="accounts_phone_revision_ck",
             ),
         ]
+
+
+class OwnerIdentity(models.Model):
+    class Status(models.TextChoices):
+        PENDING_REVIEW = "PENDING_REVIEW"
+        APPROVED = "APPROVED"
+        REJECTED = "REJECTED"
+        REQUIRES_RESUBMISSION = "REQUIRES_RESUBMISSION"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.CASCADE
+    )
+    status = models.CharField(max_length=24, choices=Status, default=Status.PENDING_REVIEW)
+    revision = models.PositiveBigIntegerField(default=1)
+    envelope_version = models.PositiveSmallIntegerField(default=1)
+    key_id = models.CharField(max_length=32)
+    nonce = models.BinaryField(max_length=12)
+    ciphertext = models.BinaryField(max_length=26)
+    submitted_at = models.DateTimeField()
+    reviewed_at = models.DateTimeField(null=True)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    decision_reason = models.CharField(max_length=32, blank=True, default="")
+
+    class Meta:
+        default_permissions = ()
+        permissions = [("review_owner_identity", "Can review submitted owner identity details")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=("PENDING_REVIEW", "APPROVED", "REJECTED", "REQUIRES_RESUBMISSION"),
+                    revision__gte=1,
+                    envelope_version=1,
+                ),
+                name="acct_owner_identity_state_ck",
+            ),
+        ]
+
+
+class OwnerIdentityReviewAudit(models.Model):
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    revision = models.PositiveBigIntegerField()
+    outcome = models.CharField(max_length=24)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()

@@ -194,3 +194,11 @@ Preserve stable API codes and field paths and keep technical diagnostics
 in English. Keep user-authored content intact and isolate mixed-direction
 values. Use logical CSS properties. Verify resource consistency and both
 directions. See [Internationalization](docs/architecture/internationalization.md).
+
+## Geographic data and owner details
+
+Use the pinned Iranian catalog and synthetic test records. Check rights,
+target identity, protected references, and backups before any geographic
+publication or pruning. Keep coordinate deletion separately authorized.
+Never log raw owner identifiers or use real values in tests. See the
+[cutover runbook](docs/engineering/iran-locations-cutover.md).

@@ -18,8 +18,8 @@ from .models import (
     Role,
     StaffProfile,
     Tenant,
-    TenantStatus,
 )
+from .publication import is_published, publishable_tenants
 from .services import audit, authorized, fail, finish_receipt, receipt
 
 LIVE = (DeliveryStatus.AWAITING, DeliveryStatus.QUEUED)
@@ -42,11 +42,7 @@ def managed_invitations(tenant, member):
 
 
 def can_accept(tenant):
-    return bool(
-        tenant.registration_completed_at
-        and tenant.mode == Mode.TEAM
-        and tenant.status == TenantStatus.APPROVED
-    )
+    return tenant.mode == Mode.TEAM and is_published(tenant)
 
 
 def current_recipient(phone):
@@ -259,7 +255,7 @@ def personal_invitations(user):
             status=InvitationStatus.PENDING,
             expires_at__gt=timezone.now(),
             tenant__mode=Mode.TEAM,
-            tenant__status=TenantStatus.APPROVED,
+            tenant_id__in=publishable_tenants().values("pk"),
         ).select_related(
             "tenant",
             "inviter__user",
@@ -275,7 +271,7 @@ def personal_invitations(user):
         pk__in=ids,
         status=InvitationStatus.PENDING,
         expires_at__gt=timezone.now(),
-        tenant__status=TenantStatus.APPROVED,
+        tenant_id__in=publishable_tenants().values("pk"),
     ).select_related("tenant")
 
 

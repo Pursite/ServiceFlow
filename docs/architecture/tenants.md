@@ -28,7 +28,7 @@ with server-generated correlation IDs and minimal metadata.
 
 The database enforces membership uniqueness, at most one active owner, one
 pending invitation per tenant/destination, unique delivery generations,
-profession pairs, receipt keys, coordinate pairing and bounds, complete
+profession pairs, receipt keys, confirmed Iranian address shape, complete
 profile values, valid state, six image positions, and at most one cover.
 Services enforce the presence of an owner and complete geographic address,
 cross-tenant FK consistency, lifecycle, and authorization. Current writes use
@@ -126,3 +126,12 @@ before first use.
 The public profession summary derives from providers who meet actual
 Catalog visibility rules, including eligible Accounts user and at least one
 active offering. [Catalog architecture](catalog.md#tenant-service-catalog)
+
+
+An active eligible owner, approved current owner details, saved legal
+classification, and a confirmed selectable Iranian address are required for
+publication. Private business legal values are owned by Tenants and are
+accessible to the owner and authorized platform reviewers. Accounts owns one
+independent private identity record per owner. Invalidating that record
+withdraws publication from each owned business pending review. Public business,
+provider, and invitation surfaces use the same publication requirements.

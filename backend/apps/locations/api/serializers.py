@@ -5,10 +5,14 @@ from rest_framework import serializers
 
 from apps.accounts.api.serializers import StrictInput, Text
 
+from ..selectors import IRAN
+
 UUID_PATTERN = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 
 class CountryCode(Text):
+    default_error_messages = {"invalid_choice": "Select Iran."}
+
     def __init__(self, **kwargs):
         super().__init__(min_length=2, max_length=2, **kwargs)
 
@@ -16,7 +20,9 @@ class CountryCode(Text):
         value = super().to_internal_value(data)
         if not re.fullmatch(r"[A-Za-z]{2}", value):
             self.fail("invalid")
-        return value.upper()
+        if value.upper() != IRAN:
+            self.fail("invalid_choice", input=value)
+        return IRAN
 
 
 class CityID(serializers.UUIDField):
@@ -40,7 +46,7 @@ class CountryQuery(LanguageQuery):
 
 
 class RegionQuery(CountryQuery):
-    country = CountryCode()
+    country = CountryCode(default=IRAN)
 
 
 class RegionID(serializers.IntegerField):
@@ -51,15 +57,8 @@ class RegionID(serializers.IntegerField):
 
 
 class CityFilters(CountryQuery):
-    country = CountryCode(required=False)
+    country = CountryCode(default=IRAN)
     region_id = RegionID(required=False, min_value=1, max_value=2**63 - 1)
-
-    def validate(self, attrs):
-        if "region_id" in attrs and "country" not in attrs:
-            raise serializers.ValidationError(
-                {"country": ["Supply a country with a region."]}, code="required"
-            )
-        return attrs
 
 
 class CityQuery(CityFilters):
@@ -71,7 +70,8 @@ class CityDetailInput(StrictInput):
 
 
 class PreferenceInput(CityDetailInput):
-    country = CountryCode(required=False)
+    country = CountryCode(default=IRAN)
+    region_id = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
 
 
 class NamedResponse(serializers.Serializer):

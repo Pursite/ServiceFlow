@@ -24,7 +24,7 @@ urlpatterns = [
     path("<uuid:tenant_id>/profile/", api.Profile.as_view(), name="profile"),
     path("<uuid:tenant_id>/mode/", api.ModeView.as_view(), name="mode"),
     path("<uuid:tenant_id>/location/", api.Location.as_view(), name="location"),
-    path("<uuid:tenant_id>/location/coordinates/", api.Coordinates.as_view(), name="coordinates"),
+    path("<uuid:tenant_id>/legal-details/", api.LegalDetails.as_view(), name="legal_details"),
     path("<uuid:tenant_id>/settings/", api.SettingsView.as_view(), name="settings"),
     path(
         "<uuid:tenant_id>/registration/complete/",

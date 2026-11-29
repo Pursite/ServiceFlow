@@ -4,7 +4,8 @@ from django.db.models import Case, Exists, IntegerField, OuterRef, Prefetch, Sub
 from django.db.models.functions import Lower
 
 from apps.accounts.services.authentication import public_users
-from apps.tenants.models import MemberStatus, StaffProfile, TenantStatus
+from apps.tenants.models import MemberStatus, StaffProfile
+from apps.tenants.publication import publishable_tenants
 from apps.tenants.services import scoped_members
 
 from .currency import valid_config_filter
@@ -60,7 +61,7 @@ def eligible_providers(tenant_id):
     return StaffProfile.objects.filter(
         valid_config_filter("membership__tenant__"),
         membership__tenant_id=tenant_id,
-        membership__tenant__status=TenantStatus.APPROVED,
+        membership__tenant_id__in=publishable_tenants().values("pk"),
         membership__status=MemberStatus.ACTIVE,
         membership__user_id__in=public_users().values("pk"),
         is_provider_enabled=True,

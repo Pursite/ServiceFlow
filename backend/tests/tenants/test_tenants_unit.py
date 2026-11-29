@@ -20,20 +20,30 @@ API = "/api/v1/tenants/"
 
 
 @pytest.mark.parametrize(
-    "data, valid",
+    ("postal", "building", "number", "valid"),
     [
-        ({"latitude": 0, "longitude": 0}, True),
-        ({"latitude": None, "longitude": None}, True),
-        ({"latitude": "90.000000", "longitude": "-180.000000"}, True),
-        ({"latitude": "90.000001", "longitude": 0}, False),
-        ({"latitude": None, "longitude": 0}, False),
-        ({"latitude": "NaN", "longitude": 0}, False),
-        ({"latitude": "Infinity", "longitude": 0}, False),
-        ({"latitude": "1.0000001", "longitude": 0}, False),
+        ("۰۱۲۳۴۵۶۷۸۹", True, "12-B", True),
+        ("٠١٢٣٤٥٦٧٨٩", False, "", True),
+        ("012345678", True, "18", False),
+        ("01234-6789", True, "18", False),
+        ("0123456789", False, "18", False),
+        ("0123456789", True, "", False),
     ],
 )
-def test_coordinate_contract(data, valid):
-    assert forms.CoordinateInput(data=data).is_valid() is valid
+def test_iranian_address_contract(postal, building, number, valid):
+    form = forms.LocationInput(
+        data={
+            "region_id": 1,
+            "city_id": str(uuid4()),
+            "address": "Test address",
+            "postal_code": postal,
+            "has_building_number": building,
+            "building_number": number,
+        }
+    )
+    assert form.is_valid() is valid, form.errors
+    if valid:
+        assert form.validated_data["postal_code"] == "0123456789"
 
 
 def test_role_and_provider_values_cannot_be_injected_into_business_profile():

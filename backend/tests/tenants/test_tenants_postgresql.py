@@ -8,7 +8,7 @@ from apps.accounts.models import User
 from apps.accounts.security.redemption import advance_phone_revision, lock_phone_ownership
 from apps.accounts.services.authentication import ASSURANCE, NONCE
 from apps.catalog.models import BusinessCategory
-from apps.locations.models import City, Country, Region
+from apps.locations.models import City, Region
 from apps.notifications import worker
 from apps.notifications.adapters import ProviderUnavailable
 from apps.notifications.contracts import DeliveryGuardRequest, DeliveryOutcome, GuardDecision
@@ -32,6 +32,8 @@ from django.db import IntegrityError, transaction
 from django.test import Client
 from django.utils import timezone
 from PIL import Image
+
+from .iran_fixtures import approve_owner, iran_geography
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db")]
 API = "/api/v1/tenants/"
@@ -75,16 +77,14 @@ def draft(client, key=None):
 
 @pytest.fixture
 def geography():
-    country = Country.objects.create(code="ZZ", name="Example country")
-    region = Region.objects.create(country=country, name="Example province")
-    city = City.objects.create(region=region, name="Example city", timezone="Europe/Berlin")
+    country, region, city = iran_geography()
     fallback = City.objects.create(fallback_country=country, name="Fallback city")
     category = BusinessCategory.objects.create(slug="tenant-test", name="Tenant category")
     return country, region, city, fallback, category
 
 
-def setup_business(client, geography, *, mode="TEAM", fallback=False):
-    country, region, city, fallback_city, category = geography
+def setup_business(client, geography, *, mode="TEAM"):
+    country, region, city, _, category = geography
     item, etag = draft(client)
     base = item["id"] + "/"
     profile = write(
@@ -110,15 +110,25 @@ def setup_business(client, geography, *, mode="TEAM", fallback=False):
         base + "location/",
         {
             "country_code": country.pk,
-            "region_id": None if fallback else region.pk,
-            "city_id": str(fallback_city.pk if fallback else city.pk),
-            "administrative_area_text": "Central district" if fallback else "",
+            "region_id": region.pk,
+            "city_id": str(city.pk),
             "address": "1 Example Street",
+            "postal_code": "۰۱۲۳۴۵۶۷۸۹",
+            "has_building_number": False,
         },
         etag=mode_response.headers["ETag"],
     )
     assert location.status_code == 200, location.content
-    done = write(client, "post", base + "registration/complete/", etag=location.headers["ETag"])
+    legal = write(
+        client,
+        "put",
+        base + "legal-details/",
+        {"legal_type": "NATURAL_PERSON"},
+        etag=location["ETag"],
+    )
+    assert legal.status_code == 200, legal.content
+    approve_owner(Tenant.objects.get(pk=item["id"]))
+    done = write(client, "post", base + "registration/complete/", etag=legal["ETag"])
     assert done.status_code == 200, done.content
     return done.json(), done.headers["ETag"]
 
@@ -183,16 +193,14 @@ def test_draft_is_atomic_idempotent_and_scoped():
         Membership.objects.create(tenant_id=item["id"], user=account(), role=Role.OWNER)
 
 
-@pytest.mark.parametrize("mode, fallback", [("SOLO", False), ("TEAM", True)])
-def test_registration_moderation_and_public_address_without_optional_fields(
-    geography, mode, fallback
-):
+@pytest.mark.parametrize("mode", ["SOLO", "TEAM"])
+def test_registration_moderation_and_public_address_without_optional_fields(geography, mode):
     client = public_session(account())
-    item, etag = setup_business(client, geography, mode=mode, fallback=fallback)
+    item, etag = setup_business(client, geography, mode=mode)
     tenant = Tenant.objects.get(pk=item["id"])
     assert tenant.memberships.count() == 1
-    assert item["location"]["latitude"] is None and item["location"]["longitude"] is None
-    assert item["location"]["administrative_area_source"] == ("provided" if fallback else "catalog")
+    assert "latitude" not in item["location"] and "longitude" not in item["location"]
+    assert item["location"]["postal_code"] == "0123456789"
     path = API + "public/" + item["id"] + "/"
     assert Client().get(path).status_code == 404
     submitted = write(client, "post", item["id"] + "/moderation/submit/", etag=etag)
@@ -218,35 +226,34 @@ def test_registration_moderation_and_public_address_without_optional_fields(
         {"latitude": 0, "longitude": 0},
         etag=f'"{approved.revision}"',
     )
-    assert edited.status_code == 200, edited.content
-    assert edited.json()["latitude"] == "0.000000"
-    assert Client().get(path).status_code == 404
+    assert edited.status_code == 404
+    assert Client().get(path).status_code == 200
 
 
-def test_fallback_area_required_and_city_reparenting_keeps_accepted_address(geography):
+def test_regionless_city_is_rejected_and_changed_parent_requires_reconfirmation(geography):
     client = public_session(account())
-    country, region, _, fallback, _ = geography
+    country, region, city, fallback, _ = geography
     item, etag = draft(client)
     invalid = write(
         client,
         "put",
         item["id"] + "/location/",
         {
-            "country_code": country.pk,
+            "region_id": region.pk,
             "city_id": str(fallback.pk),
-            "address": "Example street",
+            "address": "Example",
+            "postal_code": "0123456789",
+            "has_building_number": False,
         },
         etag=etag,
     )
-    assert invalid.json()["error"]["code"] == "administrative_area_required"
-    registered, _ = setup_business(client, geography, fallback=True)
-    City.objects.filter(pk=fallback.pk).update(region=region, fallback_country=None)
+    assert invalid.json()["error"]["code"] == "invalid_location"
+    registered, _ = setup_business(client, geography)
+    alternate = Region.objects.create(country=country, name="Other province", iran_source_id=998)
+    City.objects.filter(pk=city.pk).update(region=alternate)
     revised = client.get(API + registered["id"] + "/onboarding/").json()
     assert revised["location_needs_confirmation"]
-    assert (
-        client.get(API + registered["id"] + "/location/").json()["administrative_area"]
-        == "Central district"
-    )
+    assert client.get(API + registered["id"] + "/location/").json()["region_id"] == region.pk
 
 
 def test_team_invitations_are_durable_and_accept_only_with_verified_recipient(geography, settings):

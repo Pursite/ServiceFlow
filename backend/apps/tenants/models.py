@@ -123,8 +123,11 @@ class BusinessLocation(models.Model):
     address = models.CharField(max_length=500)
     address_detail = models.CharField(max_length=250, blank=True, default="")
     postal_code = models.CharField(max_length=32, blank=True, default="")
-    latitude = models.DecimalField(max_digits=8, decimal_places=6, null=True, blank=True)
-    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    has_building_number = models.BooleanField(null=True)
+    building_number = models.CharField(max_length=32, blank=True, default="")
+    floor = models.CharField(max_length=32, blank=True, default="")
+    unit = models.CharField(max_length=32, blank=True, default="")
+    address_confirmed_at = models.DateTimeField(null=True, editable=False)
     operational_timezone = models.CharField(
         max_length=64, validators=[validate_timezone], null=True, blank=True
     )
@@ -151,16 +154,20 @@ class BusinessLocation(models.Model):
                 condition=Q(address__regex=NONBLANK), name="tenant_location_address_ck"
             ),
             models.CheckConstraint(
-                condition=Q(latitude__isnull=True, longitude__isnull=True)
-                | Q(
-                    latitude__isnull=False,
-                    longitude__isnull=False,
-                    latitude__gte=-90,
-                    latitude__lte=90,
-                    longitude__gte=-180,
-                    longitude__lte=180,
+                condition=Q(address_confirmed_at__isnull=True)
+                | (
+                    Q(
+                        region__isnull=False,
+                        fallback_country__isnull=True,
+                        postal_code__regex=r"^[0-9]{10}$",
+                        has_building_number__isnull=False,
+                    )
+                    & (
+                        Q(has_building_number=True, building_number__regex=NONBLANK)
+                        | Q(has_building_number=False, building_number="")
+                    )
                 ),
-                name="tenant_coordinates_ck",
+                name="tenant_confirmed_address_ck",
             ),
             models.CheckConstraint(
                 condition=Q(timezone_source=TimezoneSource.CITY)
@@ -474,4 +481,27 @@ class TenantAuditEvent(models.Model):
     class Meta:
         indexes = [
             models.Index(fields=["tenant", "-created_at", "-id"], name="tenant_audit_list_idx")
+        ]
+
+
+class TenantLegalDetails(models.Model):
+    class Type(models.TextChoices):
+        NATURAL_PERSON = "NATURAL_PERSON"
+        LEGAL_ENTITY = "LEGAL_ENTITY"
+
+    tenant = models.OneToOneField(
+        Tenant, primary_key=True, on_delete=PROTECT, related_name="legal_details"
+    )
+    legal_type = models.CharField(max_length=14, choices=Type)
+    license_number = models.CharField(max_length=80, blank=True, default="")
+    legal_entity_id = models.CharField(max_length=11, blank=True, default="")
+
+    class Meta:
+        default_permissions = ("view",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(legal_type="NATURAL_PERSON", legal_entity_id="")
+                | Q(legal_type="LEGAL_ENTITY", legal_entity_id__regex=r"^[0-9]{11}$"),
+                name="tenant_legal_details_type_ck",
+            )
         ]

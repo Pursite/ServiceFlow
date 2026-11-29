@@ -10,8 +10,16 @@
 {% if location %}
 <p dir="auto">{{ location.city }} · {{ location.region|default:location.administrative_area_text }} · {{ location.region.country|default:location.fallback_country }}</p>
 <p dir="auto">{{ location.address }} {{ location.address_detail }} <bdi dir="ltr">{{ location.postal_code }}</bdi></p>
-{% if location.latitude != None %}<p>{% translate "Submitted coordinates" %}: <bdi dir="ltr">{{ location.latitude }}, {{ location.longitude }}</bdi></p>{% endif %}
+<p>{% translate "Building number" %}: <bdi>{{ location.building_number }}</bdi> ·
+   {% translate "Floor" %}: <bdi>{{ location.floor }}</bdi> ·
+   {% translate "Unit" %}: <bdi>{{ location.unit }}</bdi></p>
 {% endif %}
+{% if legal %}
+<p>{% translate "Business legal classification" %}: <bdi>{{ legal.get_legal_type_display }}</bdi></p>
+<p>{% translate "Business license number" %}: <bdi dir="ltr">{{ legal.license_number }}</bdi></p>
+<p>{% translate "Legal entity identifier" %}: <bdi dir="ltr">{{ legal.legal_entity_id }}</bdi></p>
+{% endif %}
+{% if owner_identity_status %}<p>{% translate "Owner details review status" %}: <bdi>{{ owner_identity_status }}</bdi></p>{% endif %}
 <div>
 {% for image in images %}
 <img src="{% url 'admin:tenants_review_image' tenant.id image.id %}" width="160" alt="{% translate 'Submitted business image' %}">

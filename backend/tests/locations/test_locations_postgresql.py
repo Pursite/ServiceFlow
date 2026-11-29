@@ -1,4 +1,3 @@
-from io import StringIO
 from uuid import UUID, uuid4
 
 import pytest
@@ -8,8 +7,6 @@ from apps.accounts.services.errors import AccountError
 from apps.locations.models import City, Country, Region, UserLocationPreference
 from apps.locations.services import clear_preference, set_preference
 from django.conf import settings
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import F
 from django.db.models.deletion import ProtectedError
@@ -19,22 +16,37 @@ from django.utils import timezone
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db")]
 UNSET = {"city": None, "updated_at": None, "is_available": False}
-BERLIN_ID = UUID("49feec88-9a21-503e-91dc-0de8a0b9c6de")
 
 
 @pytest.fixture
 def catalog():
-    germany = Country.objects.create(code="DE", name="Germany")
-    united_states = Country.objects.create(code="US", name="United States")
-    berlin = Region.objects.create(country=germany, subdivision_suffix="BE", name="Berlin")
-    bavaria = Region.objects.create(country=germany, subdivision_suffix="BY", name="Bavaria")
-    colorado = Region.objects.create(
-        country=united_states, subdivision_suffix="CO", name="Colorado"
-    )
-    return (
-        City.objects.create(name="Berlin", region=berlin, timezone="Europe/Berlin"),
-        City.objects.create(name="Munich", region=bavaria),
-        City.objects.create(name="Berlin", region=colorado),
+    country = Country.objects.create(code="IR", name="Iran")
+    foreign = Country.objects.create(code="US", name="United States")
+    regions = [
+        Region.objects.create(country=country, subdivision_suffix=code, name=name, iran_source_id=i)
+        for i, (code, name) in enumerate((("BE", "East"), ("BY", "West"), ("CO", "South")), start=1)
+    ]
+    City.objects.create(name="Foreign city", fallback_country=foreign)
+    return tuple(
+        City.objects.create(
+            name=name,
+            name_en=name,
+            name_fa=fa,
+            region=region,
+            timezone="Asia/Tehran",
+            iran_source_id=i,
+            iran_county_id=i,
+            iran_district_id=i,
+        )
+        for i, (region, name, fa) in enumerate(
+            zip(
+                regions,
+                ("Test City", "Other City", "Test City"),
+                ("شهرک", "آزمایشگاه", "شهرک"),
+                strict=True,
+            ),
+            start=1,
+        )
     )
 
 
@@ -70,7 +82,7 @@ def assert_constraint(name, write):
 def test_country_and_region_identifiers_are_enforced(catalog):
     region = catalog[0].region
     assert_constraint(
-        "locations_country_pkey", lambda: Country.objects.create(code="DE", name="Duplicate")
+        "locations_country_pkey", lambda: Country.objects.create(code="IR", name="Duplicate")
     )
     assert_constraint(
         "loc_country_code_ck", lambda: Country.objects.create(code="de", name="Noncanonical")
@@ -120,49 +132,47 @@ def test_preference_and_hierarchy_protect_geographic_rows(catalog):
 
 
 def test_public_catalog_filtering_search_and_disambiguation(catalog, django_assert_num_queries):
-    berlin, _, american_berlin = catalog
-    Country.objects.create(code="GB", name="United Kingdom", is_active=False)
-    Region.objects.create(
-        country=berlin.region.country, subdivision_suffix="SN", name="Saxony", is_active=False
-    )
+    east, _, south = catalog
     client = Client()
     client.cookies[settings.SESSION_COOKIE_NAME] = "do-not-load-session"
     with django_assert_num_queries(1):
         countries = client.get(reverse("locations_api:countries")).json()
-    assert [country["code"] for country in countries] == ["DE", "US"]
-
-    regions = client.get(reverse("locations_api:regions"), {"country": "de"}).json()
-    assert [region["code"] for region in regions] == ["DE-BY", "DE-BE"]
-    assert regions[0]["country"] == {
-        "code": "DE",
-        "name": "Germany",
-        "display_name": "Germany",
-        "coverage": "not_imported",
-    }
-    for country in ("GB", "FR"):
-        assert client.get(reverse("locations_api:regions"), {"country": country}).json() == []
-
+    assert [country["code"] for country in countries] == ["IR"]
+    regions = client.get(reverse("locations_api:regions"), {"country": "ir", "lang": "en"}).json()
+    assert [region["code"] for region in regions] == ["IR-BE", "IR-CO", "IR-BY"]
+    assert client.get(reverse("locations_api:regions"), {"country": "US"}).status_code == 400
     cities_path = reverse("locations_api:cities")
-    with django_assert_num_queries(2):
-        page = client.get(cities_path, {"search": "bEr"}).json()
-    assert page["count"] == 2
-    assert [city["id"] for city in page["results"]] == [str(berlin.pk), str(american_berlin.pk)]
-    assert [city["region"]["code"] for city in page["results"]] == ["DE-BE", "US-CO"]
-    result = client.get(cities_path, {"search": "ber", "country": "de"}).json()["results"]
     with django_assert_num_queries(1):
-        detail = client.get(reverse("locations_api:city-detail", args=[berlin.pk])).json()
-    assert result == [detail]
-    assert detail["timezone"] == "Europe/Berlin"
+        page = client.get(cities_path, {"search": "TeSt CiTy", "lang": "en"}).json()
+    assert page["count"] == 2
+    assert {row["id"] for row in page["results"]} == {str(east.pk), str(south.pk)}
+    assert all(row["display_name"] == "Test City" for row in page["results"])
+    localized = client.get(cities_path, {"search": "شهر ك", "lang": "fa"}).json()
+    assert {row["display_name"] for row in localized["results"]} == {"شهرک"}
+    city = client.get(reverse("locations_api:city-detail", args=[east.pk])).json()
+    assert city["timezone"] == "Asia/Tehran"
+    foreign = City.objects.get(name="Foreign city")
+    assert client.get(reverse("locations_api:city-detail", args=[foreign.pk])).status_code == 404
 
 
 def test_city_pages_keep_a_stable_tiebreaker_and_empty_shape(catalog):
     region = catalog[0].region
     cities = City.objects.bulk_create(
-        [City(name="Repeated", region=region, id=UUID(int=index)) for index in range(26, 0, -1)]
+        [
+            City(
+                name="Repeated",
+                region=region,
+                id=UUID(int=index),
+                iran_source_id=index + 100,
+                iran_county_id=5,
+                iran_district_id=1,
+            )
+            for index in range(26, 0, -1)
+        ]
     )
     client = Client()
     path = reverse("locations_api:cities")
-    first = client.get(path, {"country": "DE", "search": "repeated"}).json()
+    first = client.get(path, {"country": "IR", "search": "repeated"}).json()
     second = client.get(first["next"]).json()
     assert first["count"] == second["count"] == 26
     assert len(first["results"]) == 25
@@ -174,7 +184,7 @@ def test_city_pages_keep_a_stable_tiebreaker_and_empty_shape(catalog):
     out_of_range = client.get(path, {"search": "repeated", "page": "3"})
     assert out_of_range.status_code == 404
     assert out_of_range.json()["error"]["code"] == "not_found"
-    assert client.get(path, {"country": "FR"}).json() == {
+    assert client.get(path, {"search": "no-such-place"}).json() == {
         "count": 0,
         "next": None,
         "previous": None,
@@ -189,7 +199,7 @@ def test_full_session_can_manage_preference_without_changing_account_or_session(
     session_before = client.session
     assert client.get(path).json() == UNSET
 
-    response = put_city(client, catalog[0].pk, headers, country="de")
+    response = put_city(client, catalog[0].pk, headers, country="ir")
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
     saved = response.json()
@@ -225,7 +235,7 @@ def test_deactivation_preserves_preference_and_blocks_selection(catalog, target)
     record.save(update_fields=["is_active"])
 
     path = reverse("locations_api:me")
-    assert client.get(path).json() == {**before, "is_available": False}
+    assert client.get(path).json() == {**before, "city": None, "is_available": False}
     assert UserLocationPreference.objects.get(user=saved_user).city_id == city.pk
     detail = client.get(reverse("locations_api:city-detail", args=[city.pk]))
     assert detail.status_code == 404
@@ -238,7 +248,9 @@ def test_deactivation_preserves_preference_and_blocks_selection(catalog, target)
         assert rejected.status_code == 400
         assert rejected.json()["error"]["fields"]["city_id"][0]["code"] == "invalid_location"
     assert newcomer.get(path).json() == UNSET
-    assert put_city(client, other_city.pk, headers).status_code == 200
+    assert put_city(client, other_city.pk, headers).status_code == (
+        400 if target == "country" else 200
+    )
     assert client.delete(path, **headers).status_code == 204
 
 
@@ -251,8 +263,9 @@ def test_preference_rejects_invalid_inputs_and_cross_user_writes(catalog):
 
     for invalid_id, fields, error_field, code in (
         (city.pk, {"user_id": another.pk}, "non_field_errors", "unknown_field"),
-        (city.pk, {"country": "US"}, "country", "country_mismatch"),
+        (city.pk, {"country": "US"}, "country", "invalid_choice"),
         (uuid4(), {}, "city_id", "invalid_location"),
+        (city.pk, {"region_id": alternative.region_id}, "region_id", "region_country_mismatch"),
     ):
         response = put_city(client, invalid_id, headers, **fields)
         assert response.status_code == 400
@@ -305,27 +318,3 @@ def test_mutations_revalidate_the_locked_actor_snapshot(catalog):
         clear_preference(user)
     assert stale_put.value.code == stale_delete.value.code == "session_changed"
     assert UserLocationPreference.objects.get(user=user).city_id == city.pk
-
-
-def test_seed_is_idempotent_and_preserves_inactive_catalog_and_preferences():
-    call_command("seed_locations", stdout=StringIO())
-    city = City.objects.get(pk=BERLIN_ID)
-    user = public_user()
-    preference = UserLocationPreference.objects.create(user=user, city=city)
-    city.is_active = False
-    city.save(update_fields=["is_active"])
-    output = StringIO()
-    call_command("seed_locations", stdout=output)
-    assert output.getvalue().strip() == "Created 0 countries, 0 regions, and 0 cities."
-    assert not City.objects.get(pk=city.pk).is_active
-    assert UserLocationPreference.objects.get(pk=preference.pk).city_id == city.pk
-
-
-def test_seed_conflict_rolls_back_new_rows_without_overwriting_existing_city():
-    country = Country.objects.create(code="US", name="United States")
-    region = Region.objects.create(country=country, subdivision_suffix="CO", name="Colorado")
-    City.objects.create(id=BERLIN_ID, name="Existing city", region=region)
-    with pytest.raises(CommandError, match="Existing city conflicts"):
-        call_command("seed_locations", stdout=StringIO())
-    assert not Country.objects.filter(code="DE").exists()
-    assert City.objects.get(pk=BERLIN_ID).region_id == region.pk

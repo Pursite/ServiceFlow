@@ -19,10 +19,24 @@ def committed_locations(django_db_setup, django_db_blocker):
             user = User.objects.create_user(
                 email=f"locations-{uuid4().hex}@example.invalid", email_verified_at=timezone.now()
             )
-            country = Country.objects.create(code="IS", name="Iceland")
-            region = Region.objects.create(country=country, name="Capital Region")
-            first = City.objects.create(region=region, name="Reykjavík")
-            second = City.objects.create(region=region, name="Kópavogur")
+            country = Country.objects.create(code="IR", name="Iran")
+            region = Region.objects.create(
+                country=country, name="Test province", iran_source_id=501
+            )
+            first = City.objects.create(
+                region=region,
+                name="Test city one",
+                iran_source_id=501,
+                iran_county_id=501,
+                iran_district_id=501,
+            )
+            second = City.objects.create(
+                region=region,
+                name="Test city two",
+                iran_source_id=502,
+                iran_county_id=501,
+                iran_district_id=501,
+            )
         try:
             yield user, first, second
         finally:

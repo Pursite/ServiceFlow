@@ -10,6 +10,7 @@ from ..services import (
     registration,
 )
 from . import serializers as form
+from .owner_identity import OwnerIdentityView
 from .views import (
     CsrfView,
     ProfileView,
@@ -23,6 +24,7 @@ from .views import (
 app_name = "accounts_api"
 
 urlpatterns = [
+    path("me/owner-identity/", OwnerIdentityView.as_view(), name="owner-identity"),
     path("auth/csrf/", CsrfView.as_view(), name="csrf"),
     path("auth/session/", SessionView.as_view(), name="session"),
     path(
