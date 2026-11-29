@@ -1,3 +1,6 @@
+from config.localization import reference_locale
+from django.utils.translation import gettext as _
+from django.utils.translation import override
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter
 from rest_framework.pagination import PageNumberPagination
@@ -68,11 +71,8 @@ def offering_response(row, status=200):
 
 def public_provider(profile, lang):
     short_reference = profile.pk.hex[:8]
-    fallback = (
-        f"ارائه‌دهنده خدمات {short_reference}"
-        if lang == "fa"
-        else f"Service provider {short_reference}"
-    )
+    with override(lang):
+        fallback = _("Service provider %(reference)s") % {"reference": short_reference}
     return {
         "id": profile.pk,
         "display_name": profile.display_name.strip() or fallback,
@@ -128,8 +128,12 @@ class TemplateBrowse(tenant_api.PrivateView):
         page = self.paginate_queryset(
             reads.templates(tenant, member, values.get("search", ""), values["scope"])
         )
-        data = s.RecommendedTemplate(page, many=True, context={"lang": values["lang"]}).data
-        return self.get_paginated_response(data)
+        data = s.RecommendedTemplate(
+            page, many=True, context={"lang": reference_locale(request, values.get("lang"), "en")}
+        ).data
+        response = self.get_paginated_response(data)
+        response["Content-Language"] = reference_locale(request, values.get("lang"), "en")
+        return response
 
 
 class OfferingsPage(tenant_api.PrivateView):
@@ -261,20 +265,24 @@ class PublicProviders(PublicMenu):
         tenant = self.approved(tenant_id)
         if not hasattr(tenant, "location"):
             tenants.fail("not_found", 404)
-        lang = query(request, s.PublicQuery)["lang"]
+        lang = reference_locale(request, query(request, s.PublicQuery).get("lang"), "en")
         rows = self.paginate_queryset(reads.public_provider_list(tenant_id))
-        return self.get_paginated_response(
+        response = self.get_paginated_response(
             s.PublicProvider([public_provider(row, lang) for row in rows], many=True).data
         )
+        response["Content-Language"] = lang
+        return response
 
 
 class PublicServices(PublicMenu):
     @tenant_api.schema(s.PublicOffering(many=True), query=(LANG, CURSOR))
     def get(self, request, tenant_id, provider_id):
-        lang = query(request, s.PublicQuery)["lang"]
+        lang = reference_locale(request, query(request, s.PublicQuery).get("lang"), "en")
         if not reads.eligible_providers(tenant_id).filter(pk=provider_id).exists():
             tenants.fail("not_found", 404)
         rows = self.paginate_queryset(reads.public_offerings(tenant_id, provider_id))
-        return self.get_paginated_response(
+        response = self.get_paginated_response(
             s.PublicOffering([public_offering(row, lang) for row in rows], many=True).data
         )
+        response["Content-Language"] = lang
+        return response

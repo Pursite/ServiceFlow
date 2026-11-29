@@ -6,7 +6,10 @@ from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
+
+from apps.common.api_messages import api_message
 
 from . import media, services
 from .models import (
@@ -17,7 +20,17 @@ from .models import (
     StaffProfile,
     Tenant,
     TenantAuditEvent,
+    TenantStatus,
 )
+
+MODERATION_LABELS = {
+    TenantStatus.DRAFT: _("Draft"),
+    TenantStatus.PENDING_REVIEW: _("Pending review"),
+    TenantStatus.APPROVED: _("Approved"),
+    TenantStatus.REJECTED: _("Rejected"),
+    TenantStatus.SUSPENDED: _("Suspended"),
+    TenantStatus.ARCHIVED: _("Archived"),
+}
 
 
 class InspectionAdmin(admin.ModelAdmin):
@@ -33,31 +46,38 @@ class InspectionAdmin(admin.ModelAdmin):
 
 class ModerationInput(forms.Form):
     decision = forms.ChoiceField(
-        choices=[(action, action.title()) for action in ("approve", "reject", "suspend", "restore")]
+        label=_("Decision"),
+        choices=[
+            ("approve", _("Approve")),
+            ("reject", _("Reject")),
+            ("suspend", _("Suspend")),
+            ("restore", _("Restore")),
+        ],
     )
     revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
     reason = forms.ChoiceField(
         required=False,
+        label=_("Reason"),
         choices=[
-            ("", "Select a reason when rejecting or suspending"),
-            ("incomplete", "Incomplete information"),
-            ("address", "Address needs correction"),
-            ("public_content", "Public content needs correction"),
-            ("policy", "Policy review"),
+            ("", _("Select a reason when rejecting or suspending")),
+            ("incomplete", _("Incomplete information")),
+            ("address", _("Address needs correction")),
+            ("public_content", _("Public content needs correction")),
+            ("policy", _("Policy review")),
         ],
     )
-    note = forms.CharField(required=False, max_length=500, widget=forms.Textarea)
+    note = forms.CharField(label=_("Note"), required=False, max_length=500, widget=forms.Textarea)
 
     def clean(self):
         values = super().clean()
         if values.get("decision") in ("reject", "suspend") and not values.get("reason"):
-            self.add_error("reason", "Select a reason.")
+            self.add_error("reason", _("Select a reason."))
         return values
 
 
 @admin.register(Tenant)
 class TenantAdmin(InspectionAdmin):
-    list_display = ("name", "status", "mode", "status_changed_at", "moderation_link")
+    list_display = ("name", "moderation_status", "mode", "status_changed_at", "moderation_link")
     list_filter = ("status", "mode")
     search_fields = ("name", "id__exact")
     readonly_fields = ("moderation_link",)
@@ -70,10 +90,16 @@ class TenantAdmin(InspectionAdmin):
             "tenants.moderate_tenant"
         )
 
-    @admin.display(description="Review")
+    @admin.display(description=_("Moderation status"), ordering="status")
+    def moderation_status(self, tenant):
+        return MODERATION_LABELS.get(tenant.status, _("Unavailable"))
+
+    @admin.display(description=_("Review"))
     def moderation_link(self, tenant):
         return format_html(
-            '<a href="{}">Review business</a>', reverse("admin:tenants_review", args=[tenant.pk])
+            '<a href="{}">{}</a>',
+            reverse("admin:tenants_review", args=[tenant.pk]),
+            _("Review business"),
         )
 
     def get_urls(self):
@@ -105,17 +131,18 @@ class TenantAdmin(InspectionAdmin):
                 try:
                     services.moderate(request.user, tenant_id, **form.cleaned_data)
                 except services.TenantError as error:
-                    form.add_error(None, f"Unable to apply moderation: {error.code}.")
+                    form.add_error(None, api_message(error.code))
                 else:
-                    self.message_user(request, "Moderation updated.", messages.SUCCESS)
+                    self.message_user(request, _("Moderation updated."), messages.SUCCESS)
                     return redirect("admin:tenants_review", tenant_id)
         return TemplateResponse(
             request,
             "admin/tenants/tenant/review.html",
             {
                 **self.admin_site.each_context(request),
-                "title": "Review business",
+                "title": _("Review business"),
                 "tenant": tenant,
+                "moderation_status": self.moderation_status(tenant),
                 "form": form,
                 "can_moderate": can_moderate,
                 "location": services.location_for(tenant),

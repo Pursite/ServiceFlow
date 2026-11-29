@@ -11,14 +11,20 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "build": "vite build"
+    "build": "vite build",
+    "package:fonts": "node scripts/package-fonts.mjs",
+    "postbuild": "npm run package:fonts",
+    "check:i18n": "node scripts/check-translations.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",
+    "@fontsource-variable/vazirmatn": "5.3.0",
+    "i18next": "27.2.10",
     "libphonenumber-js": "^1.12.0",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-i18next": "18.0.3",
     "react-router": "^7.13.0"
   },
   "devDependencies": {

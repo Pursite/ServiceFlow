@@ -1,11 +1,13 @@
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+from config.localization import reference_locale
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
 from django.db.models import OuterRef, Subquery
 from django.http import Http404, JsonResponse
 from django.utils.decorators import method_decorator
+from django.utils.translation import get_language
 from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -23,6 +25,7 @@ from apps.accounts.api.serializers import ErrorResponse
 from apps.accounts.api.views import BoundedJSONParser
 from apps.catalog.models import Profession
 from apps.catalog.tenant_selectors import eligible_providers
+from apps.common.api_messages import error_body, field_message
 
 from . import invitations, media
 from . import serializers as s
@@ -38,15 +41,6 @@ from .models import (
     TenantStatus,
 )
 
-MESSAGES = {
-    "registration_incomplete": "Complete all required business details before continuing.",
-    "stale_revision": "This workspace has changed. Refresh and try again.",
-    "provider_disable_required": "Ask the owner to disable provider eligibility before removing this member.",
-    "verified_phone_required": "Verify your phone number to see and respond to invitations.",
-    "invalid_location": "Select a city, country, and matching administrative area.",
-    "administrative_area_required": "Enter a province, district, or equivalent administrative area.",
-    "provider_has_active_bookings": "Cannot disable this service provider while unresolved bookings exist. Cancel the outstanding bookings or wait until they are completed.",
-}
 ERRORS = dict.fromkeys((400, 403, 404, 409, 412, 413, 415, 428, 429, 503), ErrorResponse)
 IF_MATCH = OpenApiParameter("If-Match", str, OpenApiParameter.HEADER, required=True)
 IDEMPOTENCY = OpenApiParameter(
@@ -77,25 +71,30 @@ def schema(
 def api_exception(error, context):
     if isinstance(error, (Http404, PermissionDenied)):
         return Response(
-            {
-                "error": {
-                    "code": "not_found" if isinstance(error, Http404) else "forbidden",
-                    "message": "Access unavailable.",
-                }
-            },
+            error_body(
+                "not_found" if isinstance(error, Http404) else "forbidden", variant="tenant_access"
+            ),
             status=404 if isinstance(error, Http404) else 403,
         )
     if isinstance(error, DatabaseError):
         error = svc.TenantError("tenant_unavailable", 503)
     if isinstance(error, svc.TenantError):
-        body = {
-            "code": error.code,
-            "message": MESSAGES.get(error.code, "This operation could not be completed."),
-        }
+        extras = {}
         if error.fields:
-            body["fields"] = error.fields
+            extras["fields"] = {
+                field: [
+                    {
+                        "code": issue["code"],
+                        "message": str(issue["message"])
+                        if "message" in issue
+                        else field_message(field, issue["code"]),
+                    }
+                    for issue in issues
+                ]
+                for field, issues in error.fields.items()
+            }
         headers = {"Retry-After": str(error.retry_after)} if error.retry_after is not None else None
-        return Response({"error": body}, status=error.status, headers=headers)
+        return Response(error_body(error.code, **extras), status=error.status, headers=headers)
     return handle_exception(error, context)
 
 
@@ -217,9 +216,10 @@ def label(item, language):
     return (item.name_fa if language == "fa" else item.name_en) or item.name
 
 
-def location_payload(location, *, public=False, language="en"):
+def location_payload(location, *, public=False, language=None):
     if location is None:
         return None
+    language = language or get_language()
     country = location.region.country if location.region_id else location.fallback_country
     payload = {
         "country_code": country.pk,
@@ -695,18 +695,13 @@ class UploadView(PrivateView):
             length = request.META.get("CONTENT_LENGTH", "")
             if not isinstance(length, str) or not length.isascii() or not length.isdecimal():
                 return JsonResponse(
-                    {
-                        "error": {
-                            "code": "parse_error",
-                            "message": "A multipart body needs a content length.",
-                        }
-                    },
+                    error_body("parse_error", variant="multipart_length"),
                     status=400,
                     headers={"Cache-Control": "no-store"},
                 )
             if len(length) > 9 or int(length) > media.MAX_MULTIPART_BYTES:
                 return JsonResponse(
-                    {"error": {"code": "request_too_large", "message": "The upload is too large."}},
+                    error_body("request_too_large", variant="upload_too_large"),
                     status=413,
                     headers={"Cache-Control": "no-store"},
                 )
@@ -833,7 +828,7 @@ class PublicDetail(PublicView):
     @schema(s.PublicBusiness, query=(OpenApiParameter("lang", str, enum=["en", "fa"]),))
     @transaction.atomic
     def get(self, request, tenant_id):
-        lang = query_params(request, "lang").get("lang", "en")
+        lang = reference_locale(request, query_params(request, "lang").get("lang"), "en")
         if lang not in ("en", "fa"):
             raise ValidationError({"lang": ["Select a supported language."]}, code="invalid_choice")
         tenant = (
@@ -874,7 +869,7 @@ class PublicDetail(PublicView):
             "cover_image": next((image for image in images if image["is_cover"]), None),
             "profession_slugs": list(professions),
         }
-        return Response(s.PublicBusiness(data).data)
+        return Response(s.PublicBusiness(data).data, headers={"Content-Language": lang})
 
 
 class PublicImage(PublicView):

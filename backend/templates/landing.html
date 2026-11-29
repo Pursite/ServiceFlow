@@ -1,14 +1,10 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ServiceFlow</title>
-  </head>
-  <body>
-    <main>
-      <h1>ServiceFlow</h1>
-      <p>ServiceFlow is a platform in development for discovering and booking personal services.</p>
-    </main>
-  </body>
-</html>
+{% extends "site.html" %}
+{% load i18n %}
+{% block title %}{% translate "Personal services" %} | ServiceFlow{% endblock %}
+{% block metadata %}
+  <meta name="description" content="{% translate 'ServiceFlow is a platform in development for discovering and booking personal services.' %}">
+{% endblock %}
+{% block content %}
+  <h1><bdi>ServiceFlow</bdi></h1>
+  <p>{% translate "ServiceFlow is a platform in development for discovering and booking personal services." %}</p>
+{% endblock %}

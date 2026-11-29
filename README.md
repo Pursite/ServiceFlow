@@ -194,3 +194,10 @@ Django run configuration point to `backend/manage.py` and `config.settings`.
 Run pytest from the repository root with `SERVICEFLOW_ENV=test`. Pytest
 already configures the backend source path. Set the Django run configuration
 to `127.0.0.1:8001` to match the examples.
+
+## Internationalization
+
+The website and SPA support Persian RTL and English LTR. Persian is the
+default web language. See the
+[internationalization guide](docs/architecture/internationalization.md) for the
+language contract, build tools, and translation workflow.

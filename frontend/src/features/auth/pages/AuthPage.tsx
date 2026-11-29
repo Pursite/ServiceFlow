@@ -1,9 +1,11 @@
+import { tr } from '../../../i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { MethodSelector, Notice } from '../../../components/auth/controls'
 import { AuthClient } from '../api/client'
 import type { FlowReceipt, RecoveryOptions, VerificationContact } from '../api/types'
-import { authAvailability, phoneOtpUnavailableMessage } from '../availability'
+import { authAvailability } from '../availability'
 import { AccountNavigation, FormHeader } from '../components/content'
 import { EmailForm } from '../components/EmailForm'
 import { NewPasswordForm } from '../components/NewPasswordForm'
@@ -16,6 +18,7 @@ type Method = 'email' | 'phone'
 type Verification = { contact: VerificationContact; receipt: FlowReceipt; receivedAt: number }
 
 export function AuthPage({ route }: { route: 'login' | 'signup' | 'recovery' }) {
+  useTranslation()
   const [selectedMethod, setMethod] = useState<Method>()
   const [verification, setStep] = useState<Verification>()
   const [contactDraft, setContactDraft] = useState('')
@@ -76,13 +79,13 @@ export function AuthPage({ route }: { route: 'login' | 'signup' | 'recovery' }) 
   return (
     <>
       <MethodSelector<Method>
-        label={recovery ? 'Recovery method' : signup ? 'Registration method' : 'Sign-in method'}
+        label={recovery ? tr('auth:recovery_method') : signup ? tr('auth:registration_method') : tr('auth:sign_in_method')}
         active={method}
         options={[
-          { value: 'email', label: recovery ? 'Recover with Email' : signup ? 'Email' : 'Email & Password',
-            unavailable: emailEnabled ? undefined : phoneOtpUnavailableMessage },
-          { value: 'phone', label: recovery ? 'Recover with Phone' : 'Phone OTP',
-            unavailable: phoneEnabled ? undefined : phoneOtpUnavailableMessage },
+          { value: 'email', label: recovery ? tr('auth:recover_with_email') : signup ? tr('auth:email') : tr('auth:email_password'),
+            unavailable: emailEnabled ? undefined : tr('auth:currently_unavailable') },
+          { value: 'phone', label: recovery ? tr('auth:recover_with_phone') : tr('auth:phone_otp'),
+            unavailable: phoneEnabled ? undefined : tr('auth:currently_unavailable') },
         ]}
         onChange={selectMethod}
         disabled={busy}
@@ -90,11 +93,11 @@ export function AuthPage({ route }: { route: 'login' | 'signup' | 'recovery' }) 
       <div className="card-content" data-step={step ? 'verify' : method === 'phone' || recovery ? 'start' : 'email'}>
         {!methodEnabled ? (
           <>
-            <FormHeader title="Forgot Password?" />
-            <Notice tone="neutral">{options ? 'Password recovery is currently unavailable.' : 'Checking recovery options…'}</Notice>
+            <FormHeader title={tr('auth:forgot_password')} />
+            <Notice tone="neutral">{options ? tr('auth:password_recovery_is_currently_unavailable') : tr('auth:checking_recovery_options')}</Notice>
           </>
         ) : step && contact?.kind === 'recovery' && proof ? (
-          <NewPasswordForm title="Reset Your Password" label="Reset Password" onRestart={restart}
+          <NewPasswordForm title={tr('auth:reset_your_password')} label={tr('auth:reset_password')} onRestart={restart}
             onSave={async (password, confirmation) => {
               await mutate((api) => api.resetPassword(contact.contact.channel, step.receipt.flow_id, proof, password, confirmation), 'anonymous')
               setProof(undefined)
@@ -102,8 +105,8 @@ export function AuthPage({ route }: { route: 'login' | 'signup' | 'recovery' }) 
             }} />
         ) : step && contact ? (
           <VerifyCodeForm initialReceipt={step.receipt} receivedAt={step.receivedAt} destination={destination}
-            title={recovery ? 'Verify Your Recovery Code' : 'Verify Your Phone'}
-            restartLabel={phone ? 'Change Phone Number' : 'Change Email Address'} onRestart={restart}
+            title={recovery ? tr('auth:verify_your_recovery_code') : tr('auth:verify_your_phone')}
+            restartLabel={phone ? tr('auth:change_phone_number') : tr('auth:change_email_address')} onRestart={restart}
             onResend={(receipt) => mutate((api) => api.resend(contact, receipt))}
             onVerify={async (receipt, code) => {
               if (contact.kind === 'recovery') {
@@ -115,7 +118,7 @@ export function AuthPage({ route }: { route: 'login' | 'signup' | 'recovery' }) 
             }} />
         ) : !recovery && method === 'email' ? (
           <>
-            {!signup && location.state?.passwordUpdated && <Notice tone="neutral">Your password has been reset. Sign in with your new password.</Notice>}
+            {!signup && location.state?.passwordUpdated && <Notice tone="neutral">{tr('auth:your_password_has_been_reset_sign_in_with')}</Notice>}
             <EmailForm signup={signup} />
           </>
         ) : (

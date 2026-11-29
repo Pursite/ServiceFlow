@@ -15,8 +15,8 @@ describe('Django AuthClient', () => {
     await client.login('person@example.invalid', 'Example passphrase')
     expect(api.calls.map(({ path }) => path)).toEqual(['csrf', 'login/email', 'csrf', 'login/email'])
     expect(api.operations('login/email').map(({ init }) => init?.headers)).toEqual([
-      { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': 'masked-1' },
-      { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': 'masked-2' },
+      { Accept: 'application/json', 'Accept-Language': 'en', 'Content-Type': 'application/json', 'X-CSRFToken': 'masked-1' },
+      { Accept: 'application/json', 'Accept-Language': 'en', 'Content-Type': 'application/json', 'X-CSRFToken': 'masked-2' },
     ])
     expect(api.calls.every(({ init }) => init?.credentials === 'include')).toBe(true)
   })

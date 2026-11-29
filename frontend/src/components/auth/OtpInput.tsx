@@ -1,3 +1,6 @@
+import { formatCount } from '../../i18n/format'
+import { tr } from '../../i18n'
+import { useTranslation } from 'react-i18next'
 import { useEffect, useId, useRef } from 'react'
 import type { ClipboardEvent, KeyboardEvent } from 'react'
 
@@ -11,6 +14,7 @@ export function OtpInput({ digits, onChange, focusRequest, invalid, describedBy,
   describedBy?: string
   readOnly?: boolean
 }) {
+  useTranslation()
   const legend = useId()
   const inputs = useRef<(HTMLInputElement | null)[]>([])
   const focus = (index: number) => {
@@ -58,7 +62,7 @@ export function OtpInput({ digits, onChange, focusRequest, invalid, describedBy,
 
   return (
     <fieldset className="otp-group" aria-labelledby={legend} aria-describedby={describedBy} dir="ltr">
-      <legend id={legend} className="sr-only">Six-digit verification code</legend>
+      <legend id={legend} className="sr-only">{tr('auth:six_digit_verification_code')}</legend>
       <div className="otp-digits">
         {digits.map((digit, index) => (
           <input
@@ -67,7 +71,7 @@ export function OtpInput({ digits, onChange, focusRequest, invalid, describedBy,
             type="text"
             inputMode="numeric"
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
-            aria-label={'Digit ' + (index + 1) + ' of 6'}
+            aria-label={tr('auth:otp_digit', { position: formatCount(index + 1), total: formatCount(6) })}
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             value={digit}

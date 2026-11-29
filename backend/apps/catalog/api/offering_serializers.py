@@ -141,7 +141,7 @@ class ProviderOfferingQuery(OfferingQuery):
 
 
 class PublicQuery(StrictInput):
-    lang = serializers.ChoiceField(choices=("en", "fa"), default="en")
+    lang = serializers.ChoiceField(choices=("en", "fa"), required=False)
     cursor = Text(required=False, max_length=256, trim_whitespace=False)
 
 

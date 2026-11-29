@@ -1,3 +1,4 @@
+import { formatLocale } from '../../../i18n/format'
 import { useEffect, useReducer } from 'react'
 
 export function useCountdown(deadline: number) {
@@ -15,5 +16,6 @@ export function useCountdown(deadline: number) {
 
 export function countdownLabel(seconds: number) {
   const minutes = Math.floor(seconds / 60)
-  return String(minutes).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
+  const digits = new Intl.NumberFormat(formatLocale(), { minimumIntegerDigits: 2, useGrouping: false })
+  return digits.format(minutes) + ':' + digits.format(seconds % 60)
 }

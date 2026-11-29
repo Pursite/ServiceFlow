@@ -20,15 +20,15 @@ def test_landing_is_public_and_never_accesses_session_data():
     client = Client()
     anonymous = client.get(reverse("landing"))
     assert anonymous.status_code == 200
-    assert b"<h1>ServiceFlow</h1>" in anonymous.content
+    assert b"<h1><bdi>ServiceFlow</bdi></h1>" in anonymous.content
     assert b"<a " not in anonymous.content
-    assert not anonymous.cookies
+    assert settings.SESSION_COOKIE_NAME not in anonymous.cookies
 
     client.cookies[settings.SESSION_COOKIE_NAME] = "session-value-must-not-be-read"
     cookie_request = client.get("/")
-    assert cookie_request.content == anonymous.content
-    assert not cookie_request.cookies
-    assert "Cookie" not in cookie_request.headers.get("Vary", "")
+    assert b'<html lang="fa" dir="rtl">' in cookie_request.content
+    assert settings.SESSION_COOKIE_NAME not in cookie_request.cookies
+    assert "Cookie" in cookie_request.headers.get("Vary", "")
     assert client.head("/").status_code == 200
     assert client.post("/").status_code == 405
 

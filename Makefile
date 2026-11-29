@@ -5,12 +5,12 @@ VENV_BIN := $(abspath $(VENV))/bin
 PYTHON := $(VENV_BIN)/python
 MANAGE := "$(PYTHON)" backend/manage.py
 
-.PHONY: help check lint format-check format test-unit test-redis test schema-check migrate-plan run worker dispatcher pre-commit
+.PHONY: help check lint format-check format test-unit test-redis test schema-check migrate-plan run worker dispatcher pre-commit localization-build localization-check
 
 help: ## List commands (run from the repository root).
 	@awk -F ':.*## ' '/^[a-z][a-z-]*:.*## / { printf "  %-15s %s\n", $$1, $$2 }' Makefile
 
-check: lint format-check schema-check ## Run static, Django, OpenAPI and repository checks.
+check: lint format-check schema-check localization-check ## Run static, Django, OpenAPI and repository checks.
 	$(MANAGE) check
 	"$(PYTHON)" scripts/ci/check-repository.py
 
@@ -33,6 +33,12 @@ test: test-unit test-redis ## Run both local lanes. PostgreSQL needs approved te
 
 schema-check: ## Generate and validate OpenAPI without writing a schema file.
 	$(MANAGE) spectacular --validate --fail-on-warn >/dev/null
+
+localization-build: ## Compile the Persian Django catalog.
+	msgfmt --check -o backend/locale/fa/LC_MESSAGES/django.mo backend/locale/fa/LC_MESSAGES/django.po
+
+localization-check: ## Verify backend gettext and generated frontend API resources.
+	"$(PYTHON)" scripts/ci/check-localizations.py
 
 migrate-plan: ## Show the database migration plan without applying it.
 	$(MANAGE) migrate --plan

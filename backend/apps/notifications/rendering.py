@@ -4,6 +4,7 @@ from enum import StrEnum
 from urllib.parse import urlsplit
 
 from django.template.loader import render_to_string
+from django.utils.translation import override
 
 from apps.common.contacts import normalize_email_address, normalize_phone_number
 
@@ -70,6 +71,11 @@ def _otp_variables(code, expiration_minutes):
     return {"code": code, "expiration_minutes": expiration_minutes}
 
 
+def render_localized(template, context):
+    with override(context["locale"]):
+        return render_to_string(template, context)
+
+
 def render_sms(
     *,
     delivery_id,
@@ -98,7 +104,7 @@ def render_sms(
             (name, str(context[name])) for name in ("code", "expiration_minutes", "app_name")
         )
         return SMSMessage(**message, approved_template=ApprovedSMSTemplate(provider_id, variables))
-    text = render_to_string(f"notifications/sms/{locale}/{template.value}.txt", context).strip()
+    text = render_localized(f"notifications/sms/{locale}/{template.value}.txt", context).strip()
     return SMSMessage(**message, text=text)
 
 
@@ -123,7 +129,7 @@ def render_invitation_sms(*, delivery_id, destination, template, locale, app_nam
         destination=normalize_phone_number(destination),
         locale=locale,
         template=template,
-        text=render_to_string(f"notifications/sms/{locale}/{template}.txt", context).strip(),
+        text=render_localized(f"notifications/sms/{locale}/{template}.txt", context).strip(),
     )
 
 
@@ -146,6 +152,6 @@ def render_email(
         template=template.value,
         locale=locale,
         subject=f"{app_name} | {context['title']}",
-        text=render_to_string(f"{path}.txt", context).strip(),
-        html=render_to_string(f"{path}.html", context),
+        text=render_localized(f"{path}.txt", context).strip(),
+        html=render_localized(f"{path}.html", context),
     )

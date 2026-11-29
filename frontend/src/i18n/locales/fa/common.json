@@ -1,0 +1,20 @@
+{
+  "checking_your_session": "در حال بررسی نشست شما",
+  "could_not_check_your_session": "بررسی نشست شما امکان‌پذیر نبود",
+  "create_account": "ساخت حساب",
+  "forgot_password": "بازیابی گذرواژه",
+  "invalid_field": "مقدار این فیلد را بررسی کنید.",
+  "language": "زبان",
+  "language_save_failed": "ذخیره ترجیح زبان ممکن نبود.",
+  "one_moment": "لطفاً کمی صبر کنید…",
+  "page_not_found": "صفحه پیدا نشد",
+  "page_not_found_help": "ممکن است صفحه جابه‌جا شده باشد یا در دسترس نباشد.",
+  "render_failed": "مشکلی پیش آمد",
+  "required_field": "این فیلد را تکمیل کنید.",
+  "retry_page": "بارگیری دوباره صفحه",
+  "return_home": "بازگشت به خانه",
+  "service_menu": "فهرست خدمات",
+  "sign_in": "ورود",
+  "try_again": "تلاش دوباره",
+  "your_account": "حساب شما"
+}

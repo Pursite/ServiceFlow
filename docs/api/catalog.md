@@ -127,3 +127,11 @@ failures follow the common 403 responses. Database failures return
 `503 tenant_unavailable`. API responses use `Cache-Control: no-store`.
 
 For provider-first public routes see [Tenant API](tenants.md#public-provider-service-menu).
+
+## Language
+
+Send `Accept-Language: fa` or `Accept-Language: en` for human-readable API
+messages. Responses preserve codes, field paths, HTTP statuses, and retry
+headers. Where a read accepts `lang`, it selects reference-display labels
+independently of the error-message language. A bare read has its established
+default. See the [language contract](../architecture/internationalization.md#language-selection).

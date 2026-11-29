@@ -1,0 +1,38 @@
+@font-face {
+  font-family: 'DM Sans Variable';
+  src: url('fonts/dm-sans.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Vazirmatn;
+  src: url('fonts/vazirmatn.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088F, U+0890-089F, U+08A0-08FF, U+200C-200D, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+html {
+  font-family: 'DM Sans Variable', system-ui, sans-serif;
+  text-align: start;
+}
+
+html[lang='fa'] {
+  font-family: Vazirmatn, 'DM Sans Variable', Tahoma, sans-serif;
+}
+
+body {
+  margin: 0 auto;
+  max-inline-size: 48rem;
+  padding: 1.5rem;
+}
+
+.language-switcher {
+  display: flex;
+  gap: .5rem;
+  justify-content: end;
+}
+
+button { font: inherit; }
+button[aria-current='true'] { font-weight: 700; }

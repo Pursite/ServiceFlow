@@ -381,7 +381,7 @@ a:hover { color: var(--accent); }
   align-self: stretch;
   align-items: center;
   gap: .45rem;
-  padding: 0 2rem 0 .7rem;
+  padding-inline: .7rem 2rem;
   color: #354437;
   border-inline-end: 1px solid var(--border);
   font-size: .91rem;
@@ -597,3 +597,55 @@ a:hover { color: var(--accent); }
   .form-header { margin-block-end: 1.45rem; }
   .account-navigation { padding-block-start: 1rem; }
 }
+
+html[lang='fa'] {
+  font-family: 'Vazirmatn Variable', 'DM Sans Variable', Tahoma, sans-serif;
+  letter-spacing: normal;
+}
+
+html[lang='fa'] :is(.form-header, .marketing-content, .account-navigation, .app-content) {
+  text-align: start;
+}
+
+html[lang='en'] :is(.form-header, .marketing-content, .account-navigation, .app-content) {
+  text-align: start;
+}
+
+input[dir='ltr'], textarea[dir='ltr'] {
+  text-align: left;
+}
+
+.site-language {
+  display: flex;
+  justify-content: end;
+  padding-block: .5rem;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+.language-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+
+.language-switcher button {
+  padding: .35rem .65rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+}
+
+.language-switcher button[aria-pressed='true'] {
+  background: #e6ebdf;
+  font-weight: 750;
+}
+
+.file-picker:focus-within {
+  outline: 2px solid var(--forest);
+  outline-offset: 3px;
+}
+
+.method-tooltip { max-inline-size: min(12rem, 42vw); }

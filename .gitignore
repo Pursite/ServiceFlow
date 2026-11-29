@@ -36,3 +36,7 @@ Thumbs.db
 
 # Local synthetic email capture and native PostgreSQL data
 .local/
+
+# Compiled and bundled localization assets
+*.mo
+/backend/static/serviceflow/fonts/

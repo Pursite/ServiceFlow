@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from apps.accounts.services.authentication import public_user
+from apps.common.api_messages import VARIANTS
 from apps.tenants import services as tenants
 from apps.tenants.models import MemberStatus, StaffProfile
 
@@ -142,9 +143,7 @@ def _apply_text(offering, definition, data):
             tenants.fail(
                 "validation_error",
                 400,
-                fields={
-                    "name": [{"code": "blank", "message": "Supply a name or null to inherit."}]
-                },
+                fields={"name": [{"code": "blank", "message": VARIANTS["template_name_blank"]}]},
             )
         data.update({f"{key}_override": value for key, value in text.items()})
         return []
@@ -152,7 +151,7 @@ def _apply_text(offering, definition, data):
         tenants.fail(
             "validation_error",
             400,
-            fields={"name": [{"code": "required", "message": "Supply a custom service name."}]},
+            fields={"name": [{"code": "required", "message": VARIANTS["custom_name_required"]}]},
         )
     changed = _set_changed(definition, {key: value or "" for key, value in text.items()})
     if changed:

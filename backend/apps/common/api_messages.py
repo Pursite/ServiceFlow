@@ -1,0 +1,173 @@
+"""Safe API copy shared with the browser's offline error lookup."""
+
+from django.utils.translation import gettext_lazy as _
+
+MESSAGES = {
+    "validation_error": _("Check the submitted fields."),
+    "authentication_required": _("Sign in to continue."),
+    "forbidden": _("This operation is unavailable in the current session."),
+    "csrf_failed": _("The request could not be verified."),
+    "email_verification_unavailable": _("This email is unavailable for ownership verification."),
+    "invalid_credentials": _("The credentials are invalid."),
+    "invalid_otp": _("The code is invalid or expired."),
+    "invalid_flow": _("Start a new verification flow."),
+    "invalid_challenge": _("Start a new verification challenge."),
+    "invalid_proof": _("Reauthenticate to continue."),
+    "password_reuse": _("Choose a password different from your current password."),
+    "weak_password": _("Choose a stronger password."),
+    "identity_conflict": _("This contact could not be assigned."),
+    "password_state_conflict": _("This password operation is unavailable."),
+    "session_changed": _("The session changed. Refresh and try again."),
+    "rate_limited": _("Too many requests. Try again later."),
+    "security_unavailable": _("Authentication is temporarily unavailable."),
+    "request_too_large": _("The request body is too large."),
+    "unsupported_media_type": _("Send an application/json body."),
+    "parse_error": _("Send a valid JSON object."),
+    "reauthentication_unavailable": _("This reauthentication method is unavailable."),
+    "method_not_allowed": _("This method is unavailable."),
+    "bad_request": _("Check the request and try again."),
+    "server_error": _("Something went wrong. Please try again."),
+    "not_found": _("The requested item or page was not found."),
+    "not_acceptable": _("The requested response format is unavailable."),
+    "throttled": _("Too many requests. Try again later."),
+    "not_authenticated": _("Sign in to continue."),
+    "permission_denied": _("This operation is unavailable in the current session."),
+    "authentication_failed": _("Sign in again to continue."),
+    "registration_incomplete": _("Complete all required business details before continuing."),
+    "stale_revision": _("This workspace has changed. Refresh and try again."),
+    "provider_disable_required": _(
+        "Ask the owner to disable provider eligibility before removing this member."
+    ),
+    "verified_phone_required": _("Verify your phone number to see and respond to invitations."),
+    "invalid_location": _("Select a city, country, and matching administrative area."),
+    "administrative_area_required": _(
+        "Enter a province, district, or equivalent administrative area."
+    ),
+    "provider_has_active_bookings": _(
+        "Cannot disable this service provider while unresolved bookings exist. Cancel the outstanding bookings or wait until they are completed."
+    ),
+    "provider_booking_check_unavailable": _(
+        "Provider bookings could not be checked. Try again later."
+    ),
+    "catalog_unavailable": _("Catalog data is unavailable."),
+    "location_unavailable": _("Locations are unavailable."),
+    "tenant_unavailable": _("Business workspaces are temporarily unavailable."),
+    "category_unavailable": _("Select an available business category."),
+    "currency_changed": _("The currency changed. Refresh it before submitting the price."),
+    "currency_locked": _("This business has offerings, so its currency cannot be changed."),
+    "delivery_outcome_unknown": _(
+        "SMS delivery could not be confirmed. Check its status before resending."
+    ),
+    "final_owner_protected": _("The business must retain its owner."),
+    "idempotency_conflict": _("This request key was already used for different values."),
+    "idempotency_result_unavailable": _("The original operation result is no longer available."),
+    "image_limit_reached": _("This business already has the maximum number of images."),
+    "invalid_image": _("Choose a valid JPEG, PNG, or WebP image that meets the upload limits."),
+    "invalid_image_order": _("Send every image once in the desired order."),
+    "invalid_transition": _("The current status does not allow this change."),
+    "invitation_conflict": _(
+        "Revoke the pending invitation before inviting this phone to a different role."
+    ),
+    "invitation_unavailable": _("This invitation is no longer available."),
+    "media_unavailable": _("Business images are temporarily unavailable."),
+    "membership_role_conflict": _("An existing membership prevents this change."),
+    "offering_exists": _("You already have an offering for this template."),
+    "operation_expired": _("This operation has expired. Start again."),
+    "operation_in_progress": _("This operation is still in progress. Try again shortly."),
+    "profession_unavailable": _("Select an available profession."),
+    "revision_required": _("Refresh the current version before submitting changes."),
+    "service_currency_required": _(
+        "The owner must set the business currency before an offering can be saved."
+    ),
+    "template_unavailable": _("This template can no longer be selected."),
+    "draft_rate_limited": _("Too many requests. Try again later."),
+    "image_rate_limited": _("Too many requests. Try again later."),
+    "invitation_rate_limited": _("Too many requests. Try again later."),
+}
+
+FIELD_MESSAGES = {
+    "coordinate_pair": _("Supply both coordinates or leave both empty."),
+    "invalid_timezone": _("Select a valid timezone."),
+    "invalid_name": _("Enter a single-line name without control characters."),
+    "invalid_description": _(
+        "Enter a description without control characters other than line breaks."
+    ),
+    "required": _("This field is required."),
+    "blank": _("This field cannot be blank."),
+    "null": _("This field cannot be null."),
+    "invalid": _("Check this field."),
+    "invalid_choice": _("Select an available option."),
+    "invalid_email": _("Enter a valid email address."),
+    "invalid_phone": _("Enter a valid phone number."),
+    "invalid_code": _("Enter a six-digit verification code."),
+    "password_mismatch": _("The passwords do not match."),
+    "unknown_field": _("Remove the unsupported field or parameter."),
+    "duplicate_parameter": _("Supply this parameter once."),
+    "duplicate": _("Supply each value only once."),
+    "max_length": _("This value is too long."),
+    "min_length": _("This value is too short."),
+    "max_value": _("Enter a value within the allowed maximum."),
+    "min_value": _("Enter a value at or above the allowed minimum."),
+    "max_string_length": _("The number is too long."),
+    "max_digits": _("This number has too many digits."),
+    "max_decimal_places": _("This number has too many decimal places."),
+    "max_whole_digits": _("The whole number has too many digits."),
+    "not_a_list": _("Enter a list of values."),
+    "not_a_dict": _("Enter an object with named fields."),
+    "empty": _("Add at least one value."),
+    "empty_patch": _("Supply at least one field."),
+    "no_name": _("Supply a file with a filename."),
+    "blank_name": _("Enter a nonblank name."),
+    "invalid_text": _("Remove unsupported characters."),
+    "region_country_mismatch": _("Select a region in this country."),
+    "invalid_price": _("Enter a valid amount for this currency."),
+    "code.invalid": _("Enter a six-digit verification code."),
+    "phone_number.invalid": _("Enter a valid phone number."),
+    "phone.invalid": _("Enter a valid phone number."),
+    "email.invalid": _("Enter a valid email address."),
+    "idempotency_key.invalid": _("Supply an idempotency UUID."),
+    "revision.invalid": _("Supply a quoted revision number."),
+    "price_amount.invalid": _("Enter the amount as an unsigned decimal string."),
+    "duration_minutes.min_value": _("Enter a duration of at least one minute."),
+    "duration_minutes.max_value": _("Enter a duration of at most %(limit)s minutes."),
+    "buffer_before_minutes.max_value": _("Enter at most %(limit)s minutes of preparation time."),
+    "buffer_after_minutes.max_value": _("Enter at most %(limit)s minutes of recovery time."),
+    "lang.invalid_choice": _("Select a supported language."),
+    "locale.invalid_choice": _("Select a supported language."),
+    "items.duplicate": _("A phone can appear once per batch."),
+}
+
+VARIANTS = {
+    "tenant_access": _("Access unavailable."),
+    "location_not_found": _("The location or page was not found."),
+    "multipart_length": _("A multipart body needs a content length."),
+    "upload_too_large": _("The upload is too large."),
+    "price_format": _("Enter the amount as an unsigned decimal string."),
+    "price_precision": _("The amount has too many decimal places for this currency."),
+    "price_maximum": _("The amount exceeds the supported maximum."),
+    "template_name_blank": _("Supply a name or null to inherit."),
+    "custom_name_required": _("Supply a custom service name."),
+}
+
+
+FIELD_LIMITS = {
+    "duration_minutes.max_value": 720,
+    "buffer_before_minutes.max_value": 180,
+    "buffer_after_minutes.max_value": 180,
+}
+
+
+def api_message(code):
+    return str(MESSAGES.get(code, _("The request failed.")))
+
+
+def field_message(field, code):
+    key = f"{field}.{code}"
+    text = str(FIELD_MESSAGES.get(key, FIELD_MESSAGES.get(code, FIELD_MESSAGES["invalid"])))
+    limit = FIELD_LIMITS.get(key)
+    return text if limit is None else text % {"limit": limit}
+
+
+def error_body(code, *, variant=None, **extra):
+    message = str(VARIANTS[variant]) if variant else api_message(code)
+    return {"error": {"code": code, "message": message, **extra}}

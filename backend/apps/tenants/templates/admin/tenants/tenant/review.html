@@ -1,22 +1,23 @@
 {% extends "admin/base_site.html" %}
+{% load i18n %}
 {% block content %}
-<h1>{{ tenant.name|default:"Business draft" }}</h1>
-<p>{{ tenant.status }} · Revision {{ tenant.revision }}</p>
-<p>{{ tenant.description }}</p>
-<p>Category: {{ tenant.category|default:"Not selected" }}</p>
-<p>Contact: {{ tenant.contact_phone }} {{ tenant.public_email }} {{ tenant.website }}</p>
-<ul>{% for link in tenant.social_links %}<li>{{ link }}</li>{% endfor %}</ul>
+<h1>{% if tenant.name %}<bdi>{{ tenant.name }}</bdi>{% else %}{% translate "Business draft" %}{% endif %}</h1>
+<p>{{ moderation_status }} · {% blocktranslate with revision=tenant.revision %}Revision {{ revision }}{% endblocktranslate %}</p>
+<p dir="auto">{{ tenant.description }}</p>
+<p>{% translate "Category" %}: {% if tenant.category %}<bdi>{{ tenant.category }}</bdi>{% else %}{% translate "Not selected" %}{% endif %}</p>
+<p>{% translate "Contact" %}: <bdi dir="ltr">{{ tenant.contact_phone }} {{ tenant.public_email }} {{ tenant.website }}</bdi></p>
+<ul>{% for link in tenant.social_links %}<li><bdi dir="ltr">{{ link }}</bdi></li>{% endfor %}</ul>
 {% if location %}
-<p>{{ location.city }} · {{ location.region|default:location.administrative_area_text }} · {{ location.region.country|default:location.fallback_country }}</p>
-<p>{{ location.address }} {{ location.address_detail }} {{ location.postal_code }}</p>
-{% if location.latitude != None %}<p>Submitted coordinates: {{ location.latitude }}, {{ location.longitude }}</p>{% endif %}
+<p dir="auto">{{ location.city }} · {{ location.region|default:location.administrative_area_text }} · {{ location.region.country|default:location.fallback_country }}</p>
+<p dir="auto">{{ location.address }} {{ location.address_detail }} <bdi dir="ltr">{{ location.postal_code }}</bdi></p>
+{% if location.latitude != None %}<p>{% translate "Submitted coordinates" %}: <bdi dir="ltr">{{ location.latitude }}, {{ location.longitude }}</bdi></p>{% endif %}
 {% endif %}
 <div>
 {% for image in images %}
-<img src="{% url 'admin:tenants_review_image' tenant.id image.id %}" width="160" alt="Submitted business image">
+<img src="{% url 'admin:tenants_review_image' tenant.id image.id %}" width="160" alt="{% translate 'Submitted business image' %}">
 {% endfor %}
 </div>
 {% if can_moderate %}
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Apply decision</button></form>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">{% translate "Apply decision" %}</button></form>
 {% endif %}
 {% endblock %}

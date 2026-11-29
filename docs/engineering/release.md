@@ -88,3 +88,14 @@ certificate renewal and HTTPS availability. Subdomains and preload are off.
 Review them separately before committing other hostnames or preload behavior.
 `python backend/manage.py check --deploy` reports the HSTS rollout choices.
 Also verify real certificate and dependency readiness in the deployment environment.
+
+## Localization artifacts
+
+Compile the Persian catalog with `make localization-build` and include
+`backend/locale/fa/LC_MESSAGES/django.mo` in the backend package. Build the
+frontend from its npm lockfile. Its postbuild step packages the local fonts
+and licenses, including the Django static inputs. Run `collectstatic` after
+that step. Verify the SPA language bootstrap is served from the public
+origin, Django HTML responds in both languages, and the proxy preserves JSON
+API errors and locale cache headers. See the
+[internationalization guide](../architecture/internationalization.md).

@@ -1,3 +1,4 @@
+from config.localization import reference_locale
 from django.db import DatabaseError
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -14,6 +15,7 @@ from apps.accounts.api.exceptions import handle_exception
 from apps.accounts.api.permissions import FullSession
 from apps.accounts.api.serializers import ErrorResponse
 from apps.accounts.api.views import BoundedJSONParser, csrf_header
+from apps.common.api_messages import error_body
 
 from .. import selectors, services
 from . import serializers as forms
@@ -27,12 +29,12 @@ def location_exception_handler(error, context):
         error = ValidationError({error.field: ["Check this location."]}, code=error.code)
     if isinstance(error, DatabaseError):
         return Response(
-            {"error": {"code": "location_unavailable", "message": "Locations are unavailable."}},
+            error_body("location_unavailable"),
             status=503,
         )
     if isinstance(error, NotFound):
         return Response(
-            {"error": {"code": "not_found", "message": "The location or page was not found."}},
+            error_body("not_found", variant="location_not_found"),
             status=404,
         )
     return handle_exception(error, context)
@@ -52,11 +54,18 @@ def validated_query(request, serializer_class):
 class LocationView(GenericAPIView):
     def location_query(self, request, serializer_class):
         filters = validated_query(request, serializer_class)
-        self.language = filters.pop("lang", None)
+        self.language = reference_locale(request, filters.pop("lang", None))
         return filters
 
     def get_serializer_context(self):
         return {**super().get_serializer_context(), "lang": getattr(self, "language", None)}
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if language := getattr(self, "language", None):
+            if 200 <= response.status_code < 300:
+                response["Content-Language"] = language
+        return response
 
     def get_exception_handler(self):
         return location_exception_handler

@@ -6,6 +6,8 @@ from importlib.resources import files
 
 from django.db.models import Q
 
+from apps.common.api_messages import VARIANTS
+
 from .models import MAX_PRICE_MINOR_UNITS
 
 REGISTRY = json.loads(
@@ -17,13 +19,13 @@ PRICE_PATTERN = re.compile(r"(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,3})?", re.ASCII)
 
 def parse_price(value, exponent):
     if not isinstance(value, str) or not PRICE_PATTERN.fullmatch(value):
-        raise ValueError("Enter the amount as an unsigned decimal string.")
+        raise ValueError(VARIANTS["price_format"])
     whole, _, fraction = value.partition(".")
     if len(fraction) > exponent:
-        raise ValueError("The amount has too many decimal places for this currency.")
+        raise ValueError(VARIANTS["price_precision"])
     amount = int(whole + fraction.ljust(exponent, "0"))
     if amount > MAX_PRICE_MINOR_UNITS:
-        raise ValueError("The amount exceeds the supported maximum.")
+        raise ValueError(VARIANTS["price_maximum"])
     return amount
 
 

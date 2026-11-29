@@ -1,3 +1,5 @@
+import { tr } from '../../../i18n'
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { CountryCode } from 'libphonenumber-js/min'
@@ -15,6 +17,7 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
   initialContact?: string
   onStarted: (contact: VerificationContact, receipt: FlowReceipt) => void
 }) {
+  useTranslation()
   const [contact, setContact] = useState(initialContact)
   const [country, setCountry] = useState<CountryCode>('US')
   const [pending, setPending] = useState(false)
@@ -22,7 +25,7 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
   const { busy, isBusy, mutate } = useSession()
   const email = purpose === 'email-recovery'
   const recovery = email || purpose === 'sms-recovery'
-  const title = recovery ? 'Forgot Password?' : purpose === 'phone-signup' ? 'Create Account with Phone' : 'Sign In with Phone'
+  const title = recovery ? tr('auth:forgot_password') : purpose === 'phone-signup' ? tr('auth:create_account_with_phone') : tr('auth:sign_in_with_phone')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -30,7 +33,7 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
     const form = event.currentTarget
     const value = contact.trim()
     const phone = email ? undefined : internationalPhone(value, country)
-    const error = email ? checkEmail(value) : phone ? undefined : 'Enter a valid international phone number.'
+    const error = email ? checkEmail(value) : phone ? undefined : tr('auth:enter_a_valid_international_phone_number')
     if (error) {
       feedback.reject(form, { [email ? 'email' : 'phone_number']: error })
       return
@@ -60,24 +63,24 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
     <>
       <FormHeader title={title}>
         {recovery
-          ? (email ? 'Enter the verified email address associated with your account.' : 'Enter the verified phone number associated with your account.')
-          : 'Enter your phone number to receive a verification code.'}
+          ? (email ? tr('auth:enter_the_verified_email_address_associated_with_your') : tr('auth:enter_the_verified_phone_number_associated_with_your'))
+          : tr('auth:enter_your_phone_number_to_receive_a_verification')}
       </FormHeader>
       <form className="auth-form start-form" noValidate onSubmit={submit}>
         {email ? (
-          <Field label="Email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-            required maxLength={254} placeholder="Enter your email address" value={contact} error={feedback.fields.email}
+          <Field label={tr('auth:email')} name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+            required maxLength={254} placeholder={tr('auth:enter_your_email_address')} value={contact} error={feedback.fields.email}
             readOnly={pending} onChange={(event) => { setContact(event.currentTarget.value); feedback.clear('email') }} />
         ) : (
           <PhoneField country={country} onCountryChange={(next) => { setCountry(next); feedback.clear('phone_number') }}
-            placeholder={country === 'US' ? '(201) 555-0123' : 'Enter your phone number'}
+            placeholder={country === 'US' ? '(201) 555-0123' : tr('auth:enter_your_phone_number')}
             value={contact} error={feedback.fields.phone_number} readOnly={pending}
             onChange={(event) => { setContact(event.currentTarget.value); feedback.clear('phone_number') }} />
         )}
         {feedback.notice && <Notice>{feedback.notice}</Notice>}
         <div className="form-actions">
           <PrimaryButton pending={pending} disabled={busy || feedback.wait > 0}>
-            {pending ? 'Requesting Code…' : 'Send Verification Code'}
+            {pending ? tr('auth:requesting_code') : tr('auth:send_verification_code')}
           </PrimaryButton>
           <WaitingPeriod seconds={feedback.wait} />
         </div>

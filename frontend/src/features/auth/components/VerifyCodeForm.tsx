@@ -1,3 +1,5 @@
+import { tr } from '../../../i18n'
+import { useTranslation } from 'react-i18next'
 import { RotateCw } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -15,8 +17,8 @@ import { FormHeader, WaitingPeriod } from './content'
 const resendCooldown = 60_000
 
 export function VerifyCodeForm<T extends QueuedReceipt>({
-  initialReceipt, receivedAt, destination, title, verifyLabel = 'Verify Code',
-  restartLabel = 'Start Again', onVerify, onResend, onRestart,
+  initialReceipt, receivedAt, destination, title, verifyLabel = tr('auth:verify_code'),
+  restartLabel = tr('auth:start_again'), onVerify, onResend, onRestart,
 }: {
   initialReceipt: T
   receivedAt: number
@@ -28,6 +30,7 @@ export function VerifyCodeForm<T extends QueuedReceipt>({
   onResend: (receipt: T) => Promise<T>
   onRestart: () => void
 }) {
+  useTranslation()
   const [receipt, setReceipt] = useState(initialReceipt)
   const [expiresAt, setExpiresAt] = useState(receivedAt + receipt.expires_in * 1000)
   const [resendAt, setResendAt] = useState(receivedAt + resendCooldown)
@@ -44,7 +47,7 @@ export function VerifyCodeForm<T extends QueuedReceipt>({
   const resendWait = useCountdown(resendAt)
   const remaining = useCountdown(expiresAt)
 
-  const otpIssue = !remaining && !mustRestart ? expiredCode : codeError
+  const otpIssue = !remaining && !mustRestart ? expiredCode() : codeError
 
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -52,7 +55,7 @@ export function VerifyCodeForm<T extends QueuedReceipt>({
     const form = event.currentTarget
     const code = digits.join('')
     if (code.length !== 6) {
-      setCodeError('Enter the six-digit verification code.')
+      setCodeError(tr('auth:enter_the_six_digit_verification_code'))
       setFocusRequest((value) => value + 1)
       return
     }
@@ -65,7 +68,7 @@ export function VerifyCodeForm<T extends QueuedReceipt>({
       await onVerify(receipt, code)
     } catch (error) {
       if (error instanceof AuthApiError && (error.code === 'invalid_otp' || error.fields.code)) {
-        setCodeError(error.code === 'invalid_otp' ? invalidCode : 'Enter the six-digit verification code.')
+        setCodeError(error.code === 'invalid_otp' ? invalidCode() : tr('auth:enter_the_six_digit_verification_code'))
         setFocusRequest((value) => value + 1)
       } else {
         feedback.fail(form, error)
@@ -91,7 +94,7 @@ export function VerifyCodeForm<T extends QueuedReceipt>({
       setCodeError(undefined)
       feedback.reset()
       setFocusRequest((value) => value + 1)
-      setConfirmation('A new code has been requested.')
+      setConfirmation(tr('auth:a_new_code_has_been_requested'))
     } catch (error) {
       setResendError(errorMessage(error))
       if (error instanceof AuthApiError) {
@@ -103,10 +106,12 @@ export function VerifyCodeForm<T extends QueuedReceipt>({
     }
   }
 
+  const [destinationPrefix, destinationSuffix] = tr('auth:code_destination', { destination: '\uFFFC' }).split('\uFFFC')
+
   return (
     <>
       <FormHeader title={title}>
-        Enter the six-digit code sent to <strong className="destination"><bdi>{destination}</bdi></strong>
+        {destinationPrefix}<bdi dir="ltr" className="destination">{destination}</bdi>{destinationSuffix}
       </FormHeader>
       <form className="auth-form verification-form" noValidate onSubmit={verify}>
         <OtpInput digits={digits} onChange={(next) => { setDigits(next); setCodeError(undefined) }}
@@ -116,16 +121,16 @@ export function VerifyCodeForm<T extends QueuedReceipt>({
         {feedback.notice && <Notice>{feedback.notice}</Notice>}
         <div className="form-actions">
           <PrimaryButton pending={pending === 'verify'} disabled={busy || mustRestart || !remaining || feedback.wait > 0}>
-            {pending === 'verify' ? 'Verifying…' : verifyLabel}
+            {pending === 'verify' ? tr('auth:verifying') : verifyLabel}
           </PrimaryButton>
           <WaitingPeriod seconds={feedback.wait} />
           <div className="verification-actions">
             <button className="resend-button" type="button" onClick={() => void resend()} disabled={busy || mustRestart || resendWait > 0}>
               <RotateCw size={17} aria-hidden="true" />
-              {pending === 'resend' ? 'Requesting Code…' : resendWait ? 'Resend Code in ' + countdownLabel(resendWait) : 'Resend Code'}
+              {pending === 'resend' ? tr('auth:requesting_code') : resendWait ? tr('auth:resend_timer', { time: countdownLabel(resendWait) }) : tr('auth:resend_code')}
             </button>
             <button type="button" className="text-button" onClick={onRestart} disabled={busy}>
-              {mustRestart ? 'Start Again' : restartLabel}
+              {mustRestart ? tr('auth:start_again') : restartLabel}
             </button>
           </div>
           {resendError && <Notice>{resendError}</Notice>}
