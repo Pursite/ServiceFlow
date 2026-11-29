@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, connection, transaction
 from django.db.models.deletion import ProtectedError
 
-from apps.locations.iran_import import ADVISORY_LOCK, load, preflight, prune, publish, read_file
+from apps.locations.iran_import import ADVISORY_LOCK, load, preflight, publish, read_file
 
 DEPENDENT_TABLES = {
     "locations_region",
@@ -24,15 +24,11 @@ class Command(BaseCommand):
         parser.add_argument(
             "--crosswalk", action="store_true", help="Read crosswalk.json from source-dir."
         )
-        parser.add_argument("--operation", choices=("publish", "prune"), default="publish")
-        parser.add_argument("--batch-size", type=int, default=5000)
         parser.add_argument("--apply", action="store_true")
         parser.add_argument("--approve-fingerprint")
         parser.add_argument("--backup-reference")
 
     def handle(self, **options):
-        if not 1 <= options["batch_size"] <= 10000:
-            raise CommandError("Batch size must be between 1 and 10000.")
         try:
             dataset = load(options["source_dir"])
             crosswalk = (
@@ -66,6 +62,7 @@ class Command(BaseCommand):
                     raise CommandError(
                         "Publication authorization and a reviewed backup reference are required."
                     )
+                cursor.execute("SET LOCAL lock_timeout = '10s'")
                 cursor.execute("SELECT pg_advisory_xact_lock(%s)", (ADVISORY_LOCK,))
             else:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -73,8 +70,6 @@ class Command(BaseCommand):
                 cursor,
                 dataset,
                 crosswalk,
-                operation=options["operation"],
-                batch_size=options["batch_size"],
             )
             if not options["apply"]:
                 return report
@@ -84,10 +79,5 @@ class Command(BaseCommand):
                 )
             if set(row[0] for row in report["dependencies"]) - DEPENDENT_TABLES:
                 raise CommandError("Additional geographic foreign keys require explicit review.")
-            if options["operation"] == "publish":
-                report["published"] = publish(dataset, crosswalk)
-            else:
-                if not report["current_release"]:
-                    raise CommandError("Publish and verify the replacement catalog before pruning.")
-                report.update(prune(options["batch_size"]))
+            report["published"] = publish(dataset, crosswalk)
             return report

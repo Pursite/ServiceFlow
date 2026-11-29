@@ -7,6 +7,7 @@ from pathlib import Path
 from unicodedata import normalize
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from django.db import transaction
 from django.db.models import Q
 
 from .models import (
@@ -17,7 +18,7 @@ from .models import (
     Region,
     UserLocationPreference,
 )
-from .selectors import IRAN, IRAN_TIMEZONE, active_cities, normalized_search
+from .selectors import IRAN, IRAN_TIMEZONE, active_cities, active_regions, normalized_search
 
 VERSION = "v3.1.2"
 COMMIT = "a5e784cf9a815f8127fe18114add01d89dcdcd9c"
@@ -178,7 +179,7 @@ def database_identity(cursor):
     }
 
 
-def preflight(cursor, dataset, crosswalk, *, operation, batch_size):
+def preflight(cursor, dataset, crosswalk):
     from apps.tenants.models import BusinessLocation
 
     regions, cities = mappings(dataset, crosswalk)
@@ -198,8 +199,7 @@ def preflight(cursor, dataset, crosswalk, *, operation, batch_size):
     dependencies = cursor.fetchall()
     report = {
         "target": database_identity(cursor),
-        "operation": operation,
-        "batch_size": batch_size,
+        "operation": "publish",
         "dependencies": dependencies,
         "counts": {
             "countries": Country.objects.count(),
@@ -237,10 +237,18 @@ def preflight(cursor, dataset, crosswalk, *, operation, batch_size):
     return report
 
 
+@transaction.atomic
 def publish(dataset, crosswalk):
+    from apps.tenants.services import (
+        lock_geographic_publication_tenants,
+        withdraw_invalid_geographic_publications,
+    )
+
+    locked_tenants = lock_geographic_publication_tenants()
     regions, cities = mappings(dataset, crosswalk)
     release = fingerprint(dataset.hashes)
     if IranCatalogRelease.objects.filter(pk=release, is_current=True).exists():
+        withdraw_invalid_geographic_publications(locked_tenants, release)
         return False
     country, _ = Country.objects.update_or_create(
         code=IRAN,
@@ -276,7 +284,9 @@ def publish(dataset, crosswalk):
         row.is_active, row.timezone = True, IRAN_TIMEZONE
         row.save()
     Country.objects.exclude(code=IRAN).filter(is_active=True).update(is_active=False)
-    if active_cities().count() != len(dataset.cities):
+    if active_cities().count() != len(dataset.cities) or len(active_regions()) != len(
+        dataset.provinces
+    ):
         raise ValueError("Catalog verification failed; publication rolled back")
     IranCatalogRelease.objects.filter(is_current=True).update(is_current=False)
     IranCatalogRelease.objects.update_or_create(
@@ -288,34 +298,5 @@ def publish(dataset, crosswalk):
             "is_current": True,
         },
     )
+    withdraw_invalid_geographic_publications(locked_tenants, release)
     return True
-
-
-def prune(batch_size):
-    from apps.tenants.models import BusinessLocation
-
-    legacy = (
-        City.objects.exclude(pk__in=active_cities().values("pk"))
-        .exclude(pk__in=BusinessLocation.objects.values("city_id"))
-        .exclude(pk__in=UserLocationPreference.objects.values("city_id"))
-    )
-    removed = City.objects.filter(
-        pk__in=list(legacy.order_by("pk").values_list("pk", flat=True)[:batch_size])
-    ).delete()[0]
-    if removed == batch_size:
-        return {"cities_removed": removed, "regions_removed": 0, "countries_removed": 0}
-    regions = Region.objects.exclude(iran_source_id__isnull=False, is_active=True).filter(
-        cities__isnull=True, businesslocation__isnull=True
-    )
-    region_ids = list(regions.order_by("pk").values_list("pk", flat=True)[:batch_size])
-    removed_regions = Region.objects.filter(pk__in=region_ids).delete()[0]
-    countries = Country.objects.exclude(code=IRAN).filter(
-        regions__isnull=True, regionless_cities__isnull=True, businesslocation__isnull=True
-    )
-    country_ids = list(countries.order_by("pk").values_list("pk", flat=True)[:batch_size])
-    removed_countries = Country.objects.filter(pk__in=country_ids).delete()[0]
-    return {
-        "cities_removed": removed,
-        "regions_removed": removed_regions,
-        "countries_removed": removed_countries,
-    }

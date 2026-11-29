@@ -140,3 +140,77 @@ def test_disabled_owner_identity_collection_does_not_save_input(settings):
     assert result.status_code == 503
     assert not OwnerIdentity.objects.filter(user=user).exists()
     assert not browser.get(URL).json()["collection_enabled"]
+
+
+@pytest.mark.postgresql
+@pytest.mark.usefixtures("serviceflow_db")
+def test_synthetic_business_onboarding_keeps_private_identifiers_out_of_public_menus(
+    geography, identity_keys, settings, caplog
+):
+    from apps.accounts.models import User
+    from apps.tenants.models import Invitation, TenantAuditEvent
+    from tests.catalog.test_tenant_catalog_postgresql import add_offering, enable_currency
+    from tests.tenants.test_tenants_postgresql import invite, prepare_business, review
+
+    settings.PHONE_OWNERSHIP_HMAC_KEY = b"I" * 32
+    settings.NOTIFICATIONS_DISPATCH_ENABLED = False
+    browser = public_session(account())
+    enterprise = "00012345678"
+    item, etag = prepare_business(
+        browser,
+        geography,
+        legal_details={
+            "legal_type": "LEGAL_ENTITY",
+            "legal_entity_id": enterprise,
+        },
+    )
+    tenant_id = item["id"]
+    prefix = f"{tenant_id}/"
+    recipient = public_session(account("+12025550161"))
+    invitation = invite(browser, tenant_id, "+12025550161", "EMPLOYEE")
+    assert invitation.status_code == 201
+    assert recipient.get("/api/v1/tenants/me/invitations/").json()["results"] == []
+    assert invitation.json()[0]["delivery_status"] == "AWAITING_APPROVAL"
+    value = synthetic_id()
+    identity_data = {"first_name": "Synthetic", "last_name": "Owner", "national_id": value}
+    response = browser.put(URL, identity_data, content_type="application/json", HTTP_IF_MATCH='"0"')
+    assert response.status_code == 200 and value.encode() not in response.content
+    reviewer = User.objects.create(username="synthetic-reviewer", is_staff=True, is_superuser=True)
+    row = owner_identity.review(reviewer, response.wsgi_request.user.pk, 1, "approve")
+    assert row.status == OwnerIdentity.Status.APPROVED
+    completed = write(browser, "post", prefix + "registration/complete/", etag=etag)
+    assert completed.status_code == 200, completed.content
+    currency = enable_currency(browser, prefix + "catalog/", completed["ETag"])
+    assert currency.status_code == 200
+    offering = add_offering(browser, prefix + "catalog/", name_fa="خدمت آزمایشی")
+    assert offering.status_code == 201, offering.content
+    provider = completed.json()["membership_id"]
+    assert (
+        write(
+            browser, "put", prefix + f"members/{provider}/provider-eligibility/", {"enabled": True}
+        ).status_code
+        == 200
+    )
+    review(browser, tenant_id)
+    assert recipient.get("/api/v1/tenants/me/invitations/").json()["results"]
+    assert Invitation.objects.filter(tenant_id=tenant_id, status="PENDING").exists()
+    for locale in ("en", "fa"):
+        public = Client()
+        base = f"/api/v1/tenants/public/{tenant_id}/"
+        for endpoint in ("", "providers/", f"providers/{provider}/services/"):
+            response = public.get(base + endpoint, {"lang": locale})
+            assert response.status_code == 200, response.content
+            assert (
+                value.encode() not in response.content
+                and enterprise.encode() not in response.content
+            )
+            assert b"latitude" not in response.content and b"longitude" not in response.content
+            if endpoint.endswith("services/"):
+                assert len(response.json()["results"]) == 1
+    assert value not in caplog.text
+    assert all(
+        value not in str(meta)
+        for meta in TenantAuditEvent.objects.filter(tenant_id=tenant_id).values_list(
+            "metadata", flat=True
+        )
+    )

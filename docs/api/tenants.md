@@ -105,3 +105,5 @@ details are available only through the separate
 [owner identity API](owner-identity.md). Approved businesses whose address or
 owner review no longer qualifies lose public discovery and invitation consent
 until eligibility is restored.
+
+A geographic catalog replacement that invalidates an approved or pending-review address moves the tenant to draft, increments its revision, and clears address confirmation. The owner must explicitly reconfirm the address and obtain moderation approval again. Accepted memberships and unresolved invitations remain stored.
