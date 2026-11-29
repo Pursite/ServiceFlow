@@ -6,6 +6,7 @@ from apps.locations.iran_import import parse, prune, publish, read_file
 from apps.locations.models import City, Country, IranCatalogRelease, Region, UserLocationPreference
 from apps.locations.selectors import active_cities, active_regions
 from django.db import transaction
+from django.utils import timezone
 
 
 @pytest.fixture
@@ -65,7 +66,9 @@ def test_publication_preserves_mapped_and_protected_legacy_rows(dataset_rows):
     foreign = Country.objects.create(code="US", name="Foreign")
     protected = City.objects.create(name="Referenced", fallback_country=foreign)
     removable = City.objects.create(name="Unreferenced", fallback_country=foreign)
-    user = User.objects.create_user(email="iran-import@example.invalid")
+    user = User.objects.create_user(
+        email="iran-import@example.invalid", email_verified_at=timezone.now()
+    )
     UserLocationPreference.objects.create(user=user, city=protected)
     crosswalk = {"provinces": {"21": province.pk}, "cities": {"101": str(existing.pk)}}
     with transaction.atomic():
