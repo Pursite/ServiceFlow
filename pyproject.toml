@@ -30,7 +30,7 @@ dev = [
 
 [dependency-groups]
 ci = [
-    "uv==0.13.9",
+    "uv==0.13.10",
     "pip-audit==2.10.1",
     "PyYAML==6.0.4",
 ]
