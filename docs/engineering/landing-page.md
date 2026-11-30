@@ -3,8 +3,9 @@
 The landing is rendered by Django templates. Keep markup in
 `backend/templates/landing.html` and its partials. Edit scoped colors, type,
 spacing, shadows, and motion in `backend/static/serviceflow/landing/landing.css`.
-The deferred script enhances scroll reveals, decorative desktop parallax, and
-image fallback. Initial HTML remains visible with JavaScript disabled.
+The full-width frame uses a four-percent desktop gutter and bounded text
+measures. The deferred script enhances scroll reveals and image fallback.
+Initial HTML remains visible with JavaScript disabled.
 
 ## Local preview
 
@@ -90,18 +91,35 @@ renderer does not build URLs from request Host or forwarded headers.
 
 ## Artwork
 
-The landing hero and six demo photographs are original ServiceFlow visuals
-generated with OpenAI ImageGen for this feature. The hero depicts a fictional
-barbershop with olive upholstery. Its inset is a detail crop. The six demo
-covers were cut from a studio contact sheet and encoded as locally served
-WebP files. They depict fictional interiors and imply no real business
-affiliation. The existing wordmark is reused. DM Sans and Vazirmatn retain
-their packaged SIL Open Font License attribution.
+The landing hero and six demo photographs were generated individually with
+the built-in OpenAI ImageGen tool. Each presents a fictional contemporary
+interior without branding, signage, people, vintage furniture, or rugs.
+The source briefs called for photoreal architectural editorial photography
+with coherent proportions, modern furnishings, and a palette of stone,
+cream, charcoal, and subtle olive. The individual scene briefs were:
+
+| Asset | Image brief |
+| --- | --- |
+| `hero-*.webp` | A luxury barbershop photographed at eye level with three graphite hydraulic chairs, floating workstations, backlit rectangular mirrors, and daylight through full-height glazing. |
+| `olive*.webp` | A contemporary grooming studio with olive chairs, backlit mirrors, pale travertine, and steel grooming equipment. |
+| `verde*.webp` | A modern barbershop with graphite chairs, olive-gray panels, terrazzo, and linear lighting. |
+| `bloom*.webp` | A contemporary beauty salon with cream styling chairs, white quartz, and soft daylight. |
+| `balance*.webp` | A premium massage room with one modern table, cream linens, seamless stone, and concealed lighting. |
+| `form*.webp` | A private training studio with a cable station, dumbbell rack, rubber flooring, and an olive bench. |
+| `sage*.webp` | A modern wellness lounge with modular seating, translucent glazing, and pale stone. |
+
+The images are served locally from `backend/static/serviceflow/landing/`.
+The hero uses 560, 720, 960, and 1440 pixel WebP variants. A 1200 by 630 crop from
+the same photograph supplies the share preview. Each synthetic cover uses
+360, 720, and 1200 pixel WebP variants. Tenant-uploaded production covers
+use their existing media URLs. DM Sans and Vazirmatn retain their packaged
+SIL Open Font License attribution.
 
 ## Review
 
-Check Persian RTL and English LTR independently. On mobile, scroll reveals
-remain active while decorative parallax is disabled. Reduced-motion and
-JavaScript-disabled checks should retain content and navigation. Record
+Check Persian RTL and English LTR independently from 320 through 2560
+pixels. CSS handles the restrained hero entrance and the showcase reveals
+still work on mobile. Reduced-motion and JavaScript-disabled checks should
+retain content and navigation. Record
 desktop and mobile screenshots, layout checks across the supported widths,
 and Lighthouse lab results separately from field Core Web Vitals.

@@ -45,10 +45,18 @@ def card(tenant, language):
     city = tenant.location.city
     demo = DEMO_IDS.get(tenant.pk)
     cover_url = None
+    demo_cover_srcset = None
     width = height = None
     if demo:
         cover_url = static(f"serviceflow/landing/{demo}.webp")
         width, height = 720, 480
+        demo_cover_srcset = ", ".join(
+            (
+                f"{static(f'serviceflow/landing/{demo}-360.webp')} 360w",
+                f"{cover_url} 720w",
+                f"{static(f'serviceflow/landing/{demo}-1200.webp')} 1200w",
+            )
+        )
     elif tenant.cover_id:
         cover_url = reverse("tenants:public_image", args=(tenant.pk, tenant.cover_id))
         width, height = tenant.cover_width, tenant.cover_height
@@ -65,4 +73,5 @@ def card(tenant, language):
         "cover_width": width,
         "cover_height": height,
         "is_demo": bool(demo),
+        "demo_cover_srcset": demo_cover_srcset,
     }

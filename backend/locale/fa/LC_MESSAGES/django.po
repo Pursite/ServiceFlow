@@ -563,8 +563,8 @@ msgstr "آرایشگاه‌ها، سالن‌های زیبایی و استودی
 msgid "Return home"
 msgstr "بازگشت به خانه"
 
-msgid "A sunlit barbershop with an olive-green chair"
-msgstr "آرایشگاهی روشن با صندلی سبز زیتونی"
+msgid "A contemporary barbershop with charcoal chairs and illuminated mirrors"
+msgstr "آرایشگاهی مدرن با صندلی‌های زغالی و آینه‌های نورپردازی‌شده"
 
 msgid "Skip to content"
 msgstr "رفتن به محتوای اصلی"

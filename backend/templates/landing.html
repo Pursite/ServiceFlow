@@ -16,7 +16,9 @@
   <meta property="og:url" content="{{ origin }}/{{ language }}/">
   <meta property="og:locale" content="{% if language == 'fa' %}fa_IR{% else %}en_US{% endif %}">
   <meta property="og:image" content="{{ social_image }}">
-  <meta property="og:image:alt" content="{% translate 'A sunlit barbershop with an olive-green chair' %}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{% translate 'A contemporary barbershop with charcoal chairs and illuminated mirrors' %}">
   <meta name="twitter:card" content="summary_large_image">
   {% endif %}
 {% endblock %}
@@ -47,10 +49,10 @@
         <p>{% translate "Discover local barbershops, beauty salons and wellness studios across Iran. Explore their teams and services in one place." %}</p>
         <a class="button button-green" href="#showcase">{% translate "Explore businesses" %}<span aria-hidden="true">↓</span></a>
       </div>
-      <div class="hero-visual">
-        <img class="hero-image" src="{% static 'serviceflow/landing/hero-960.webp' %}" srcset="{% static 'serviceflow/landing/hero-560.webp' %} 560w, {% static 'serviceflow/landing/hero-960.webp' %} 960w, {% static 'serviceflow/landing/hero-1440.webp' %} 1440w" sizes="(max-width: 769px) 90vw, 49vw" width="960" height="720" fetchpriority="high" alt="{% translate 'A sunlit barbershop with an olive-green chair' %}">
-        <div class="hero-inset" aria-hidden="true"><img src="{% static 'serviceflow/landing/hero-detail.webp' %}" width="280" height="210" alt=""></div>
-      </div>
+      <img class="hero-image" src="{% static 'serviceflow/landing/hero-960.webp' %}"
+           srcset="{% static 'serviceflow/landing/hero-560.webp' %} 560w, {% static 'serviceflow/landing/hero-720.webp' %} 720w, {% static 'serviceflow/landing/hero-960.webp' %} 960w, {% static 'serviceflow/landing/hero-1440.webp' %} 1440w"
+           sizes="(min-width: 800px) 53vw, 92vw" width="960" height="640"
+           fetchpriority="high" alt="{% translate 'A contemporary barbershop with charcoal chairs and illuminated mirrors' %}">
     </div>
   </section>
   <section class="showcase" id="showcase" aria-labelledby="showcase-title">
@@ -72,8 +74,10 @@
   </section>
   <section class="closing" aria-labelledby="closing-title">
     <div class="landing-frame closing-inner" data-reveal>
-      <h2 id="closing-title">{% translate "Make time for yourself." %}</h2>
-      <p>{% translate "Explore the businesses and people behind your next personal service." %}</p>
+      <div>
+        <h2 id="closing-title">{% translate "Make time for yourself." %}</h2>
+        <p>{% translate "Explore the businesses and people behind your next personal service." %}</p>
+      </div>
       <div class="closing-actions">
         <a class="button button-cream" href="/businesses">{% translate "Explore businesses" %}</a>
         <a class="button button-outline" href="/login">{% translate "Sign in" context "landing closing action" %}</a>
