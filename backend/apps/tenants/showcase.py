@@ -48,13 +48,13 @@ def card(tenant, language):
     demo_cover_srcset = None
     width = height = None
     if demo:
-        cover_url = static(f"serviceflow/landing/{demo}.webp")
+        cover_url = static(f"serviceflow/landing/v2/{demo}.webp")
         width, height = 720, 480
         demo_cover_srcset = ", ".join(
             (
-                f"{static(f'serviceflow/landing/{demo}-360.webp')} 360w",
+                f"{static(f'serviceflow/landing/v2/{demo}-360.webp')} 360w",
                 f"{cover_url} 720w",
-                f"{static(f'serviceflow/landing/{demo}-1200.webp')} 1200w",
+                f"{static(f'serviceflow/landing/v2/{demo}-1200.webp')} 1200w",
             )
         )
     elif tenant.cover_id:

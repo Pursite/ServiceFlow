@@ -37,10 +37,12 @@ def test_ssr_cards_and_seo_use_configured_origin(client, settings, monkeypatch, 
     assert f'rel="canonical" href="https://service.example/{locale}/"' in html
     assert 'hreflang="x-default" href="https://service.example/fa/"' in html
     assert (
-        'property="og:image" content="https://service.example/static/serviceflow/landing/hero-social.webp"'
+        'property="og:image" content="https://service.example/static/serviceflow/landing/v2/hero-social.webp"'
         in html
     )
     assert html.count('class="hero-image"') == 1
+    assert 'src="/static/serviceflow/landing/v2/hero-960.webp"' in html
+    assert 'href="/static/serviceflow/landing/v2/landing.css"' in html
     assert "hero-inset" not in html
     assert html.count("<article") == 6
     assert "&lt;script&gt;tenant text&lt;/script&gt;" in html
@@ -66,8 +68,8 @@ def test_only_demo_cards_offer_static_responsive_covers(client, monkeypatch):
 
     html = client.get("/en/").content.decode()
 
-    assert "/static/serviceflow/landing/olive-360.webp 360w" in html
-    assert "/static/serviceflow/landing/olive-1200.webp 1200w" in html
+    assert "/static/serviceflow/landing/v2/olive-360.webp 360w" in html
+    assert "/static/serviceflow/landing/v2/olive-1200.webp 1200w" in html
     assert html.count("srcset=") == 2  # The hero and the demo cover.
     assert (
         'src="/api/v1/tenants/public/00000000-0000-0000-0000-000000000003/'

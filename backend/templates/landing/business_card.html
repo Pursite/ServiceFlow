@@ -2,9 +2,9 @@
 <article class="business-card" data-reveal>
   <a class="business-link" href="/businesses/{{ business.id }}/services">
     <div class="business-visual">
-      <img src="{% if business.cover_url %}{{ business.cover_url }}{% else %}{% static 'serviceflow/landing/hero-560.webp' %}{% endif %}"
+      <img src="{% if business.cover_url %}{{ business.cover_url }}{% else %}{% static 'serviceflow/landing/v2/hero-560.webp' %}{% endif %}"
            {% if business.demo_cover_srcset %}srcset="{{ business.demo_cover_srcset }}" sizes="(min-width: 1000px) 30vw, (min-width: 640px) 46vw, 92vw"{% endif %}
-           data-fallback="{% static 'serviceflow/landing/hero-560.webp' %}"
+           data-fallback="{% static 'serviceflow/landing/v2/hero-560.webp' %}"
            width="{{ business.cover_width|default:720 }}" height="{{ business.cover_height|default:480 }}"
            loading="lazy" decoding="async" alt="">
       {% if business.is_demo %}<span class="demo-badge">{% translate "Demo" %}</span>{% endif %}

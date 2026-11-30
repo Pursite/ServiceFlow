@@ -90,7 +90,7 @@ def localized_landing(request, language):
         unavailable=unavailable,
         indexable=settings.PUBLIC_INDEXING_ENABLED and not unavailable,
         origin=origin,
-        social_image=origin + static("serviceflow/landing/hero-social.webp") if origin else "",
+        social_image=origin + static("serviceflow/landing/v2/hero-social.webp") if origin else "",
     )
     if cookie_locale(request) != language:
         set_locale_cookie(request, response, language)

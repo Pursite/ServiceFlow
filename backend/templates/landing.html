@@ -23,8 +23,8 @@
   {% endif %}
 {% endblock %}
 {% block assets %}
-  <link rel="stylesheet" href="{% static 'serviceflow/landing/landing.css' %}">
-  <script src="{% static 'serviceflow/landing/landing.js' %}" defer></script>
+  <link rel="stylesheet" href="{% static 'serviceflow/landing/v2/landing.css' %}">
+  <script src="{% static 'serviceflow/landing/v2/landing.js' %}" defer></script>
 {% endblock %}
 {% block body_attributes %} class="landing"{% endblock %}
 {% block header %}
@@ -49,8 +49,8 @@
         <p>{% translate "Discover local barbershops, beauty salons and wellness studios across Iran. Explore their teams and services in one place." %}</p>
         <a class="button button-green" href="#showcase">{% translate "Explore businesses" %}<span aria-hidden="true">↓</span></a>
       </div>
-      <img class="hero-image" src="{% static 'serviceflow/landing/hero-960.webp' %}"
-           srcset="{% static 'serviceflow/landing/hero-560.webp' %} 560w, {% static 'serviceflow/landing/hero-720.webp' %} 720w, {% static 'serviceflow/landing/hero-960.webp' %} 960w, {% static 'serviceflow/landing/hero-1440.webp' %} 1440w"
+      <img class="hero-image" src="{% static 'serviceflow/landing/v2/hero-960.webp' %}"
+           srcset="{% static 'serviceflow/landing/v2/hero-560.webp' %} 560w, {% static 'serviceflow/landing/v2/hero-720.webp' %} 720w, {% static 'serviceflow/landing/v2/hero-960.webp' %} 960w, {% static 'serviceflow/landing/v2/hero-1440.webp' %} 1440w"
            sizes="(min-width: 800px) 53vw, 92vw" width="960" height="640"
            fetchpriority="high" alt="{% translate 'A contemporary barbershop with charcoal chairs and illuminated mirrors' %}">
     </div>

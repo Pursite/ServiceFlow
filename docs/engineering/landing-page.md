@@ -2,7 +2,7 @@
 
 The landing is rendered by Django templates. Keep markup in
 `backend/templates/landing.html` and its partials. Edit scoped colors, type,
-spacing, shadows, and motion in `backend/static/serviceflow/landing/landing.css`.
+spacing, shadows, and motion in `backend/static/serviceflow/landing/v2/landing.css`.
 The full-width frame uses a four-percent desktop gutter and bounded text
 measures. The deferred script enhances scroll reveals and image fallback.
 Initial HTML remains visible with JavaScript disabled.
@@ -108,7 +108,10 @@ cream, charcoal, and subtle olive. The individual scene briefs were:
 | `form*.webp` | A private training studio with a cable station, dumbbell rack, rubber flooring, and an olive bench. |
 | `sage*.webp` | A modern wellness lounge with modular seating, translucent glazing, and pale stone. |
 
-The images are served locally from `backend/static/serviceflow/landing/`.
+The images, stylesheet, and script are served locally from
+`backend/static/serviceflow/landing/v2/`. The new URLs let returning browsers
+load the refreshed artwork and hero styling even if they cached the original
+unversioned assets.
 The hero uses 560, 720, 960, and 1440 pixel WebP variants. A 1200 by 630 crop from
 the same photograph supplies the share preview. Each synthetic cover uses
 360, 720, and 1200 pixel WebP variants. Tenant-uploaded production covers
