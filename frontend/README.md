@@ -30,11 +30,12 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open `http://127.0.0.1:5173/login`. Vite listens on `127.0.0.1:5173` and proxies
-`/api` to Django at `http://127.0.0.1:8001` without rewriting the path. Open Django Admin separately at
+Open `http://127.0.0.1:5173/`. Vite listens on `127.0.0.1:5173` and proxies
+the Django page, localized landing URLs, API and landing assets to
+`http://127.0.0.1:8001` without rewriting their paths. Open Django Admin separately at
 `http://localhost:8001/admin/` so the browser keeps the Admin cookie off the
-public SPA host. Different ports on one hostname share the cookie boundary. The Django landing placeholder remains
-available at `http://127.0.0.1:8001/`.
+public SPA host. Different ports on one hostname share the cookie boundary. See the
+[landing runbook](../docs/engineering/landing-page.md) for demo provisioning and routing.
 
 ### Proxy, cookies, and CSRF
 
@@ -146,7 +147,9 @@ arrangement.”
 
 The business workspace includes **My Services** and scoped **Provider
 Services**. The public menu at `/businesses/:tenantId/services` loads providers
-before offerings and works anonymously. The existing API client handles
+before offerings and requires an eligible public session.
+Guest return destinations are allowlisted and survive refresh, signup, and
+password recovery. The existing API client handles
 session assurance and CSRF. Offering revisions are sent in quoted
 `If-Match` headers. Creation retries reuse the key for the same form
 submission. See the [provider guide](../docs/product/provider-services.md).

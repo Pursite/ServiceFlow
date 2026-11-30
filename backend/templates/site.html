@@ -6,9 +6,13 @@
   <title>{% block title %}ServiceFlow{% endblock %}</title>
   {% block metadata %}{% endblock %}
   <link rel="stylesheet" href="{% static 'serviceflow/site.css' %}">
+  <link rel="stylesheet" href="{% static 'serviceflow/language-selector.css' %}">
+  <script type="module" src="{% static 'serviceflow/language-selector.js' %}"></script>
+  {% block assets %}{% endblock %}
 </head>
-<body>
-  <header>{% include "language_switcher.html" %}</header>
+<body{% block body_attributes %}{% endblock %}>
+  {% block header %}<header class="site-language">{% include "language_switcher.html" %}</header>{% endblock %}
   <main>{% block content %}{% endblock %}</main>
+  {% block footer %}{% endblock %}
 </body>
 </html>

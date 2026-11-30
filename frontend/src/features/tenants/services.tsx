@@ -4,7 +4,7 @@ import { feedback, language, tr } from '../../i18n'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { AuthApiError, AuthClient } from '../auth/api/client'
 import { errorMessage, firstFieldMessage } from '../auth/api/errors'
 import { useSession } from '../auth/hooks/session-context'
@@ -54,15 +54,19 @@ function catalogError(error: unknown) {
 function useCatalogPage<T>(path: string | null) {
   const [page, setPage] = useState<Page<T>>()
   const [error, setError] = useState('')
+  const [missing, setMissing] = useState(false)
   const revision = useRef({ latest: 0 })
 
   const move = useCallback(async (url: string) => {
     const request = ++revision.current.latest
     try {
       const result = await get<Page<T>>(url)
-      if (revision.current.latest === request) { setPage(result); setError('') }
+      if (revision.current.latest === request) { setPage(result); setError(''); setMissing(false) }
     } catch (failure) {
-      if (revision.current.latest === request) setError(catalogError(failure))
+      if (revision.current.latest === request) {
+        setMissing(failure instanceof AuthApiError && failure.status === 404)
+        setError(catalogError(failure))
+      }
     }
   }, [])
 
@@ -72,7 +76,7 @@ function useCatalogPage<T>(path: string | null) {
     return () => { counter.latest++ }
   }, [path, move])
 
-  return { page, error, move, setPage }
+  return { page, error, missing, move, setPage }
 }
 
 function PageButtons({ page, onMove }: { page?: Page<unknown>; onMove: (url: string) => void }) {
@@ -515,7 +519,8 @@ function ProviderMenu({ tenantId, refresh }: { tenantId: string; refresh: () => 
   useTranslation()
   const prefix = '/api/v1/tenants/public/' + tenantId + '/providers/'
   const lang = language()
-  const { page, error, move } = useCatalogPage<Provider>(prefix + '?lang=' + lang)
+  const { page, error, move, missing } = useCatalogPage<Provider>(prefix + '?lang=' + lang)
+  useEffect(() => { if (missing) refresh() }, [missing, refresh])
   const [selected, setSelected] = useState<Provider>()
   const currentProvider = page?.results.find((provider) => provider.id === selected?.id)
   return <>
@@ -535,12 +540,64 @@ function ProviderMenu({ tenantId, refresh }: { tenantId: string; refresh: () => 
 }
 
 export function PublicServiceMenu() {
-  useTranslation()
   const { tenantId } = useParams()
+  return <CheckedServiceMenu key={tenantId} tenantId={tenantId ?? ''} />
+}
+
+function CheckedServiceMenu({ tenantId }: { tenantId: string }) {
+  useTranslation()
   const [load, setLoad] = useState(0)
-  if (!tenantId) return null
-  return <main className="tenant-shell"><h1>{tr('catalog:service_menu')}</h1>
-    <p>{tr('catalog:choose_a_provider_to_see_their_services_prices')}</p>
-    <ProviderMenu key={tenantId + String(load)} tenantId={tenantId} refresh={() => setLoad((current) => current + 1)} />
+  const [publication, setPublication] = useState<{ attempt: number; name?: string; unavailable?: boolean }>()
+  const locale = language()
+  useEffect(() => {
+    let active = true
+    void get<{ name: string }>(`/api/v1/tenants/public/${tenantId}/?lang=${locale}`).then(
+      (result) => { if (active) setPublication({ attempt: load, name: result.name }) },
+      (error: unknown) => {
+        if (active) setPublication({ attempt: load, unavailable: error instanceof AuthApiError && error.status === 404 })
+      },
+    )
+    return () => { active = false }
+  }, [tenantId, locale, load])
+  const refresh = useCallback(() => setLoad((current) => current + 1), [])
+  return <main className="tenant-shell">
+    <Link to="/businesses">{tr('landing:businesses')}</Link>
+    <h1>{tr('catalog:service_menu')}{publication?.name && <> · <bdi>{publication.name}</bdi></>}</h1>
+    {publication?.attempt !== load ? <p role="status">{tr('landing:loading')}</p>
+      : publication.name ? <>
+        <p>{tr('catalog:choose_a_provider_to_see_their_services_prices')}</p>
+        <ProviderMenu key={load} tenantId={tenantId} refresh={refresh} />
+      </> : publication.unavailable ? <p role="alert">{tr('landing:unavailable')}</p>
+        : <button onClick={refresh}>{tr('common:try_again')}</button>}
+  </main>
+}
+
+type BusinessCard = {
+  id: string; name: string; category: string; city: string; description: string
+  cover_url: string | null; is_demo: boolean
+}
+
+export function CustomerDirectory() {
+  useTranslation()
+  const path = '/api/v1/tenants/directory/?lang=' + language()
+  const { page, error, move } = useCatalogPage<BusinessCard>(path)
+  return <main className="tenant-shell">
+    <h1>{tr('landing:businesses')}</h1>
+    <a href="/">{tr('landing:home')}</a>
+    {error && <p role="alert">{feedback(error)} <button onClick={() => void move(path)}>{tr('common:try_again')}</button></p>}
+    {!page && !error && <p role="status">{tr('landing:loading')}</p>}
+    {page?.results.length === 0 && <p>{tr('landing:empty')}</p>}
+    <ul className="tenant-list customer-businesses">
+      {page?.results.map((business) => <li key={business.id}>
+        {business.cover_url && <img src={business.cover_url} alt="" loading="lazy" width="240" height="160" />}
+        <div>
+          <h2><bdi>{business.name}</bdi></h2>
+          <p><bdi>{business.category}</bdi> · <bdi>{business.city}</bdi>{business.is_demo && <> · {tr('landing:demo')}</>}</p>
+          {business.description && <p dir="auto">{business.description}</p>}
+          <Link to={`/businesses/${business.id}/services`}>{tr('landing:view_services', { business: isolated(business.name) })}</Link>
+        </div>
+      </li>)}
+    </ul>
+    <PageButtons page={page} onMove={(url) => void move(url)} />
   </main>
 }

@@ -41,16 +41,20 @@ def configuration(tenant, member):
 def configure_currency(request, tenant_id, revision, code):
     with tenants.authorized(request, tenant_id, tenants.OWNER) as (tenant, member, actor):
         tenants.check_revision(tenant, revision)
-        previous = tenant.service_currency_code
-        if previous != code or tenant.service_currency_minor_units != MINOR_UNITS[code]:
-            if StaffService.objects.filter(tenant=tenant).exists():
-                tenants.fail("currency_locked")
-            tenant.service_currency_code = code
-            tenant.service_currency_minor_units = MINOR_UNITS[code]
-            tenants.save_workspace(
-                tenant, actor, "service_currency_changed", previous=previous, current=code
-            )
+        set_currency(tenant, actor, code)
         return configuration(tenant, member)
+
+
+def set_currency(tenant, actor, code):
+    previous = tenant.service_currency_code
+    if previous != code or tenant.service_currency_minor_units != MINOR_UNITS[code]:
+        if StaffService.objects.filter(tenant=tenant).exists():
+            tenants.fail("currency_locked")
+        tenant.service_currency_code = code
+        tenant.service_currency_minor_units = MINOR_UNITS[code]
+        tenants.save_workspace(
+            tenant, actor, "service_currency_changed", previous=previous, current=code
+        )
 
 
 def commercial_amount(tenant, price):
@@ -79,61 +83,66 @@ def audit(tenant, actor, event, offering, **metadata):
 
 
 def create(request, tenant_id, key, kind, data):
+    with tenants.authorized(request, tenant_id, tenants.ALL_ROLES) as (tenant, member, actor):
+        profile = StaffProfile.objects.select_for_update().get(membership=member)
+        return create_locked(tenant, profile, actor, key, kind, data)
+
+
+def create_locked(tenant, profile, actor, key, kind, data):
+    """Create an offering after the caller has authorized and locked its owners."""
     fingerprint = hashlib.sha256(
         json.dumps([kind, data], sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
-    with tenants.authorized(request, tenant_id, tenants.ALL_ROLES) as (tenant, member, actor):
-        profile = StaffProfile.objects.select_for_update().get(membership=member)
-        existing = (
-            StaffService.objects.select_related("service__template", "staff_profile__membership")
-            .filter(tenant=tenant, staff_profile=profile, creation_key=key)
+    existing = (
+        StaffService.objects.select_related("service__template", "staff_profile__membership")
+        .filter(tenant=tenant, staff_profile=profile, creation_key=key)
+        .first()
+    )
+    if existing:
+        if existing.creation_fingerprint != fingerprint:
+            tenants.fail("idempotency_conflict")
+        existing.tenant = tenant
+        return existing, True
+
+    fields = data.copy()
+    expected_currency = fields.pop("currency")
+    if not valid_config(tenant):
+        tenants.fail("service_currency_required")
+    if expected_currency != tenant.service_currency_code:
+        tenants.fail("currency_changed")
+    fields["price_minor_units"] = commercial_amount(tenant, fields.pop("price_amount"))
+    if kind == ServiceKind.TEMPLATE:
+        template = (
+            ServiceTemplate.objects.select_for_update(no_key=True)
+            .filter(slug=fields.pop("template_slug"), is_active=True)
             .first()
         )
-        if existing:
-            if existing.creation_fingerprint != fingerprint:
-                tenants.fail("idempotency_conflict")
-            existing.tenant = tenant
-            return existing, True
-
-        fields = data.copy()
-        expected_currency = fields.pop("currency")
-        if not valid_config(tenant):
-            tenants.fail("service_currency_required")
-        if expected_currency != tenant.service_currency_code:
-            tenants.fail("currency_changed")
-        fields["price_minor_units"] = commercial_amount(tenant, fields.pop("price_amount"))
-        if kind == ServiceKind.TEMPLATE:
-            template = (
-                ServiceTemplate.objects.select_for_update(no_key=True)
-                .filter(slug=fields.pop("template_slug"), is_active=True)
-                .first()
-            )
-            if template is None:
-                tenants.fail("template_unavailable")
-            service, _ = Service.objects.get_or_create(
-                tenant=tenant,
-                template=template,
-                defaults={
-                    "kind": kind,
-                    **{field: getattr(template, field) for field in TEXT_FIELDS},
-                },
-            )
-            if StaffService.objects.filter(staff_profile=profile, service=service).exists():
-                tenants.fail("offering_exists")
-        else:
-            text = {key: fields.pop(key) for key in TEXT_FIELDS}
-            service = Service.objects.create(tenant=tenant, kind=kind, **text)
-        offering = StaffService.objects.create(
+        if template is None:
+            tenants.fail("template_unavailable")
+        service, _ = Service.objects.get_or_create(
             tenant=tenant,
-            staff_profile=profile,
-            service=service,
-            definition_kind=kind,
-            creation_key=key,
-            creation_fingerprint=fingerprint,
-            **fields,
+            template=template,
+            defaults={
+                "kind": kind,
+                **{field: getattr(template, field) for field in TEXT_FIELDS},
+            },
         )
-        audit(tenant, actor, "service_offering_created", offering, kind=kind)
-        return offering, False
+        if StaffService.objects.filter(staff_profile=profile, service=service).exists():
+            tenants.fail("offering_exists")
+    else:
+        text = {key: fields.pop(key) for key in TEXT_FIELDS}
+        service = Service.objects.create(tenant=tenant, kind=kind, **text)
+    offering = StaffService.objects.create(
+        tenant=tenant,
+        staff_profile=profile,
+        service=service,
+        definition_kind=kind,
+        creation_key=key,
+        creation_fingerprint=fingerprint,
+        **fields,
+    )
+    audit(tenant, actor, "service_offering_created", offering, kind=kind)
+    return offering, False
 
 
 def _apply_text(offering, definition, data):

@@ -12,21 +12,21 @@ from django.utils import timezone
 BERLIN_ID = "49feec88-9a21-503e-91dc-0de8a0b9c6de"
 
 
-def test_landing_is_public_and_never_accesses_session_data():
-    # pytest-django blocks database access for this test.
+def test_landing_is_public_and_never_accesses_session_data(monkeypatch):
+    monkeypatch.setattr("config.views.showcase_rows", lambda: [])
     client = Client()
     anonymous = client.get(reverse("landing"))
-    assert anonymous.status_code == 200
-    assert b"<h1><bdi>ServiceFlow</bdi></h1>" in anonymous.content
-    assert b"<a " not in anonymous.content
+    assert anonymous.status_code == 302
+    assert anonymous.headers["Location"] == "/fa/"
     assert settings.SESSION_COOKIE_NAME not in anonymous.cookies
 
     client.cookies[settings.SESSION_COOKIE_NAME] = "session-value-must-not-be-read"
-    cookie_request = client.get("/")
+    cookie_request = client.get("/fa/")
     assert b'<html lang="fa" dir="rtl">' in cookie_request.content
+    assert b'href="/businesses"' in cookie_request.content
     assert settings.SESSION_COOKIE_NAME not in cookie_request.cookies
     assert "Cookie" in cookie_request.headers.get("Vary", "")
-    assert client.head("/").status_code == 200
+    assert client.head("/").status_code == 302
     assert client.post("/").status_code == 405
 
 

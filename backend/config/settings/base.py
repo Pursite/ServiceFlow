@@ -380,6 +380,31 @@ def _celery_connection_settings(env, broker_url, *, testing):
     }
 
 
+def public_site_origin(value, production):
+    if not value:
+        return ""
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        raise ImproperlyConfigured("Invalid public site origin.") from None
+    host = parsed.netloc.rsplit(":", 1)[0] if port is not None else parsed.netloc
+    if (
+        not explicit_host(host)
+        or not parsed.hostname
+        or parsed.scheme not in ("http", "https")
+        or (parsed.scheme == "http" and (production or parsed.hostname not in LOOPBACK_HOSTS))
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+        or any(ord(char) <= 32 or ord(char) == 127 or char in "?#\\%" for char in value)
+        or parsed.netloc.endswith(":")
+        or port == 0
+    ):
+        raise ImproperlyConfigured("Invalid public site origin.")
+    return value.rstrip("/")
+
+
 def runtime_settings(env, *, mode, broker_default="", security_default=""):
     production = mode == "production"
     testing = mode == "test"
@@ -405,7 +430,17 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
         raise ImproperlyConfigured("CELERY_BROKER_URL is required outside tests.")
     if security_enabled and not security.url:
         raise ImproperlyConfigured("Accounts Security requires REDIS_SECURITY_URL.")
+    indexing = env.bool("PUBLIC_INDEXING_ENABLED", default=False)
+    origin = public_site_origin(env.str("PUBLIC_SITE_ORIGIN", default=""), production)
+    if indexing and (not production or not origin):
+        raise ImproperlyConfigured("Public indexing requires a production public origin.")
+    if production and origin and urlsplit(origin).hostname not in env.list("ALLOWED_HOSTS"):
+        raise ImproperlyConfigured("Public site origin must match an explicit allowed host.")
     return {
+        "PUBLIC_SITE_ORIGIN": origin,
+        "PUBLIC_INDEXING_ENABLED": indexing,
+        "LANDING_DEMO_ENABLED": mode == "development"
+        and env.bool("LANDING_DEMO_ENABLED", default=False),
         "IRAN_CATALOG_PUBLICATION_ENABLED": env.bool(
             "IRAN_CATALOG_PUBLICATION_ENABLED", default=False
         ),
@@ -415,7 +450,13 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
         "TENANT_INVITATION_ORIGIN": env.str("TENANT_INVITATION_ORIGIN", default=""),
         "STORAGES": {
             "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-            "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+            "staticfiles": {
+                "BACKEND": (
+                    "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"
+                    if production
+                    else "django.contrib.staticfiles.storage.StaticFilesStorage"
+                )
+            },
             "tenant_media": {
                 "BACKEND": "django.core.files.storage.FileSystemStorage",
                 "OPTIONS": {

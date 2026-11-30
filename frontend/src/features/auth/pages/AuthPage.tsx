@@ -1,3 +1,4 @@
+import { authDestination, returnPath } from '../../../app/return-path'
 import { tr } from '../../../i18n'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
@@ -101,7 +102,7 @@ export function AuthPage({ route }: { route: 'login' | 'signup' | 'recovery' }) 
             onSave={async (password, confirmation) => {
               await mutate((api) => api.resetPassword(contact.contact.channel, step.receipt.flow_id, proof, password, confirmation), 'anonymous')
               setProof(undefined)
-              navigate('/login', { replace: true, state: { passwordUpdated: true } })
+              navigate(authDestination('/login', returnPath(location.search)), { replace: true, state: { passwordUpdated: true } })
             }} />
         ) : step && contact ? (
           <VerifyCodeForm initialReceipt={step.receipt} receivedAt={step.receivedAt} destination={destination}

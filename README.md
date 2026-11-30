@@ -180,6 +180,12 @@ Secrets and credentials must never be committed to version control.
 - [Release candidate guide](docs/engineering/release.md)
 - [Contribution guide](CONTRIBUTING.md) and [Security policy](SECURITY.md)
 
+## Public landing
+
+Django renders the Persian and English landing pages at `/fa/` and `/en/`.
+See the [landing runbook](docs/engineering/landing-page.md) for local preview,
+demo fixtures, and deployment routing.
+
 ## License
 
 ServiceFlow is licensed under the [MIT License](LICENSE), copyright 2026

@@ -33,6 +33,10 @@ for negotiation. The ingress must respect `Vary`, query parameters, and
 
 ## Application copy and presentation
 
+- The Django language disclosure and the single SPA language selector share
+  `backend/static/serviceflow/language-selector.css`. The SSR landing uses
+  locale links, other Django pages use the existing language POST, and the SPA
+  switches in place so forms and return destinations stay mounted.
 - Python and Django templates use gettext with English source messages and the
   Persian catalog in `backend/locale/fa/LC_MESSAGES/django.po`.
 - React uses the namespaces under `frontend/src/i18n/locales/`. Use stable

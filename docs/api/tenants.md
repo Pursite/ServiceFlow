@@ -107,3 +107,13 @@ owner review no longer qualifies lose public discovery and invitation consent
 until eligibility is restored.
 
 A geographic catalog replacement that invalidates an approved or pending-review address moves the tenant to draft, increments its revision, and clears address confirmation. The owner must explicitly reconfirm the address and obtain moderation approval again. Accepted memberships and unresolved invitations remain stored.
+
+### Customer directory
+
+`GET /api/v1/tenants/directory/?lang=fa|en&cursor=…` requires the existing full
+public session. The default locale follows the reference language preference.
+The response uses the standard 25-item cursor envelope and returns only
+`id`, `name`, `category`, `city`, `description`, `cover_url`,
+`cover_width`, `cover_height`, and `is_demo`. The endpoint uses the same
+publication rules as public business detail and replies with `no-store`.
+The cover URL may be null. Actual media requests recheck publication.

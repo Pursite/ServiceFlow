@@ -1,3 +1,5 @@
+import { useLocation } from 'react-router'
+import { authDestination, returnPath } from '../../../app/return-path'
 import { tr } from '../../../i18n'
 import { useTranslation } from 'react-i18next'
 import { useId, useState } from 'react'
@@ -15,6 +17,7 @@ export function EmailForm({ signup, initialEmail = '' }: {
   initialEmail?: string
 }) {
   useTranslation()
+  const destination = returnPath(useLocation().search)
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -118,7 +121,7 @@ export function EmailForm({ signup, initialEmail = '' }: {
             </PrimaryButton>
           )}
           <WaitingPeriod seconds={feedback.wait} />
-          {!signup && <Link className="forgot-link" to="/forgot-password">{tr('auth:forgot_password')}</Link>}
+          {!signup && <Link className="forgot-link" to={authDestination("/forgot-password", destination)}>{tr('auth:forgot_password')}</Link>}
         </div>
       </form>
     </>

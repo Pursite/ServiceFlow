@@ -360,3 +360,15 @@ class PublicBusiness(ContactProfile):
     images = ImageOutput(many=True)
     cover_image = ImageOutput(allow_null=True)
     profession_slugs = serializers.ListField(child=serializers.CharField())
+
+
+class ShowcaseCard(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    category = serializers.CharField()
+    city = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
+    cover_url = serializers.CharField(allow_null=True)
+    cover_width = serializers.IntegerField(allow_null=True)
+    cover_height = serializers.IntegerField(allow_null=True)
+    is_demo = serializers.BooleanField()

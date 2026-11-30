@@ -622,27 +622,6 @@ input[dir='ltr'], textarea[dir='ltr'] {
   padding-inline: clamp(1rem, 3vw, 2rem);
 }
 
-.language-switcher {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  align-items: center;
-}
-
-.language-switcher button {
-  padding: .35rem .65rem;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: .45rem;
-}
-
-.language-switcher button[aria-pressed='true'] {
-  background: #e6ebdf;
-  font-weight: 750;
-}
-
 .file-picker:focus-within {
   outline: 2px solid var(--forest);
   outline-offset: 3px;

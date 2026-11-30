@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ServiceFlow\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 19:21+0000\n"
+"POT-Creation-Date: 2026-11-30 15:21+0000\n"
 "PO-Revision-Date: 2026-11-29 00:00+0000\n"
 "Last-Translator: ServiceFlow contributors\n"
 "Language-Team: Persian\n"
@@ -554,17 +554,78 @@ msgstr "مشکلی پیش آمد"
 msgid "Please try again in a moment."
 msgstr "لطفاً کمی دیگر دوباره تلاش کنید."
 
+msgid "Discover personal services near you"
+msgstr "خدمات شخصی نزدیک خود را پیدا کنید"
+
+msgid "Explore barbershops, beauty salons and wellness studios in Iran. Get to know businesses, their teams and the services they offer."
+msgstr "آرایشگاه‌ها، سالن‌های زیبایی و استودیوهای تندرستی ایران را بشناسید و با تیم‌ها و خدماتشان آشنا شوید."
+
 msgid "Return home"
 msgstr "بازگشت به خانه"
 
-msgid "Personal services"
-msgstr "خدمات شخصی"
+msgid "A contemporary barbershop with charcoal chairs and illuminated mirrors"
+msgstr "آرایشگاهی مدرن با صندلی‌های زغالی و آینه‌های نورپردازی‌شده"
 
-msgid "ServiceFlow is a platform in development for discovering and booking personal services."
-msgstr "سرویس‌فلو سامانه‌ای در حال توسعه برای یافتن و رزرو خدمات شخصی است."
+msgid "Skip to content"
+msgstr "رفتن به محتوای اصلی"
+
+msgid "Main navigation"
+msgstr "پیمایش اصلی"
+
+msgid "Businesses"
+msgstr "کسب‌وکارها"
 
 msgid "Language"
 msgstr "زبان"
+
+msgid "Sign in"
+msgstr "ورود"
+
+msgid "Find the right place."
+msgstr "جای دلخواهتان را پیدا کنید."
+
+msgid "Find your people."
+msgstr "با متخصصانش آشنا شوید."
+
+msgid "Discover local barbershops, beauty salons and wellness studios across Iran. Explore their teams and services in one place."
+msgstr "آرایشگاه‌ها، سالن‌های زیبایی و استودیوهای تندرستی را در شهرهای ایران پیدا کنید و با تیم‌ها و خدماتشان آشنا شوید."
+
+msgid "Explore businesses"
+msgstr "مشاهده کسب‌وکارها"
+
+msgid "Meet the businesses"
+msgstr "با کسب‌وکارها آشنا شوید"
+
+msgid "From your next haircut to a quiet hour of wellness, find a studio that suits you."
+msgstr "از یک کوتاهی مو تا ساعتی آرامش، جایی را پیدا کنید که به سلیقه‌تان می‌خورد."
+
+msgid "The business showcase is temporarily unavailable. Please try again shortly."
+msgstr "فهرست کسب‌وکارها موقتاً در دسترس نیست. لطفاً کمی دیگر دوباره تلاش کنید."
+
+msgid "There are no published businesses to show yet."
+msgstr "هنوز کسب‌وکاری برای نمایش منتشر نشده است."
+
+msgid "Make time for yourself."
+msgstr "برای خودتان وقت بگذارید."
+
+msgid "Explore the businesses and people behind your next personal service."
+msgstr "کسب‌وکارها و متخصصانی را بشناسید که خدمات دلخواهتان را ارائه می‌کنند."
+
+msgctxt "landing closing action"
+msgid "Sign in"
+msgstr "ورود به حساب کاربری"
+
+msgid "Demo"
+msgstr "نمونه"
+
+msgid "View services"
+msgstr "مشاهده خدمات"
+
+#~ msgid "Personal services"
+#~ msgstr "خدمات شخصی"
+
+#~ msgid "ServiceFlow is a platform in development for discovering and booking personal services."
+#~ msgstr "سرویس‌فلو سامانه‌ای در حال توسعه برای یافتن و رزرو خدمات شخصی است."
 
 #~ msgid "Select a city, country, and matching administrative area."
 #~ msgstr "کشور، شهر و منطقه اداری مربوط به آن‌ها را انتخاب کنید."

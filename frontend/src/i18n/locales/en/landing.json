@@ -1,0 +1,9 @@
+{
+  "businesses": "Explore businesses",
+  "demo": "Demo",
+  "empty": "There are no published businesses to show yet.",
+  "home": "ServiceFlow home",
+  "loading": "Loading businesses…",
+  "unavailable": "This business is no longer available.",
+  "view_services": "View services at {{business}}"
+}

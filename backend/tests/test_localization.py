@@ -46,9 +46,10 @@ urlpatterns = [
 ]
 
 
-def test_html_language_selection_is_independent_of_browser_and_session():
+def test_html_language_selection_is_independent_of_browser_and_session(monkeypatch):
+    monkeypatch.setattr("config.views.showcase_rows", lambda: [])
     client = Client(enforce_csrf_checks=True)
-    result = client.get("/", headers={"Accept-Language": "en"})
+    result = client.get("/", follow=True, headers={"Accept-Language": "en"})
     assert result.headers["Content-Language"] == "fa"
     assert b'<html lang="fa" dir="rtl">' in result.content
     assert "Cookie" in result.headers["Vary"]
@@ -70,7 +71,7 @@ def test_html_language_selection_is_independent_of_browser_and_session():
         assert cookie.value == "en" and cookie["secure"]
         assert cookie["path"] == "/" and cookie["samesite"] == "Lax"
         assert not cookie["domain"] and not cookie["httponly"]
-    result = client.get("/")
+    result = client.get("/", follow=True)
     assert b'<html lang="en" dir="ltr">' in result.content
     assert Client().get("/").headers["Content-Language"] == "fa"
     client.cookies["serviceflow_language"] = "fr"
@@ -127,7 +128,7 @@ def test_api_header_negotiation_and_rate_limit_headers():
     assert result.headers["Retry-After"] == "37"
     assert result.data["error"]["code"] == "rate_limited"
 
-    client.get("/")
+    client.get("/missing-csrf-bootstrap-test/")
     invalid = client.post(
         target,
         {"email": "invalid"},

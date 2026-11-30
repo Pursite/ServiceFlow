@@ -1,0 +1,122 @@
+[
+  {
+    "key": "olive",
+    "name": "Olive Grooming Studio",
+    "name_fa": "استودیو پیرایش زیتون",
+    "category": "mens-barbershop",
+    "province": 123,
+    "city": 1230001001576,
+    "description": "A sunlit grooming studio for considered cuts and clean lines.",
+    "description_fa": "استودیویی روشن برای کوتاهی مو و پیرایش دقیق.",
+    "cover": "olive.webp",
+    "address": "Fictional studio address",
+    "offering": {
+      "name": "Classic haircut",
+      "name_fa": "کوتاهی کلاسیک",
+      "duration_minutes": 30,
+      "currency": "IRR",
+      "price_amount": "750000",
+      "is_active": true
+    }
+  },
+  {
+    "key": "verde",
+    "name": "Verde Barbers",
+    "name_fa": "آرایشگاه ورده",
+    "category": "mens-barbershop",
+    "province": 130,
+    "city": 1300001001590,
+    "description": "A neighbourhood barbershop for classic cuts and careful beard shaping.",
+    "description_fa": "آرایشگاهی محلی برای کوتاهی کلاسیک و فرم‌دهی دقیق ریش.",
+    "cover": "verde.webp",
+    "address": "Fictional studio address",
+    "offering": {
+      "name": "Beard shaping",
+      "name_fa": "فرم‌دهی ریش",
+      "duration_minutes": 25,
+      "currency": "IRR",
+      "price_amount": "750000",
+      "is_active": true
+    }
+  },
+  {
+    "key": "bloom",
+    "name": "Bloom Beauty House",
+    "name_fa": "خانه زیبایی شکوفه",
+    "category": "womens-beauty-salon",
+    "province": 107,
+    "city": 1070007001309,
+    "description": "A warm, airy studio for everyday styling and special occasions.",
+    "description_fa": "فضایی گرم و روشن برای آرایش روزمره و مناسبت‌های ویژه.",
+    "cover": "bloom.webp",
+    "address": "Fictional studio address",
+    "offering": {
+      "name": "Hair styling",
+      "name_fa": "حالت‌دهی مو",
+      "duration_minutes": 45,
+      "currency": "IRR",
+      "price_amount": "750000",
+      "is_active": true
+    }
+  },
+  {
+    "key": "balance",
+    "name": "Balance Massage Studio",
+    "name_fa": "استودیو ماساژ تعادل",
+    "category": "massage-studio",
+    "province": 110,
+    "city": 1100002001406,
+    "description": "A quiet retreat for restorative massage in a calm, private setting.",
+    "description_fa": "فضایی آرام و خصوصی برای ماساژ و استراحت.",
+    "cover": "balance.webp",
+    "address": "Fictional studio address",
+    "offering": {
+      "name": "Relaxation massage",
+      "name_fa": "ماساژ آرامش‌بخش",
+      "duration_minutes": 60,
+      "currency": "IRR",
+      "price_amount": "750000",
+      "is_active": true
+    }
+  },
+  {
+    "key": "form",
+    "name": "Form Private Training",
+    "name_fa": "استودیو تمرین شخصی فرم",
+    "category": "other-personal-services",
+    "province": 109,
+    "city": 10900016001392,
+    "description": "One-to-one movement and strength coaching in a focused studio.",
+    "description_fa": "تمرین قدرت و حرکت با مربی شخصی در فضایی اختصاصی.",
+    "cover": "form.webp",
+    "address": "Fictional studio address",
+    "offering": {
+      "name": "Personal training",
+      "name_fa": "تمرین با مربی شخصی",
+      "duration_minutes": 50,
+      "currency": "IRR",
+      "price_amount": "750000",
+      "is_active": true
+    }
+  },
+  {
+    "key": "sage",
+    "name": "Sage Wellness Studio",
+    "name_fa": "استودیو تندرستی سیج",
+    "category": "spa-and-wellness",
+    "province": 101,
+    "city": 1010005001129,
+    "description": "A soft, welcoming setting for a restorative wellness ritual.",
+    "description_fa": "فضایی دلنشین برای آرامش و رسیدگی به خود.",
+    "cover": "sage.webp",
+    "address": "Fictional studio address",
+    "offering": {
+      "name": "Wellness session",
+      "name_fa": "جلسه تندرستی",
+      "duration_minutes": 45,
+      "currency": "IRR",
+      "price_amount": "750000",
+      "is_active": true
+    }
+  }
+]
