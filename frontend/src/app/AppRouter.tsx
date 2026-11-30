@@ -12,7 +12,8 @@ import { useSession } from '../features/auth/hooks/session-context'
 import { AppPage } from '../features/auth/pages/AppPage'
 import { AuthPage } from '../features/auth/pages/AuthPage'
 import { BusinessList, BusinessWorkspace, InvitationInbox } from '../features/tenants/pages'
-import { PublicServiceMenu } from '../features/tenants/services'
+import { allowedDestination, authDestination, returnPath } from './return-path'
+import { CustomerDirectory, PublicServiceMenu } from '../features/tenants/services'
 
 function SessionStatus() {
   useTranslation()
@@ -36,11 +37,8 @@ function LayoutRoute() {
 
 function AnonymousRoutes() {
   const { session } = useSession()
-  const { state } = useLocation()
-  const destination: unknown = state?.returnTo
-  const appPath = typeof destination === 'string' && /^\/app\/(?:invitations|businesses(?:\/[0-9a-f-]{36})?)\/?$/.test(destination)
-    ? destination
-    : '/app'
+  const { search } = useLocation()
+  const appPath = returnPath(search) ?? '/app'
   if (!session) return <SessionStatus />
   return session.state === 'authenticated' ? <Navigate to={appPath} replace /> : <Outlet />
 }
@@ -49,7 +47,7 @@ function ProtectedRoute({ children }: { children?: ReactNode }) {
   const { session } = useSession()
   const { pathname } = useLocation()
   if (!session) return <SessionStatus />
-  if (session.state === 'anonymous') return <Navigate to="/login" replace state={children ? { returnTo: pathname } : undefined} />
+  if (session.state === 'anonymous') return <Navigate to={authDestination("/login", children ? allowedDestination(pathname) : undefined)} replace />
   return children ?? <AppPage profileComplete={session.profile_complete} />
 }
 
@@ -86,12 +84,14 @@ export function AppRouter() {
           <Route path="/app/businesses/:workspaceId" element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>} />
         </Route>
         <Route path="/businesses/:tenantId/services" element={<PageTitle title={tr('common:service_menu')} />}>
-          <Route index element={<PublicServiceMenu />} />
+          <Route index element={<ProtectedRoute><PublicServiceMenu /></ProtectedRoute>} />
         </Route>
         <Route element={<PageTitle title={tr('tenants:business_invitations')} />}>
           <Route path="/app/invitations" element={<ProtectedRoute><InvitationInbox /></ProtectedRoute>} />
         </Route>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route element={<PageTitle title={tr('landing:businesses')} />}>
+          <Route path="/businesses" element={<ProtectedRoute><CustomerDirectory /></ProtectedRoute>} />
+        </Route>
         <Route path="*" element={<ErrorScreen />} />
       </Routes>
     </SessionProvider></LocalizedApplication>

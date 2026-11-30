@@ -55,3 +55,7 @@
 .location-picker li button { width: 100%; text-align: start; }
 .location-picker button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
 .location-picker input { width: 100%; }
+
+.customer-businesses > li { align-items: start; }
+.customer-businesses img { max-inline-size: min(32%, 15rem); block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: .65rem; }
+.customer-businesses a, .tenant-shell > a { display: inline-flex; align-items: center; min-block-size: 44px; }

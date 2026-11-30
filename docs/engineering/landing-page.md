@@ -1,0 +1,96 @@
+# Landing page development and deployment
+
+The landing is rendered by Django templates. Keep markup in
+`backend/templates/landing.html` and its partials. Edit scoped colors, type,
+spacing, shadows, and motion in `backend/static/serviceflow/landing/landing.css`.
+The deferred script enhances scroll reveals, decorative desktop parallax, and
+image fallback. Initial HTML remains visible with JavaScript disabled.
+
+## Local preview
+
+From the repository root, with the existing native development services and
+reviewed schema available:
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run package:fonts
+make localization-build
+LANDING_DEMO_ENABLED=true DEBUG=true make run
+```
+
+In another terminal, run `npm --prefix frontend run dev`. Open
+`http://127.0.0.1:5173/fa/` or `http://127.0.0.1:5173/en/`, or visit the root to
+use the current cookie. Admin remains on its separate hostname. If the standard
+ports are occupied, run Django with
+`LANDING_DEMO_ENABLED=true DEBUG=true .venv/bin/python backend/manage.py runserver 127.0.0.1:8011`
+and Vite with
+`SERVICEFLOW_DJANGO_PORT=8011 npm --prefix frontend run dev -- --port 5183`.
+The alternate preview is on port 5183.
+
+## Seed and cleanup
+
+The manifest at `backend/apps/tenants/data/demo_tenants.json` describes six
+fictional studios. The key determines a permanent reserved tenant UUID,
+localized marketing text, category slug, Iranian province/city source IDs,
+static cover key, fictional address, and initial provider offering. Seed after
+the Iranian and global catalogs are already published. The demo command
+performs no geographic writes and sends no notification.
+
+For the reviewed development target, first set `REVIEWER_ID` to the local staff
+account PK with both moderation permissions. Keep real identity collection
+disabled and retain the existing owner-details key configuration.
+
+```sh
+export SERVICEFLOW_ENV=development LANDING_DEMO_ENABLED=true
+.venv/bin/python backend/manage.py seed_demo_tenants --dry-run \
+  --expect-host 127.0.0.1 --expect-port 5433 --expect-database serviceflow \
+  --expect-role armin --reviewer-id "$REVIEWER_ID"
+.venv/bin/python backend/manage.py seed_demo_tenants --apply \
+  --expect-host 127.0.0.1 --expect-port 5433 --expect-database serviceflow \
+  --expect-role armin --reviewer-id "$REVIEWER_ID"
+```
+
+A repeat apply verifies the existing fixtures without modifying them. To
+remove the six synthetic tenants, add `--cleanup` to a dry run, review the
+scope, then run the authorized cleanup with `--cleanup --apply`. The command
+checks ownership and relations, then deletes only the provisioned tenant
+graph in one transaction. It retains the reserved account and its synthetic
+review history to avoid unrelated account cascades. The public query
+excludes demo UUIDs outside development demo mode, including copied records.
+The demo owner qualifies through the existing permanent-email and password
+rule using a reserved address and a generated password that is discarded.
+
+## Public origin and indexing
+
+Serve `/`, `/fa/`, `/en/`, `/language/`, `/robots.txt`, `/sitemap.xml`,
+`/api/`, and Django static resources on the public HTTPS origin before SPA
+fallback. Route only known React application paths and their assets to the
+SPA build. Return a real 404 for unknown public paths. Keep Admin on the
+existing restricted origin. Serve the hashed `collectstatic` assets with
+immutable caching and run font packaging before collection. Keep the SSR
+HTML out of shared caches.
+
+Set `PUBLIC_SITE_ORIGIN` to the full HTTPS public origin, matching an explicit
+host in `ALLOWED_HOSTS`. Enable `PUBLIC_INDEXING_ENABLED=true` only for the
+approved production site. The sitemap lists the two canonical marketing
+pages. The application shell is noindex and customer destinations require
+a session. Keep staging access restricted and indexing disabled. The SEO
+renderer does not build URLs from request Host or forwarded headers.
+
+## Artwork
+
+The landing hero and six demo photographs are original ServiceFlow visuals
+generated with OpenAI ImageGen for this feature. The hero depicts a fictional
+barbershop with olive upholstery. Its inset is a detail crop. The six demo
+covers were cut from a studio contact sheet and encoded as locally served
+WebP files. They depict fictional interiors and imply no real business
+affiliation. The existing wordmark is reused. DM Sans and Vazirmatn retain
+their packaged SIL Open Font License attribution.
+
+## Review
+
+Check Persian RTL and English LTR independently. On mobile, scroll reveals
+remain active while decorative parallax is disabled. Reduced-motion and
+JavaScript-disabled checks should retain content and navigation. Record
+desktop and mobile screenshots, layout checks across the supported widths,
+and Lighthouse lab results separately from field Core Web Vitals.

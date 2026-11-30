@@ -7,6 +7,7 @@ from . import api
 app_name = "tenants"
 urlpatterns = [
     *public_patterns,
+    path("directory/", api.Directory.as_view(), name="directory"),
     path("<uuid:tenant_id>/catalog/", include("apps.catalog.api.offering_urls")),
     path("me/workspaces/", api.WorkspaceList.as_view(), name="workspaces"),
     path("me/invitations/", api.PersonalInvitations.as_view(), name="personal_invitations"),

@@ -1,10 +1,92 @@
 {% extends "site.html" %}
-{% load i18n %}
-{% block title %}{% translate "Personal services" %} | ServiceFlow{% endblock %}
+{% load i18n static %}
+{% block title %}{{ page_title }} | ServiceFlow{% endblock %}
 {% block metadata %}
-  <meta name="description" content="{% translate 'ServiceFlow is a platform in development for discovering and booking personal services.' %}">
+  <meta name="description" content="{{ page_description }}">
+  <meta name="theme-color" content="#f7f5ef">
+  {% if not indexable %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  {% if origin %}
+  <link rel="canonical" href="{{ origin }}/{{ language }}/">
+  <link rel="alternate" hreflang="fa" href="{{ origin }}/fa/">
+  <link rel="alternate" hreflang="en" href="{{ origin }}/en/">
+  <link rel="alternate" hreflang="x-default" href="{{ origin }}/fa/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ page_title }} | ServiceFlow">
+  <meta property="og:description" content="{{ page_description }}">
+  <meta property="og:url" content="{{ origin }}/{{ language }}/">
+  <meta property="og:locale" content="{% if language == 'fa' %}fa_IR{% else %}en_US{% endif %}">
+  <meta property="og:image" content="{{ social_image }}">
+  <meta property="og:image:alt" content="{% translate 'A sunlit barbershop with an olive-green chair' %}">
+  <meta name="twitter:card" content="summary_large_image">
+  {% endif %}
+{% endblock %}
+{% block assets %}
+  <link rel="stylesheet" href="{% static 'serviceflow/landing/landing.css' %}">
+  <script src="{% static 'serviceflow/landing/landing.js' %}" defer></script>
+{% endblock %}
+{% block body_attributes %} class="landing"{% endblock %}
+{% block header %}
+  <a class="skip-content" href="#main-content">{% translate "Skip to content" %}</a>
+  <header class="landing-header">
+    <nav class="landing-frame nav" aria-label="{% translate 'Main navigation' %}">
+      {% include "landing/wordmark.html" %}
+      <div class="nav-actions">
+        <a class="nav-showcase" href="#showcase">{% translate "Businesses" %}</a>
+        <div class="locale-links" aria-label="{% translate 'Language' %}" role="group">
+          <a href="/fa/" hreflang="fa" lang="fa" dir="rtl"{% if language == "fa" %} aria-current="page"{% endif %}>فارسی</a>
+          <a href="/en/" hreflang="en" lang="en" dir="ltr"{% if language == "en" %} aria-current="page"{% endif %}>English</a>
+        </div>
+        <a class="nav-signin" href="/login">{% translate "Sign in" %}</a>
+      </div>
+    </nav>
+  </header>
 {% endblock %}
 {% block content %}
-  <h1><bdi>ServiceFlow</bdi></h1>
-  <p>{% translate "ServiceFlow is a platform in development for discovering and booking personal services." %}</p>
+  <section id="main-content" class="hero" tabindex="-1">
+    <div class="landing-frame hero-grid">
+      <div class="hero-copy">
+        <div class="rule" aria-hidden="true"></div>
+        <h1>{% translate "Find the right place." %}<br><em>{% translate "Find your people." %}</em></h1>
+        <p>{% translate "Discover local barbershops, beauty salons and wellness studios across Iran. Explore their teams and services in one place." %}</p>
+        <a class="button button-green" href="#showcase">{% translate "Explore businesses" %}<span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="hero-visual">
+        <img class="hero-image" src="{% static 'serviceflow/landing/hero-960.webp' %}" srcset="{% static 'serviceflow/landing/hero-560.webp' %} 560w, {% static 'serviceflow/landing/hero-960.webp' %} 960w, {% static 'serviceflow/landing/hero-1440.webp' %} 1440w" sizes="(max-width: 769px) 90vw, 49vw" width="960" height="720" fetchpriority="high" alt="{% translate 'A sunlit barbershop with an olive-green chair' %}">
+        <div class="hero-inset" aria-hidden="true"><img src="{% static 'serviceflow/landing/hero-detail.webp' %}" width="280" height="210" alt=""></div>
+      </div>
+    </div>
+  </section>
+  <section class="showcase" id="showcase" aria-labelledby="showcase-title">
+    <div class="landing-frame">
+      <div class="showcase-heading" data-reveal>
+        <h2 id="showcase-title">{% translate "Meet the businesses" %}</h2>
+        <p>{% translate "From your next haircut to a quiet hour of wellness, find a studio that suits you." %}</p>
+      </div>
+      {% if businesses %}
+      <div class="business-grid">
+        {% for business in businesses %}{% include "landing/business_card.html" %}{% endfor %}
+      </div>
+      {% elif unavailable %}
+      <p class="showcase-empty">{% translate "The business showcase is temporarily unavailable. Please try again shortly." %}</p>
+      {% else %}
+      <p class="showcase-empty">{% translate "There are no published businesses to show yet." %}</p>
+      {% endif %}
+    </div>
+  </section>
+  <section class="closing" aria-labelledby="closing-title">
+    <div class="landing-frame closing-inner" data-reveal>
+      <h2 id="closing-title">{% translate "Make time for yourself." %}</h2>
+      <p>{% translate "Explore the businesses and people behind your next personal service." %}</p>
+      <div class="closing-actions">
+        <a class="button button-cream" href="/businesses">{% translate "Explore businesses" %}</a>
+        <a class="button button-outline" href="/login">{% translate "Sign in" context "landing closing action" %}</a>
+      </div>
+    </div>
+  </section>
+{% endblock %}
+{% block footer %}
+  <footer class="landing-frame landing-footer">
+    {% include "landing/wordmark.html" %}
+    <a href="#showcase">{% translate "Businesses" %}</a>
+  </footer>
 {% endblock %}

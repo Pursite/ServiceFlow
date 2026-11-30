@@ -267,7 +267,7 @@ describe('provider services', () => {
   it('loads only the chosen public provider’s offerings and switches to independent terms', async () => {
     const prefix = root + 'public/biz/providers/'
     const fetch = open('/businesses/biz/services', endpoints({
-      '/api/v1/account/auth/session/': { state: 'anonymous' },
+      [root + 'public/biz/?lang=en']: { name: 'Example salon' },
       [prefix + '?lang=en']: { results: [
         { id: 'provider-a', display_name: 'Provider A', biography: '', professions: [] },
         { id: 'provider-b', display_name: 'Provider B', biography: '', professions: [] },

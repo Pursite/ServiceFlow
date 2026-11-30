@@ -99,3 +99,6 @@ that step. Verify the SPA language bootstrap is served from the public
 origin, Django HTML responds in both languages, and the proxy preserves JSON
 API errors and locale cache headers. See the
 [internationalization guide](../architecture/internationalization.md).
+
+Follow the [landing deployment runbook](landing-page.md#public-origin-and-indexing)
+for marketing URL precedence, hashed static files, and production indexing.

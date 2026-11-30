@@ -831,6 +831,27 @@ class Audit(PageView):
         return self.page(tenant.audit_events.all(), s.AuditOutput)
 
 
+class Directory(PageView):
+    query_fields = ("lang", "cursor")
+
+    @schema(
+        s.ShowcaseCard(many=True),
+        query=(OpenApiParameter("lang", str, enum=["en", "fa"]), CURSOR),
+    )
+    def get(self, request):
+        from .showcase import card, showcase_rows
+
+        lang = reference_locale(request, query_params(request, "lang", "cursor").get("lang"), "en")
+        if lang not in ("en", "fa"):
+            raise ValidationError({"lang": ["Select a supported language."]}, code="invalid_choice")
+        rows = self.paginate_queryset(showcase_rows())
+        response = self.get_paginated_response(
+            s.ShowcaseCard([card(row, lang) for row in rows], many=True).data
+        )
+        response["Content-Language"] = lang
+        return response
+
+
 class PublicView(PrivateView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
