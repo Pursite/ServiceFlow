@@ -15,11 +15,12 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView
 
-from .views import landing, localized_landing, robots, set_language, sitemap
+from .views import development_spa, landing, localized_landing, robots, set_language, sitemap
 
 handler400 = "config.views.bad_request"
 handler403 = "config.views.permission_denied"
@@ -40,3 +41,10 @@ urlpatterns = [
     path("api/v1/locations/", include("apps.locations.api.urls")),
     path("api/v1/tenants/", include("apps.tenants.urls")),
 ]
+
+if not (settings.PRODUCTION or settings.TESTING):
+    urlpatterns += [
+        path("login", development_spa),
+        path("businesses", development_spa),
+        path("businesses/<uuid:tenant_id>/services", development_spa),
+    ]

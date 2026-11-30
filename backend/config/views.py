@@ -56,6 +56,18 @@ def landing(request):
 
 @require_safe
 @never_cache
+def development_spa(request, **kwargs):
+    """Hand links from the direct development preview to the standard Vite origin."""
+    host, _, port = request.get_host().partition(":")
+    if settings.PRODUCTION or settings.TESTING or host not in {"localhost", "127.0.0.1"}:
+        return error_response(request, 404, "not_found")
+    if port == "5173":
+        return error_response(request, 404, "not_found")
+    return HttpResponseRedirect(f"http://{host}:5173{request.get_full_path()}")
+
+
+@require_safe
+@never_cache
 def localized_landing(request, language):
     unavailable = False
     try:

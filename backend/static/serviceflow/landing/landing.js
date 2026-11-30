@@ -1,5 +1,17 @@
 "use strict";
 
+const languageSelector = document.querySelector(".landing-language");
+if (languageSelector) {
+  languageSelector.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !languageSelector.open) return;
+    languageSelector.open = false;
+    languageSelector.querySelector("summary").focus();
+  });
+  document.addEventListener("click", (event) => {
+    if (languageSelector.open && !languageSelector.contains(event.target)) languageSelector.open = false;
+  });
+}
+
 for (const image of document.querySelectorAll("img[data-fallback]")) {
   const fallback = () => {
     if (image.getAttribute("src") !== image.dataset.fallback) image.src = image.dataset.fallback;

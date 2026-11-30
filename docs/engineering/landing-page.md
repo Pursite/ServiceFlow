@@ -8,21 +8,32 @@ image fallback. Initial HTML remains visible with JavaScript disabled.
 
 ## Local preview
 
-From the repository root, with the existing native development services and
-reviewed schema available:
+Use the existing native development services and reviewed schema.
+
+Set `DEBUG=true` in the ignored root `.env` for Django's local static file
+serving. To show the six approved synthetic businesses, also set
+`LANDING_DEMO_ENABLED=true`. Restart Django after changing either setting.
+Vite uses the same Django settings through its API and page proxy. Run the
+seed dry run below if the showcase is still empty.
+
+From the repository root:
 
 ```sh
 npm --prefix frontend ci
 npm --prefix frontend run package:fonts
 make localization-build
-LANDING_DEMO_ENABLED=true DEBUG=true make run
+make run
 ```
 
 In another terminal, run `npm --prefix frontend run dev`. Open
-`http://127.0.0.1:5173/fa/` or `http://127.0.0.1:5173/en/`, or visit the root to
-use the current cookie. Admin remains on its separate hostname. If the standard
-ports are occupied, run Django with
-`LANDING_DEMO_ENABLED=true DEBUG=true .venv/bin/python backend/manage.py runserver 127.0.0.1:8011`
+`http://127.0.0.1:5173/fa/` or `http://127.0.0.1:5173/en/` to follow links into
+the React app. Django also serves the landing directly at
+`http://localhost:8001/en/` and passes its customer and sign-in links to Vite
+on the same hostname. The root uses the current language cookie. Use the
+`127.0.0.1` frontend URL when also signed in to Admin on `localhost` so the
+browser keeps the two sessions on separate hostnames. If the standard ports
+are occupied, run Django with
+`DEBUG=true .venv/bin/python backend/manage.py runserver 127.0.0.1:8011`
 and Vite with
 `SERVICEFLOW_DJANGO_PORT=8011 npm --prefix frontend run dev -- --port 5183`.
 The alternate preview is on port 5183.
@@ -41,7 +52,7 @@ account PK with both moderation permissions. Keep real identity collection
 disabled and retain the existing owner-details key configuration.
 
 ```sh
-export SERVICEFLOW_ENV=development LANDING_DEMO_ENABLED=true
+export SERVICEFLOW_ENV=development
 .venv/bin/python backend/manage.py seed_demo_tenants --dry-run \
   --expect-host 127.0.0.1 --expect-port 5433 --expect-database serviceflow \
   --expect-role armin --reviewer-id "$REVIEWER_ID"

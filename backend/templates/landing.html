@@ -31,13 +31,10 @@
     <nav class="landing-frame nav" aria-label="{% translate 'Main navigation' %}">
       {% include "landing/wordmark.html" %}
       <div class="nav-actions">
-        <a class="nav-showcase" href="#showcase">{% translate "Businesses" %}</a>
-        <div class="locale-links" aria-label="{% translate 'Language' %}" role="group">
-          <a href="/fa/" hreflang="fa" lang="fa" dir="rtl"{% if language == "fa" %} aria-current="page"{% endif %}>فارسی</a>
-          <a href="/en/" hreflang="en" lang="en" dir="ltr"{% if language == "en" %} aria-current="page"{% endif %}>English</a>
-        </div>
+        <a href="#showcase">{% translate "Businesses" %}</a>
         <a class="nav-signin" href="/login">{% translate "Sign in" %}</a>
       </div>
+      {% include "landing/language_selector.html" %}
     </nav>
   </header>
 {% endblock %}
