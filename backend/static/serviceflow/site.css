@@ -28,11 +28,4 @@ body {
   padding: 1.5rem;
 }
 
-.language-switcher {
-  display: flex;
-  gap: .5rem;
-  justify-content: end;
-}
-
-button { font: inherit; }
-button[aria-current='true'] { font-weight: 700; }
+.site-language { display: flex; justify-content: end; }

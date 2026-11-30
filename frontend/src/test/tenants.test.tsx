@@ -297,6 +297,7 @@ describe('localized workspaces', () => {
     const fetch = open('/app/businesses/biz', endpoints(references), () => undefined)
     const name = await screen.findByLabelText('Business name')
     fireEvent.change(name, { target: { value: 'Unsaved studio' } })
+    fireEvent.click(screen.getByLabelText('Language · English'))
     fireEvent.click(screen.getByRole('button', { name: 'فارسی' }))
     expect(name).toHaveValue('Unsaved studio')
     expect(await screen.findByRole('option', { name: 'آرایشگاه' })).toHaveValue('salon')
@@ -304,6 +305,7 @@ describe('localized workspaces', () => {
     const upload = screen.getByLabelText('بارگذاری تصویر') as HTMLInputElement
     const file = new File(['synthetic'], 'example.webp', { type: 'image/webp' })
     fireEvent.change(upload, { target: { files: [file] } })
+    fireEvent.click(screen.getByLabelText('زبان · فارسی'))
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
     expect(await screen.findByLabelText('Upload image')).toBe(upload)
     expect(upload.files?.[0]).toBe(file)
@@ -323,6 +325,7 @@ describe('localized workspaces', () => {
     fireEvent.change(screen.getByLabelText('Employee phone numbers'), { target: { value: '+12025550123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save invitations' }))
     await screen.findByRole('alert')
+    fireEvent.click(screen.getByLabelText('Language · English'))
     fireEvent.click(screen.getByRole('button', { name: 'فارسی' }))
     fireEvent.click(screen.getByRole('button', { name: 'ثبت دعوت‌نامه‌ها' }))
     await waitFor(() => expect(fetch.mock.calls.filter(([url, init]) => url === path && init?.method === 'POST')).toHaveLength(2))

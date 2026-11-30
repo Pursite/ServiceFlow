@@ -48,7 +48,7 @@ def test_ssr_cards_and_seo_use_configured_origin(client, settings, monkeypatch, 
     assert "&lt;script&gt;tenant text&lt;/script&gt;" in html
     assert 'href="/businesses/00000000-0000-0000-0000-000000000003/services"' in html
     assert 'name="robots"' not in html
-    assert '<details class="landing-language">' in html
+    assert '<details class="language-selector">' in html
     for language, direction in (("fa", "rtl"), ("en", "ltr")):
         current = ' aria-current="page"' if language == locale else ""
         assert (
