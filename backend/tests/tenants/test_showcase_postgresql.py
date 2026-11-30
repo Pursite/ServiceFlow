@@ -6,7 +6,7 @@ from apps.catalog.models import BusinessCategory
 from apps.locations.models import City, Country, Region
 from apps.notifications.models import NotificationDelivery
 from apps.tenants.demo_ids import DEMO_IDS
-from apps.tenants.demo_tenants import DEMO_OWNER, manifest
+from apps.tenants.demo_tenants import DEMO_OWNER, connected_identity, manifest
 from apps.tenants.models import Tenant
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -18,7 +18,7 @@ from tests.tenants.test_tenants_postgresql import account, public_session
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db")]
 
 
-def test_guarded_demo_and_its_public_projections(settings):
+def test_guarded_demo_and_its_public_projections(settings, monkeypatch):
     settings.LANDING_DEMO_ENABLED = True
     settings.TESTING = False
     settings.OWNER_IDENTITY_COLLECTION_ENABLED = False
@@ -44,17 +44,31 @@ def test_guarded_demo_and_its_public_projections(settings):
     reviewer = User.objects.create_superuser(
         username="demo-test-reviewer", password="SyntheticTestPassword"
     )
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT host(inet_server_addr()), inet_server_port(), current_database(), current_user"
-        )
-        host, port, database, role = cursor.fetchone()
+    address, port, database, session_role, effective_role = connected_identity()
     output = StringIO()
+    # A disposable CI container sees its bridge endpoint behind the loopback
+    # forwarding port. Exercise the real default rejection before simulating
+    # only the local transport identity for the domain writes.
+    if address not in {"127.0.0.1", "::1"}:
+        with pytest.raises(CommandError, match="requires loopback PostgreSQL"):
+            call_command(
+                "seed_demo_tenants",
+                expect_host=address,
+                expect_port=port,
+                expect_database=database,
+                expect_role=effective_role,
+                apply=True,
+            )
+        address = "127.0.0.1"
+        monkeypatch.setattr(
+            "apps.tenants.demo_tenants.connected_identity",
+            lambda: (address, port, database, session_role, effective_role),
+        )
     expected = {
-        "expect_host": host,
+        "expect_host": address,
         "expect_port": port,
         "expect_database": database,
-        "expect_role": role,
+        "expect_role": effective_role,
         "reviewer_id": reviewer.pk,
         "stdout": output,
     }

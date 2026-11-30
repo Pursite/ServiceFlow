@@ -54,16 +54,19 @@ def verify_target(host, port, database, role):
         )
     if host not in {"127.0.0.1", "::1"} or connection.vendor != "postgresql":
         raise CommandError("Demo provisioning requires loopback PostgreSQL.")
+    if connected_identity() != (host, port, database, role, role):
+        raise CommandError(
+            "Connected database identity does not match the requested development target."
+        )
+
+
+def connected_identity():
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT host(inet_server_addr()), inet_server_port(), current_database(), "
             "session_user, current_user"
         )
-        identity = cursor.fetchone()
-    if identity != (host, port, database, role, role):
-        raise CommandError(
-            "Connected database identity does not match the requested development target."
-        )
+        return cursor.fetchone()
 
 
 def prepare(rows):
