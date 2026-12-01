@@ -41,3 +41,11 @@
 .customer-businesses > li { align-items: start; }
 .customer-businesses img { max-inline-size: min(32%, 15rem); block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: .65rem; }
 .customer-businesses a, .tenant-shell > a { display: inline-flex; align-items: center; min-block-size: 44px; }
+
+.schedule-workspace, .schedule-editor { display: grid; gap: 1rem; min-inline-size: 0; }
+.schedule-editor { border: 0; padding: 0; margin: 0; }
+.schedule-interval { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-block: .5rem; }
+.schedule-interval .schedule-check { display: flex; align-items: center; gap: .5rem; }
+.schedule-interval input[type='checkbox'] { inline-size: auto; }
+.schedule-starts { display: flex; flex-wrap: wrap; gap: .5rem; padding-inline-start: 0; list-style: none; }
+.schedule-starts button[aria-pressed='true'] { outline: 2px solid currentColor; outline-offset: 2px; }

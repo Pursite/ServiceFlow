@@ -8,11 +8,12 @@ import { Link, useParams } from 'react-router'
 import { AuthApiError, AuthClient } from '../auth/api/client'
 import { errorMessage, firstFieldMessage } from '../auth/api/errors'
 import { useSession } from '../auth/hooks/session-context'
+import { AdvisoryTimes } from './Scheduling'
 import './workspace.css'
 
 type Page<T> = { results: T[]; next: string | null; previous: string | null }
 type TextFields = { name: string | null; name_fa: string | null; description: string | null; description_fa: string | null }
-type PublicOffering = { id: string; name: string; description: string; service_id: string; price_unit: 'TOMAN'; price_tomans: string; duration_minutes: number }
+type PublicOffering = { id: string; name: string; description: string; service_id: string; price_unit: 'TOMAN'; price_tomans: string; duration_minutes: number; configuration_revision: string }
 type Offering = PublicOffering & {
   provider_id: string; provider_display_name: string; provider_membership_status: string
   definition_kind: 'TEMPLATE' | 'CUSTOM'; template_slug: string | null
@@ -424,9 +425,12 @@ export function ProviderServices({ tenantId, memberId, canOverride }: {
   </section>
 }
 
-function PublicServiceList({ path, stale }: { path: string; stale: () => void }) {
+function PublicServiceList({ path, stale, tenantId, providerId }: {
+  path: string; stale: () => void; tenantId: string; providerId: string;
+}) {
   useTranslation()
   const { page, error, move } = useCatalogPage<PublicOffering>(path)
+  const [selected, setSelected] = useState<PublicOffering[]>([])
   if (error) return <p role="alert">{feedback(apiFeedback(error))} <button type="button" onClick={stale}>{tr('catalog:refresh_providers')}</button></p>
   if (!page) return <p role="status">{tr('catalog:loading_services')}</p>
   return <>
@@ -435,8 +439,23 @@ function PublicServiceList({ path, stale }: { path: string; stale: () => void })
       <strong><bdi>{row.name}</bdi></strong>
       {row.description && <p dir="auto">{row.description}</p>}
       <span>{isolated(formatCount(BigInt(row.price_tomans)))} {tr('catalog:toman')} · {minutes(row.duration_minutes)}</span>
+      <button type="button" aria-pressed={selected.some((item) => item.id === row.id)}
+        disabled={selected.length >= 5 && !selected.some((item) => item.id === row.id)}
+        onClick={() => setSelected((previous) => previous.some((item) => item.id === row.id)
+          ? previous.filter((item) => item.id !== row.id) : [...previous, row])}>
+        {tr('scheduling:select_service', { name: isolated(row.name) })}
+      </button>
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
+    {selected.length > 0 && <>
+      <h3>{tr('scheduling:service_order')}</h3>
+      <ol>{selected.map((item) => <li key={item.id}><bdi>{item.name}</bdi> <button type="button"
+        onClick={() => setSelected(selected.filter((row) => row.id !== item.id))}>{tr('scheduling:remove')}</button></li>)}</ol>
+      <AdvisoryTimes key={selected.map((row) => row.id + ':' + row.configuration_revision).join(',')}
+        tenantId={tenantId} providerId={providerId} refresh={stale}
+        offerings={selected.map(({ id, configuration_revision }) => ({ id, configuration_revision }))} />
+    </>}
+
   </>
 }
 
@@ -459,7 +478,8 @@ function ProviderMenu({ tenantId, refresh }: { tenantId: string; refresh: () => 
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
     {selected && <section><h2>{tr('catalog:services_from', { name: isolated(currentProvider?.display_name ?? selected.display_name) })}</h2>
-      <PublicServiceList key={selected.id} path={prefix + selected.id + '/services/?lang=' + lang} stale={refresh} />
+      <PublicServiceList key={selected.id} path={prefix + selected.id + '/services/?lang=' + lang} stale={refresh}
+        tenantId={tenantId} providerId={selected.id} />
     </section>}
   </>
 }

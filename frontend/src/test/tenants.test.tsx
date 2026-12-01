@@ -362,3 +362,67 @@ describe('localized workspaces', () => {
     })
   })
 })
+
+describe('provider calendar and advisory times', () => {
+  it.each(['en', 'fa'] as const)('opens My schedule in %s and submits the provider grid', async (locale) => {
+    const path = root + 'biz/scheduling/me/'
+    const policy = { mode: 'ROLLING', minimum_notice_minutes: 0, rolling_days: 14,
+      fixed_start_date: null, fixed_end_date: null, slot_increment_minutes: 15,
+      appointment_gap_minutes: 0, revision: '0', timezone: 'Asia/Tehran' }
+    const fetch = open('/app/businesses/biz', endpoints({
+      [root + 'biz/']: { ...tenant, capabilities: ['configure_schedule'] },
+    }), (url, init) => {
+      if (url === path + 'policy/') return reply(init?.method === 'PUT'
+        ? { ...policy, slot_increment_minutes: 5, revision: '1' } : policy)
+      if (url === path + 'weekly/') return reply({ intervals: [], revision: '0' })
+      if (url.startsWith(path + 'overrides/')) return reply({ overrides: [], revision: '0' })
+      if (url.startsWith(path + 'blocks/')) return reply({ blocks: [], revision: '0' })
+    })
+    if (locale === 'fa') {
+      fireEvent.click(await screen.findByLabelText('Language · English'))
+      fireEvent.click(screen.getByRole('button', { name: 'فارسی' }))
+    }
+    fireEvent.click(await screen.findByRole('button', { name: locale === 'fa' ? 'برنامهٔ من' : 'My schedule' }))
+    const step = await screen.findByLabelText(locale === 'fa' ? 'گام زمان شروع (دقیقه)' : 'Start-time increment (minutes)')
+    fireEvent.change(step, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: locale === 'fa' ? 'ذخیرهٔ تنظیمات نوبت‌دهی' : 'Save booking settings' }))
+    await screen.findByText(locale === 'fa' ? 'تغییرات برنامه ذخیره شد.' : 'Schedule changes saved.')
+    const mutation = fetch.mock.calls.find(([url, opts]) => url === path + 'policy/' && opts?.method === 'PUT')?.[1]
+    expect(JSON.parse(String(mutation?.body))).toMatchObject({ slot_increment_minutes: 5 })
+    expect(mutation?.headers).toMatchObject({ 'If-Match': '"0"', 'Accept-Language': locale, 'X-CSRFToken': 'masked-test-csrf' })
+    expect(document.documentElement.dir).toBe(locale === 'fa' ? 'rtl' : 'ltr')
+  })
+
+  it.each(['en', 'fa'] as const)('requests advisory times for an ordered bundle in %s', async (locale) => {
+    const providers = root + 'public/biz/providers/'
+    const availability = root + 'biz/providers/provider-a/availability/'
+    const fetch = open('/businesses/biz/services', endpoints(), (path) => {
+      if (path.startsWith(root + 'public/biz/?lang=')) return reply({ name: 'Example salon' })
+      if (path.startsWith(providers + '?lang=')) return reply({ results: [
+        { id: 'provider-a', display_name: 'Provider A', biography: '', professions: [] },
+      ] })
+      if (path.startsWith(providers + 'provider-a/services/?lang=')) return reply({ results: [
+        { ...ownedOffering, id: 'service-one', name: 'First service', configuration_revision: '2' },
+        { ...ownedOffering, id: 'service-two', name: 'Second service', configuration_revision: '4' },
+      ] })
+      if (path === availability) return reply({ customer_duration_minutes: 65, starts_at: ['2030-01-05T05:30:00Z'] })
+    })
+    if (locale === 'fa') {
+      fireEvent.click(await screen.findByLabelText('Language · English'))
+      fireEvent.click(screen.getByRole('button', { name: 'فارسی' }))
+    }
+    fireEvent.click(await screen.findByRole('button', { name: 'Provider A' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Second service/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /First service/ }))
+    fireEvent.click(screen.getByRole('button', { name: locale === 'fa' ? 'بررسی زمان‌های آزاد' : 'Check available times' }))
+    const time = await screen.findByRole('button', { name: locale === 'fa' ? /۹:۰۰/ : /9:00 AM/ })
+    fireEvent.click(time)
+    expect(time).toHaveAttribute('aria-pressed', 'true')
+    const options = fetch.mock.calls.find(([path]) => path === availability)?.[1]
+    expect(options?.headers).toMatchObject({ 'Accept-Language': locale, 'X-CSRFToken': 'masked-test-csrf' })
+    expect(JSON.parse(String(options?.body)).offerings).toEqual([
+      { id: 'service-two', configuration_revision: '4' }, { id: 'service-one', configuration_revision: '2' },
+    ])
+    expect(document.documentElement.dir).toBe(locale === 'fa' ? 'rtl' : 'ltr')
+  })
+})

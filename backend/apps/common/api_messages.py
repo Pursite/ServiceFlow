@@ -83,6 +83,14 @@ MESSAGES = {
     "invitation_unavailable": _("This invitation is no longer available."),
     "media_unavailable": _("Business images are temporarily unavailable."),
     "membership_role_conflict": _("An existing membership prevents this change."),
+    "offering_terms_changed": _("The selected services changed. Refresh and choose again."),
+    "schedule_interval_conflict": _("This interval overlaps another interval on the schedule."),
+    "schedule_has_active_bookings": _(
+        "Resolve the affected appointments before changing the schedule."
+    ),
+    "schedule_booking_check_unavailable": _("Appointment protection is temporarily unavailable."),
+    "schedule_read_unavailable": _("The schedule is changing. Try again shortly."),
+    "schedule_block_elapsed": _("This block has already ended."),
     "offering_exists": _("You already have an offering for this template."),
     "operation_expired": _("This operation has expired. Start again."),
     "operation_in_progress": _("This operation is still in progress. Try again shortly."),
@@ -95,6 +103,17 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "invalid_schedule_time": _("Enter a time in HH:mm format."),
+    "invalid_schedule_interval": _("The end must be after the start."),
+    "invalid_booking_window": _("Choose valid booking window settings."),
+    "schedule_date_out_of_range": _("Choose a date within the allowed range."),
+    "schedule_query_range": _("Choose a shorter date range."),
+    "schedule_interval_limit": _("There are too many intervals for this day."),
+    "overlapping_schedule_intervals": _("Intervals of the same kind cannot overlap."),
+    "break_outside_work": _("Each recurring break must fit inside working hours."),
+    "schedule_block_limit": _("Remove a future time block before adding another."),
+    "schedule_block_too_long": _("A time block can last at most 90 days."),
+    "bundle_too_long": _("The selected services take too long for one appointment."),
     "invalid_national_id": _("Enter a valid national ID."),
     "invalid_postal_code": _("Enter a ten-digit postal code."),
     "invalid_legal_entity_id": _(

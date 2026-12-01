@@ -55,6 +55,7 @@ AUDIT_FIELDS = {
     "service_offering_updated": ("service_id", "provider_id", "fields", "changes"),
     "service_offering_activation": ("service_id", "provider_id", "changes"),
     "service_offering_owner_override": ("service_id", "provider_id", "fields", "changes"),
+    "scheduling_configuration_changed": ("section", "previous_revision", "revision"),
     "profile_changed": ("fields",),
     "medical_catalog_withdrawn": (),
     "staff_profile_changed": ("fields",),

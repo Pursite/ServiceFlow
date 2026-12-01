@@ -68,7 +68,7 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, Global Catalog, and Tenant onboarding**
+**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, Global Catalog, Tenant onboarding, and provider Scheduling**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email/password signup and login
@@ -77,13 +77,13 @@ Security to enable Email Recovery. See the [Accounts API contract](docs/api/acco
 Review Accounts migration 0004 before applying it to each target. SMTP and
 Twilio SMS are opt-in production routes. See the [provider runbook](docs/engineering/authentication-delivery.md).
 
-The public Django root route `/` serves a minimal ServiceFlow landing page.
+The public Django root route `/` redirects to the localized `/fa/` or `/en/` landing page.
 The React authentication SPA serves `/login`, `/signup`, `/forgot-password`,
 and `/app`. See the [frontend setup guide](frontend/README.md) for the Vite
 server, the Django proxy, and frontend checks.
 The [Locations API](docs/api/locations.md) defines country and city lookup and an
-optional customer preference. The worldwide dataset is loaded by an explicit
-[Iranian geographic catalog runbook](docs/engineering/iran-locations-cutover.md) after separate schema and data approval.
+optional customer preference. The active Iranian geographic catalog is published
+under the [cutover runbook](docs/engineering/iran-locations-cutover.md).
 Customers can register, sign in, and use their account without a location.
 
 The [Global Catalog API](docs/api/catalog.md) exposes platform-managed business
@@ -98,6 +98,11 @@ supports provider-owned offers, prices, durations, buffers, and a public
 provider-first menu. Prices use whole toman. Owners can override another
 active provider's price or duration. See the [provider guide](docs/product/provider-services.md)
 and [migration runbook](docs/engineering/tenant-service-catalog.md).
+
+The [Scheduling API](docs/api/scheduling.md) provides private calendars and
+advisory appointment times. Review the Scheduling schema and PostgreSQL
+`btree_gist` availability before applying it, and enable the existing Redis
+Security configuration for schedule writes and availability requests.
 
 ## Native development on Ubuntu
 

@@ -1,12 +1,19 @@
 from django.urls import include, path
 
 from apps.catalog.api.offering_urls import public_patterns
+from apps.scheduling.api import AvailabilityView
 
 from . import api
 
 app_name = "tenants"
 urlpatterns = [
     *public_patterns,
+    path("<uuid:tenant_id>/scheduling/me/", include("apps.scheduling.urls")),
+    path(
+        "<uuid:tenant_id>/providers/<uuid:provider_id>/availability/",
+        AvailabilityView.as_view(),
+        name="availability",
+    ),
     path("directory/", api.Directory.as_view(), name="directory"),
     path("<uuid:tenant_id>/catalog/", include("apps.catalog.api.offering_urls")),
     path("me/workspaces/", api.WorkspaceList.as_view(), name="workspaces"),

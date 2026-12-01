@@ -59,3 +59,10 @@ specialties offered. Assign the appropriate specialties only to the
 providers who offer them. Support staff can have no specialty assignment.
 Medical publication is currently available only for controlled development
 and test verification.
+
+Providers can optionally open **My schedule** from their workspace or the
+registration panel. Add weekly working intervals, choose a booking window,
+and use date-specific hours or time blocks for exceptions. A calendar can be
+prepared before the owner enables the provider. A published business with an
+eligible provider and active services can show advisory appointment times in
+the authenticated service menu. See the [Scheduling API](../api/scheduling.md).
