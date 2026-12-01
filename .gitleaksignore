@@ -4,3 +4,6 @@ f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catal
 f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:279
 f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:281
 f27cdd427c280e1f8ed35e2a63559c41640453c8:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:286
+
+# Reviewed historical false positive in the legacy replay test. The UUID is generated at runtime.
+715e6b80019854fbfe78c6fad8fb283a5e1fe9f2:backend/tests/catalog/test_tenant_catalog_postgresql.py:generic-api-key:633

@@ -630,7 +630,7 @@ def test_legacy_price_is_only_accepted_for_exact_completed_create_replay(workspa
     }
     old = LegacyCustomReplay(data=request)
     assert old.is_valid(), old.errors
-    new = add_offering(owner, base, key=key, price_tomans="75000")
+    new = add_offering(owner, base, price_tomans="75000", key=key)
     assert new.status_code == 201
     fingerprint = hashlib.sha256(
         json.dumps(
