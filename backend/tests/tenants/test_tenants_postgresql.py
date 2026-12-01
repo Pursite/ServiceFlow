@@ -656,3 +656,58 @@ def test_expired_or_revoked_prepared_invitations_never_activate(geography, invit
         assert recipient.get(API + "me/invitations/").json()["results"] == []
         assert accept(recipient, identifier).status_code == 409
     assert Invitation.objects.get(pk=expired).status == InvitationStatus.EXPIRED
+
+
+def test_invitation_and_image_relationships_enforce_tenant_and_recipient_scope():
+    from apps.tenants.models import BusinessImage, MediaState, TenantMediaObject
+
+    tenant = Tenant.objects.create(name="Scope test")
+    outside = Tenant.objects.create(name="Outside scope")
+    inviter = Membership.objects.create(tenant=tenant, user=account(), role=Role.OWNER)
+    foreign = Membership.objects.create(tenant=outside, user=account(), role=Role.EMPLOYEE)
+    recipient = Membership.objects.create(tenant=tenant, user=account(), role=Role.EMPLOYEE)
+    invitation = Invitation.objects.create(
+        tenant=tenant,
+        inviter=inviter,
+        requested_role=Role.EMPLOYEE,
+        destination_phone="+989120000001",
+        destination_digest="a" * 64,
+        expires_at=timezone.now() + timedelta(days=1),
+        issued_phone_revision=1,
+    )
+    media = TenantMediaObject.objects.create(
+        tenant=outside, storage_key="synthetic-media", state=MediaState.ATTACHED
+    )
+
+    def assert_rejected(change):
+        with pytest.raises(IntegrityError), transaction.atomic():
+            change()
+            with transaction.get_connection().cursor() as cursor:
+                cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+    rows = Invitation.objects.filter(pk=invitation.pk)
+    assert_rejected(lambda: rows.update(inviter=foreign))
+
+    def accept_as(member, actor):
+        rows.update(
+            status=InvitationStatus.ACCEPTED,
+            accepted_membership=member,
+            consumed_by=actor,
+            resolved_at=timezone.now(),
+            destination_phone=None,
+        )
+
+    assert_rejected(lambda: accept_as(foreign, foreign.user))
+    assert_rejected(lambda: accept_as(recipient, foreign.user))
+    assert_rejected(lambda: accept_as(recipient, None))
+    assert_rejected(lambda: accept_as(None, recipient.user))
+    assert_rejected(
+        lambda: BusinessImage.objects.create(tenant=tenant, media_object=media, position=0)
+    )
+
+    assert rows.get().status == InvitationStatus.PENDING
+    accept_as(recipient, recipient.user)
+    BusinessImage.objects.create(tenant=outside, media_object=media, position=0)
+    with transaction.get_connection().cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")

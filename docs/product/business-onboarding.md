@@ -44,8 +44,8 @@ during review. The current release uses one private editable revision.
 
 An approved listing may display no images and no enabled providers.
 Professional activity needs explicit owner enablement. Actual booking
-availability will be decided by future scheduling and booking
-workflows. [Tenant architecture](../architecture/tenants.md)
+availability is calculated by Scheduling for eligible providers and active
+offerings. Bookings protects existing obligations. [Tenant architecture](../architecture/tenants.md)
 
 
 After creating a draft or joining a workspace, providers can optionally set

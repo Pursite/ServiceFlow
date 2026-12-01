@@ -61,8 +61,8 @@ remains seven days from creation.
 
 Validation errors use the Accounts error envelope. Role denial returns 403.
 State conflicts include `registration_incomplete`, `invitation_unavailable`,
-`invitation_conflict`, and `provider_disable_required`. A future Booking
-conflict returns 409 with `provider_has_active_bookings` and leaves both
+`invitation_conflict`, and `provider_disable_required`. A Booking
+obligation conflict returns 409 with `provider_has_active_bookings` and leaves both
 the provider and the bookings unchanged. The current Booking fail-closed
 gate returns `provider_booking_check_unavailable` if an installed Booking
 domain lacks the integration. Expected external delivery problems do not

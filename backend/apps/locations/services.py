@@ -1,6 +1,6 @@
 from django.db import transaction
 
-from apps.accounts.services.authentication import lock_actor
+from apps.accounts.services.authentication import lock_public_session
 
 from .models import City, Country, Region, UserLocationPreference
 from .selectors import IRAN, active_cities
@@ -47,8 +47,8 @@ def lock_city_hierarchy(*, city_id, country_id, region_id):
 
 
 @transaction.atomic
-def set_preference(actor, *, city_id, country=None, region_id=None):
-    user = lock_actor(actor)
+def set_preference(request, *, city_id, country=None, region_id=None):
+    user = lock_public_session(request)
     candidate = active_cities().filter(pk=city_id).first()
     if candidate is None:
         raise InvalidSelection("city_id", "invalid_location")
@@ -72,6 +72,6 @@ def set_preference(actor, *, city_id, country=None, region_id=None):
 
 
 @transaction.atomic
-def clear_preference(actor):
-    user = lock_actor(actor)
+def clear_preference(request):
+    user = lock_public_session(request)
     UserLocationPreference.objects.filter(user=user).delete()

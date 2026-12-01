@@ -10,7 +10,7 @@ Current environment:
 - Django 5.2 LTS
 - Django REST Framework
 - Native PostgreSQL and Redis for local development
-- React + TypeScript + Vite authentication frontend
+- React + TypeScript + Vite frontend
 
 Architecture: Modular Monolith.
 
@@ -167,14 +167,17 @@ foundation. Catalog owns business categories, professions, and global service
 templates. Publish its starter data explicitly after applying the reviewed
 schema. See the [Catalog architecture](docs/architecture/catalog.md).
 
-Tenants owns onboarding, memberships, staff eligibility, invitations, and business publication. See the [Tenant architecture](docs/architecture/tenants.md) for role and future Booking safeguards.
+Tenants owns onboarding, memberships, staff eligibility, invitations, and business publication. See the [Tenant architecture](docs/architecture/tenants.md) for role and Booking safeguards.
 
 Tenant-owned Catalog services extend the existing Catalog app. Providers own their
 offerings and commercial terms. Tenants retains membership and provider eligibility.
 See the [Catalog architecture](docs/architecture/catalog.md#tenant-service-catalog).
 
-Future work proceeds through Scheduling and Availability, Bookings, Payments,
-Reporting, Billing, and Reviews. Implement each only when explicitly requested.
+Scheduling owns calendars and advisory availability. Bookings owns occupancy,
+preview holds, appointment changes, and history. Production booking admission
+requires the future verified Payments integration. See the [Booking operations guide](docs/engineering/booking-operations.md).
+
+Future work includes Payments, Reporting, Billing, and Reviews. Implement each only when explicitly requested.
 External mapping is outside the active roadmap.
 
 ## Manual schema ownership

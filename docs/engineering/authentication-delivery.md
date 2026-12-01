@@ -68,3 +68,5 @@ flows. Resends retain the locale stored with the original flow. Security
 notices use the request locale. Provider-approved SMS templates remain a
 per-purpose and per-locale configuration requirement. See the
 [language contract](../architecture/internationalization.md#language-selection).
+
+See [Booking operations](booking-operations.md) for the verified-email fallback and appointment notices. Iranian appointment SMS requires its own approved transactional route.

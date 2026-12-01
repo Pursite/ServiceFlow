@@ -11,6 +11,12 @@ export function bookingError(error: unknown) {
   return error instanceof AuthApiError ? firstFieldMessage(error) ?? errorMessage(error) : errorMessage(error)
 }
 
+export function bookingAccessLost(error: unknown) {
+  return error instanceof AuthApiError && (
+    [401, 403, 404].includes(error.status) || error.code === 'session_changed'
+  )
+}
+
 export function useBookingCommand() {
   const intent = useRef<{ fingerprint: string; key: string } | undefined>(undefined)
   return async function post<T>(path: string, body: object, revision?: string) {
@@ -45,10 +51,14 @@ export type Summary = {
 }
 
 export type Appointment = Summary & {
+  tenant_id: string
   tenant_label: string
   participant_role: 'CUSTOMER' | 'PROVIDER'
+  customer_name?: string
   original_starts_at: string
   total_tomans: string
+  price_unit: 'TOMAN'
+  deposit_policy: string
   hold_expires_at: string | null
   has_request_history: boolean
   allowed_actions: string[]

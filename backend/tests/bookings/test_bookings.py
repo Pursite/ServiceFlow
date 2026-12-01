@@ -482,7 +482,7 @@ def test_expiring_request_and_history_create_no_attendance_fact(setup_booking, m
     row.refresh_from_db()
     assert change.state == ChangeState.EXPIRED and row.state == State.CONFIRMED
     assert row.occupancy.filter(blocking=True).count() == 2
-    monkeypatch.setattr("django.utils.timezone.now", lambda: row.ends_at)
+    monkeypatch.setattr(services, "now_db", lambda: row.ends_at)
     detail = customer.get(path).json()
     assert detail["phase"] == "PAST" and detail["state"] == "CONFIRMED"
     assert detail["allowed_actions"] == []
@@ -627,4 +627,204 @@ def test_provider_hold_quota_counts_only_live_global_holds(setup_booking, monkey
         Booking.objects.filter(provider_id=profile.membership.user_id, state=State.EXPIRED).count()
         == 4
     )
+    flush_constraints()
+
+
+def test_customer_name_is_current_and_only_for_confirmed_assigned_provider(
+    setup_booking, monkeypatch, django_assert_max_num_queries
+):
+    tenant, _, provider, customer, ordered, endpoint = setup_booking
+    held = hold(customer, endpoint, ordered)
+    path = ROOT + f"{held.pk}/"
+    assert "customer_name" not in provider.get(path).json()
+    assert provider.get(ROOT + "me/provider/").json()["results"] == []
+    verify_deposit(held, monkeypatch)
+    held.customer.first_name, held.customer.last_name = "Corrected", "Name"
+    held.customer.save(update_fields=["first_name", "last_name"])
+
+    assert provider.get(path, HTTP_ACCEPT_LANGUAGE="fa").json()["customer_name"] == "Corrected Name"
+    assert "customer_name" not in customer.get(path).json()
+    assert "customer_name" not in customer.get(ROOT + "me/customer/").json()["results"][0]
+    assert "customer_name" not in provider.get(API + f"{tenant.pk}/bookings/").json()["results"][0]
+    outsider = public_session(mature_user())
+    assert outsider.get(path).status_code == 404
+
+    another = public_session(mature_user())
+    second = hold(another, endpoint, ordered, FIRST + timedelta(hours=2))
+    verify_deposit(second, monkeypatch)
+    with django_assert_max_num_queries(5):
+        history = provider.get(ROOT + "me/provider/").json()["results"]
+    assert [row["customer_name"] for row in history] == ["Corrected Name", "Synthetic Participant"]
+
+    monkeypatch.setattr(services, "now_db", lambda: held.starts_at)
+    assert provider.get(path).json()["phase"] == "ONGOING"
+    monkeypatch.setattr(services, "now_db", lambda: held.ends_at)
+    past = provider.get(ROOT + "me/provider/?view=past").json()["results"]
+    assert past[0]["customer_name"] == "Corrected Name"
+
+    assert post(another, ROOT + f"{second.pk}/cancel/", revision=2).status_code == 200
+    cancelled = provider.get(ROOT + "me/provider/?view=cancelled").json()["results"]
+    assert cancelled[0]["customer_name"] == "Synthetic Participant"
+    flush_constraints()
+
+
+def test_history_is_append_only_and_a_revision_requires_its_event(setup_booking, monkeypatch):
+    _, _, _, customer, ordered, endpoint = setup_booking
+    row = hold(customer, endpoint, ordered)
+    _, confirmed = verify_deposit(row, monkeypatch)
+    flush_constraints()
+
+    changes = [
+        lambda: BookingEvent.objects.filter(pk=confirmed.pk).update(correlation_id=uuid4()),
+        lambda: BookingEvent.objects.filter(pk=row.events.get(kind="hold_created").pk).delete(),
+        lambda: Booking.objects.filter(pk=row.pk).update(revision=3),
+    ]
+    for mutation in changes:
+        with pytest.raises(IntegrityError), transaction.atomic():
+            mutation()
+            flush_constraints()
+    with pytest.raises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("TRUNCATE bookings_bookingnoticeintent, bookings_bookingevent")
+
+    assert row.events.count() == 2
+    row.refresh_from_db()
+    assert row.state == State.CONFIRMED and row.revision == 2
+    assert row.occupancy.filter(blocking=True).count() == 2
+
+
+def test_change_history_remains_scoped_and_terminal(setup_booking, monkeypatch):
+    _, _, provider, customer, ordered, endpoint = setup_booking
+    row = hold(customer, endpoint, ordered)
+    verify_deposit(row, monkeypatch)
+    path = ROOT + f"{row.pk}/change-requests/"
+    assert post(customer, path, {"type": "CANCEL"}, 2).status_code == 201
+    change = row.changes.get()
+    assert "request" not in provider.get(ROOT + f"{row.pk}/").json()["allowed_actions"]
+    assert (
+        post(provider, path + f"{change.pk}/decision/", {"decision": "REJECT"}, 3).status_code
+        == 200
+    )
+    flush_constraints()
+    assert "request" in provider.get(ROOT + f"{row.pk}/").json()["allowed_actions"]
+    with pytest.raises(IntegrityError), transaction.atomic():
+        BookingChangeRequest.objects.filter(pk=change.pk).update(reason="Rewritten")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        BookingChangeRequest.objects.filter(pk=change.pk).update(
+            state=ChangeState.PENDING, decided_at=None, decided_by=None
+        )
+    with pytest.raises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("DELETE FROM bookings_bookingchangerequest WHERE id=%s", [change.pk])
+
+    other = hold(public_session(mature_user()), endpoint, ordered, FIRST + timedelta(hours=2))
+    with pytest.raises(IntegrityError), transaction.atomic():
+        BookingEvent.objects.create(
+            booking=other,
+            actor=change.proposer,
+            change=change,
+            kind="change_requested",
+            recorded_at=NOW,
+            revision=3,
+            previous_state=State.CONFIRMED,
+            previous_start=row.starts_at,
+            next_state=State.CONFIRMED,
+            next_start=row.starts_at,
+        )
+        flush_constraints()
+    change.refresh_from_db()
+    assert change.state == ChangeState.REJECTED
+    assert row.events.filter(kind="change_rejected").count() == 1
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_booking_email_fallback_needs_proof_of_no_sms_submission(
+    setup_booking, monkeypatch, settings, started
+):
+    from apps.notifications import worker
+    from apps.notifications.adapters import ProviderUnavailable
+    from apps.notifications.models import DeliveryAttempt
+    from django.utils import timezone
+
+    _, _, _, customer, ordered, endpoint = setup_booking
+    row = hold(customer, endpoint, ordered)
+    verify_deposit(row, monkeypatch)
+    settings.AUTH_DELIVERY_KEYS = {"test": b"a" * 32}
+    settings.AUTH_DELIVERY_ACTIVE_KEY_ID = "test"
+    settings.NOTIFICATIONS_DEDUPE_KEYS = {"test": b"b" * 32}
+    settings.NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID = "test"
+    settings.NOTIFICATIONS_DISPATCH_ENABLED = True
+    settings.PUBLIC_SITE_ORIGIN = "http://127.0.0.1:5173"
+    row.customer.email_verified_at = NOW
+    row.customer.save(update_fields=["email_verified_at"])
+    intent = row.events.get(kind="confirmed").notices.get(recipient_id=row.customer_id)
+    assert delivery.relay(intent.pk) == "relayed"
+    intent.refresh_from_db()
+    sms = NotificationDelivery.objects.get(pk=intent.delivery_id)
+    assert sms.channel == "sms"
+
+    def unavailable(_):
+        raise ProviderUnavailable()
+
+    monkeypatch.setattr(worker, "provider_for_route", unavailable)
+    sms.outcome_code = "provider_unavailable"
+    if started:
+        DeliveryAttempt.objects.create(
+            delivery=sms, number=1, provider_route=sms.provider_route, started_at=timezone.now()
+        )
+        sms.attempt_count = 1
+    sms.save(update_fields=["outcome_code", "attempt_count"])
+    assert delivery.relay(intent.pk) == ("deferred" if started else "replaced")
+    assert delivery.relay(intent.pk) != "replaced"
+    sms.refresh_from_db()
+    intent.refresh_from_db()
+    if started:
+        assert sms.state == "queued" and intent.delivery_id == sms.pk
+    else:
+        assert sms.state == "cancelled" and sms.ciphertext is None
+        email = NotificationDelivery.objects.get(pk=intent.delivery_id)
+        assert email.channel == "email" and email.guard_ref == intent.pk
+        assert NotificationDelivery.objects.filter(guard_ref=intent.pk).count() == 2
+
+
+def test_moving_back_does_not_revive_a_stale_placement_notice(setup_booking, monkeypatch):
+    _, _, provider, customer, ordered, endpoint = setup_booking
+    row = hold(customer, endpoint, ordered)
+    verify_deposit(row, monkeypatch)
+    original_notice = row.events.get(kind="confirmed").notices.get(recipient_id=row.customer_id)
+    path = ROOT + f"{row.pk}/change-requests/"
+    for revision, start in ((2, FIRST + timedelta(hours=2)), (4, FIRST)):
+        proposed = post(
+            provider, path, {"type": "RESCHEDULE", "proposed_starts_at": at(start)}, revision
+        )
+        assert proposed.status_code == 201
+        decision = post(
+            customer,
+            path + proposed.json()["id"] + "/decision/",
+            {"decision": "ACCEPT"},
+            revision + 1,
+        )
+        assert decision.status_code == 200
+    row.refresh_from_db()
+    assert row.starts_at == FIRST
+    assert delivery.relay(original_notice.pk) == "skipped"
+    original_notice.refresh_from_db()
+    assert original_notice.delivery_id is None
+    flush_constraints()
+
+
+def test_maintenance_reports_expiry_without_sensitive_fields(setup_booking, monkeypatch):
+    import json
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    _, _, _, customer, ordered, endpoint = setup_booking
+    row = hold(customer, endpoint, ordered)
+    monkeypatch.setattr(services, "now_db", lambda: row.hold_expires_at)
+    monkeypatch.setattr(delivery, "now_db", lambda: row.hold_expires_at)
+    output = StringIO()
+    call_command("maintain_bookings", limit=1, stdout=output)
+    data = json.loads(output.getvalue())
+    assert data["event"] == "booking_maintenance" and data["holds"] == {"expired": 1}
+    assert data["oldest_due_seconds"] == 0
+    assert str(row.pk) not in output.getvalue() and row.customer.email not in output.getvalue()
     flush_constraints()

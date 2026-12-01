@@ -430,9 +430,10 @@ class TenantMediaObject(Record):
             )
         ]
         constraints = [
+            models.UniqueConstraint(fields=["id", "tenant"], name="tenant_media_scope_uq"),
             models.CheckConstraint(
                 condition=Q(state__in=MediaState.values), name="tenant_media_state_ck"
-            )
+            ),
         ]
 
 

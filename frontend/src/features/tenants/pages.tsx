@@ -84,19 +84,38 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
   </main>
 }
 
-function usePage<T>(path: string) {
+function usePage<T extends { id: string }>(path: string) {
   const { get } = useTenantClient()
   const [page, setPage] = useState<Page<T>>()
   const [error, setError] = useState('')
+  const request = useRef({ generation: 0, cursor: '' })
   const load = useCallback(async (next = path, append = false) => {
+    const current = request.current
+    if (append && current.cursor) return
+    const generation = ++current.generation
+    current.cursor = next
     try {
       const result = await get<Page<T>>(next)
+      if (generation !== current.generation) return
       setError('')
-      setPage((previous) => append && previous ? { ...result, results: [...previous.results, ...result.results] } : result)
+      setPage((previous) => {
+        if (!append || !previous) return result
+        const existing = new Set(previous.results.map((item) => item.id))
+        return { ...result, results: [...previous.results, ...result.results.filter((item) => !existing.has(item.id))] }
+      })
     } catch (failure) {
-      setError(tenantError(failure))
+      if (generation === current.generation) {
+        if (failure instanceof AuthApiError && [401, 403, 404].includes(failure.status)) setPage(undefined)
+        setError(tenantError(failure))
+      }
+    } finally {
+      if (generation === current.generation) current.cursor = ''
     }
   }, [get, path])
+  useEffect(() => {
+    const current = request.current
+    return () => { current.generation++; current.cursor = '' }
+  }, [path])
   return { page, error, load, setError }
 }
 

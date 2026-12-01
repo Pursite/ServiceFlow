@@ -199,7 +199,7 @@ class PreferenceView(LocationView):
         serializer = forms.PreferenceInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         return self.preference_response(
-            services.set_preference(request.user, **serializer.validated_data)
+            services.set_preference(request, **serializer.validated_data)
         )
 
     @extend_schema(
@@ -208,5 +208,5 @@ class PreferenceView(LocationView):
     def delete(self, request):
         if request.data:
             raise ValidationError("Send DELETE without a request body.")
-        services.clear_preference(request.user)
+        services.clear_preference(request)
         return Response(status=204)

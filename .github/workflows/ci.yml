@@ -94,16 +94,35 @@ jobs:
         run: python backend/manage.py makemigrations --check --dry-run
       - name: Run mandatory test lane
         run: python scripts/ci/run-tests.py "$TEST_LANE"
+      - name: Provision isolated committed Booking tests
+        id: booking-database
+        if: matrix.lane == 'postgresql'
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: bash scripts/ci/provision-postgres.sh bookings
+      - name: Run committed Booking tests
+        id: booking-tests
+        if: matrix.lane == 'postgresql'
+        run: python scripts/ci/run-tests.py bookings
       - name: Report infrastructure-blocked lane
         if: failure()
+        env:
+          BOOKING_DATABASE_RESULT: ${{ steps.booking-database.outcome }}
+          BOOKING_TEST_RESULT: ${{ steps.booking-tests.outcome }}
         run: |
-          if [[ ! -s "$RUNNER_TEMP/serviceflow-test-counts.json" ]]; then
+          if [[ ! -s "$RUNNER_TEMP/serviceflow-test-counts-$TEST_LANE.json" ]]; then
             printf '### %s\nInfrastructure or setup failure before a test report. Required lane blocked.\n' \
               "$TEST_LANE" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ ! -s "$RUNNER_TEMP/serviceflow-test-counts-bookings.json" &&
+                  ( "$BOOKING_DATABASE_RESULT" == failure || "$BOOKING_TEST_RESULT" == failure ) ]]; then
+            printf '### bookings\nInfrastructure or setup failure before a test report. Required lane blocked.\n' \
+              >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Remove the job-owned PostgreSQL container
-        if: always() && env.CI_POSTGRES_CONTAINER != ''
-        run: docker rm -f "$CI_POSTGRES_CONTAINER" >/dev/null
+      - name: Remove the job-owned PostgreSQL containers
+        if: always() && env.CI_POSTGRES_CONTAINERS != ''
+        run: |
+          read -ra containers <<< "$CI_POSTGRES_CONTAINERS"
+          docker rm -f "${containers[@]}" >/dev/null
 
   frontend:
     name: Frontend
@@ -121,6 +140,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run check:i18n

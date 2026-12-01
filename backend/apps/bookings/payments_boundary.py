@@ -92,8 +92,14 @@ def confirm_verified_deposit(booking_id, reference):
     """Return one durable confirmation or reconciliation disposition per verified receipt."""
     try:
         return services.retry_command(lambda: _process(booking_id, reference))
-    except IntegrityError:
+    except IntegrityError as error:
         # A concurrent command on an unrelated booking may race on the same global receipt ID.
+        constraint = getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
+        if constraint not in {
+            "bookings_bookingevent_receipt_reference_key",
+            "bookings_booking_verified_receipt_key",
+        }:
+            raise
         event = BookingEvent.objects.filter(receipt_reference=reference).first()
         if event is None:
             raise

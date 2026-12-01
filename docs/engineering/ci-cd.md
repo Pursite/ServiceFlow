@@ -11,10 +11,10 @@ The merge gate is the `CI required` job.
 | Supply chain | Verify runtime, development and CI locks, audit dependencies, scan committed history and the tracked tree with redacted output. |
 | Unit | Database-free validation, anonymous API and CSRF, configuration, adapters and rendering. |
 | Redis | Disposable Redis processes for OTP Lua, recovery, and Celery UUID-only transport. |
-| PostgreSQL | Constraints, rollback, legacy migration import, concurrency, backend auth and migration drift. |
+| PostgreSQL | Constraints, rollback, legacy migration import, concurrency, backend auth and migration drift. Committed Booking cases use a separate disposable database in the same job. |
 | Security | Committed Accounts workflows, protected CSRF, session and credential actions, OTP and ownership races. |
 | Notifications | Encrypted outbox, worker retry and recovery, broker outages, and provider failure boundaries. |
-| Frontend | Node 24, locked npm install, TypeScript, ESLint, Vitest, and production build. |
+| Frontend | Node 24, locked npm install, npm high and critical audit gate, TypeScript, ESLint, Vitest, and production build. |
 
 Every lane is required. Pytest setup errors, test failures, skipped or xfailed
 cases, and empty lanes fail CI. Deselection reflects the lane partition.
@@ -37,7 +37,7 @@ verify their own ephemeral databases and roles.
 ## Isolation and troubleshooting
 
 Tenant API, lifecycle, and concurrency tests use the existing PostgreSQL
-lane. Committed concurrency fixtures remove only their own rows. Tenant
+lane. Existing committed fixtures remove only their own rows. The committed Booking lane retains append-only test history within its own disposable database until the infrastructure removes the target. Tenant
 delivery tests use fake providers or sealed delivery records and never
 send through a production provider. [Tenant operations](tenant-operations.md)
 
@@ -55,7 +55,7 @@ continues to use the [developer workflow](development.md).
   relevant fixture output. Security and Broker use separate processes where
   the test exercises both workloads.
 - Hash or dependency drift requires a reviewed lock update. From the root use
-  `uv 0.13.9` and the same compile arguments as `scripts/ci/check-locks.sh`.
+  `uv 0.13.10` and the same compile arguments as `scripts/ci/check-locks.sh`.
   Copy both existing requirements files as the resolver baseline and resolve
   runtime first, then development with the runtime file as its constraint.
   Review the dependency diff and perform a clean binary-only installation.
@@ -77,7 +77,7 @@ environment installed PyYAML transitively, while the independent Supply Chain
 environment installed only the CI lock. The `ci` dependency group now
 declares PyYAML explicitly. `check-locks.sh` verifies all three locks.
 
-Regenerate `requirements-ci.txt` from the root using pinned `uv 0.13.9`:
+Regenerate `requirements-ci.txt` from the root using pinned `uv 0.13.10`:
 
 ```sh
 uv pip compile --default-index https://pypi.org/simple --generate-hashes   --python-version "$(cat .python-version)" --only-binary :all:   --no-header --no-annotate --no-strip-extras --group ci -o requirements-ci.txt

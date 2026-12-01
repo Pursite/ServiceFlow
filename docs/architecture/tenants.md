@@ -65,7 +65,7 @@ in this release. Reactivation requires a newly accepted invitation and
 preserves the member's historical identity. Explicit owner role changes
 preserve eligibility and revoke invitations the changed role cannot support.
 
-## Locks and Bookings release gate
+## Locks and Bookings obligation gate
 
 Acquire relevant phone ownership advisory locks first in the existing Accounts
 order, then Accounts user rows in primary-key order, session, tenant, and
@@ -100,11 +100,8 @@ with attendance and settlement handled separately.
 Return `409 provider_has_active_bookings` on conflict. Preserve the enabled
 flag and existing bookings. A failure reading authoritative booking state is
 a safe failure, never an empty result. No lifecycle transition automatically
-cancels, refunds, or reassigns an appointment. Later a drain state can stop
-new bookings while existing obligations finish. Tenant-owned Catalog services
-will hold actual pricing, duration and staff-service eligibility. Operational
-timezone, approved publication, schedule, capacity and service configuration
-remain separate prerequisites for future booking readiness.
+cancels, refunds, or reassigns an appointment. Operational timezone, approved publication, schedule, capacity, and
+service configuration remain separate prerequisites for admission.
 
 ## Provider service catalog integration
 

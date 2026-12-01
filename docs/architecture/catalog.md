@@ -89,38 +89,18 @@ owner overrides in the same transaction. An override includes prior and new
 price or duration values. Ordinary edits and owner overrides both reject stale
 revisions. A no-op leaves revision, timestamps, and audit history unchanged.
 
-## Future Scheduling and Bookings
+## Scheduling and Bookings
 
-Public visibility requires an approved business, an eligible account, active
-membership, provider eligibility, and an active compatible offering.
-Scheduling must also evaluate working intervals, business timezone, and
-capacity. For a single service, occupied time starts at the appointment
-start minus its preparation buffer and ends at the service end plus its
-recovery buffer. The advertised duration excludes buffers. Buffer composition
-for multiple services is a future Scheduling decision.
+Public eligibility requires a published business, eligible account, active
+membership, provider enablement, and an active compatible offering. Scheduling
+applies provider calendars and computes preparation, internal service
+transitions, and the trailing minimum. The advisory duration includes
+internal transitions. The full occupied range also includes the initial and
+trailing buffers. See the [Scheduling architecture](scheduling.md).
 
-Booking and hold creation must coordinate with Catalog and Tenant writes by
-locking account identities first, followed by tenant, relevant memberships,
-provider profile, definitions as needed, and selected offerings in stable
-order. The global provider identity coordinates future overlap checks when
-one person works in several tenants. Recheck public and provider eligibility,
-offering activation, and the offered revision under these locks before
-establishing a new obligation. Require reconfirmation when commercial terms
-have changed since selection. Deactivating an offering prevents new
-reservations and leaves existing obligations intact.
-
-Future BookingItem snapshots must include tenant, provider, service and
-offering IDs, the accepted display name, whole-toman unit price and TOMAN denomination, service duration, both buffers, and configuration revision.
-Accepted holds and payment-pending commitments keep those terms until
-authoritative resolution or expiration. Payments and reporting use the
-accepted snapshots. A zero-priced booking must never submit a zero-amount
-payment transaction. Booking-dependent deposit and cancellation policies
-belong to later work.
-
-The Tenant provider removal gate reads active Booking obligations under
-shared locks, including bookings for inactive offerings. Test deactivation against accepted reservations, holds, concurrent
-booking creation, stale terms, and independent same-user memberships across
-tenants before release.
-
-See the [Bookings architecture](bookings.md) for accepted-term snapshots and
-transactional occupancy rules.
+Booking admission coordinates with Catalog and Tenant writes, starting with
+the shared medical policy lock and stable Account locks. It rechecks offering
+eligibility and configuration revisions under lock. Booking snapshots retain
+accepted identity, service text, TOMAN price, duration, buffers, and revision.
+Offering deactivation blocks new admissions and preserves committed snapshots.
+See the [Bookings architecture](bookings.md) for occupancy and lock ordering.

@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -309,12 +310,14 @@ def test_nonpublic_or_restricted_sessions_cannot_use_preferences(catalog, accoun
 
 def test_mutations_revalidate_the_locked_actor_snapshot(catalog):
     user = public_user()
+    client, _ = browser_for(user)
+    request = SimpleNamespace(user=user, session=client.session)
     city, alternative, _ = catalog
-    set_preference(user, city_id=city.pk)
+    set_preference(request, city_id=city.pk)
     User.objects.filter(pk=user.pk).update(security_version=F("security_version") + 1)
     with pytest.raises(AccountError) as stale_put:
-        set_preference(user, city_id=alternative.pk)
+        set_preference(request, city_id=alternative.pk)
     with pytest.raises(AccountError) as stale_delete:
-        clear_preference(user)
+        clear_preference(request)
     assert stale_put.value.code == stale_delete.value.code == "session_changed"
     assert UserLocationPreference.objects.get(user=user).city_id == city.pk

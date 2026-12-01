@@ -117,14 +117,16 @@ connection access to `serviceflow` and confirm test roles cannot connect to it.
 
 | Target | Pytest marker selection |
 | --- | --- |
-| `serviceflow_test` | `postgresql and not (security_db or notifications_db)` |
+| `serviceflow_test` | `postgresql and not (security_db or notifications_db or bookings_db)` |
 | `serviceflow_test_security` | `security_db` |
 | `serviceflow_test_notifications` | `notifications_db` |
+| `serviceflow_test_bookings` | `bookings_db` |
 
 Run `SERVICEFLOW_ENV=test python -m pytest -m 'SELECTION'` only after
-verifying the selected target and schema. The two dedicated commit suites
-require empty tables and perform targeted cleanup. Never use a development
-or production database for either suite.
+verifying the selected target and schema. Accounts Security and Notifications
+commit suites require empty tables and perform targeted cleanup. Committed
+Booking tests retain protected history within a disposable target. Use an
+isolated test database for every suite.
 
 Review new migration sources and lock behavior before schema application.
 Check the destination and role, then use `make migrate-plan` to inspect each
@@ -135,6 +137,10 @@ never create, migrate, flush, or drop a database. CI has separate
 
 For tenant service schema and constraint verification, including the
 composite foreign keys, use the [Tenant Service Catalog runbook](tenant-service-catalog.md).
+
+Committed Booking races use the separately provisioned disposable
+`serviceflow_test_bookings` database. See the [Booking operations guide](booking-operations.md)
+for manual local maintenance and verification.
 
 ## Localized assets
 
