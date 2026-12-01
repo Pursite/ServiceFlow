@@ -89,9 +89,14 @@ def test_image_rejects_unsupported_content(name, mime):
 
 
 def test_booking_integration_fails_closed_when_bookings_is_installed(monkeypatch):
-    monkeypatch.setattr(services.apps, "is_installed", lambda name: name == "apps.bookings")
+    from django.db import DatabaseError
+
+    def unavailable():
+        raise DatabaseError
+
+    monkeypatch.setattr("apps.bookings.services.now_db", unavailable)
     with pytest.raises(services.TenantError) as error:
-        services.ensure_provider_can_stop()
+        services.ensure_provider_can_stop(uuid4())
     assert error.value.code == "provider_booking_check_unavailable"
     assert error.value.status == 503
 

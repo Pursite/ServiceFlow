@@ -36,16 +36,20 @@ return 0
 
 
 def require_budget(request, operation):
+    limits = (30, 240, 1_200) if operation == "availability" else (30, 180, 600)
+    require_budget_for(request, namespace="scheduling", operation=operation, limits=limits)
+
+
+def require_budget_for(request, *, namespace, operation, limits):
     # Use the trusted immediate address. Forwarded client information belongs at ingress.
     client = (
         redis_client(settings.REDIS_SECURITY) if settings.ACCOUNTS_REDIS_SECURITY_ENABLED else None
     )
     if client is None:
         raise SecurityUnavailable()
-    prefix = f"serviceflow:security:v1:scheduling:v1:{operation}"
-    actor = digest("scheduling-actor", request.user.pk)
-    address = digest("scheduling-address", request.META.get("REMOTE_ADDR") or "unknown")
-    limits = (30, 240, 1_200) if operation == "availability" else (30, 180, 600)
+    prefix = f"serviceflow:security:v1:{namespace}:v1:{operation}"
+    actor = digest(f"{namespace}-actor", request.user.pk)
+    address = digest(f"{namespace}-address", request.META.get("REMOTE_ADDR") or "unknown")
     try:
         retry_ms = client.register_script(CONSUME)(
             keys=[f"{prefix}:actor:{actor}", f"{prefix}:address:{address}", f"{prefix}:global"],

@@ -284,6 +284,8 @@ def detail(tenant, member):
         capabilities.append("view_provider_offerings")
     if can_edit and is_owner:
         capabilities.append("override_provider_terms")
+    if is_owner or (can_edit and member.role == Role.MANAGER):
+        capabilities.append("view_booking_summaries")
     if can_edit and member.role in svc.OPERATORS:
         capabilities.extend(["list_team", "invite_employees"])
     if is_owner and can_edit:

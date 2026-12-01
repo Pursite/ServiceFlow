@@ -241,6 +241,10 @@ class AvailabilityView(SchedulingView):
     def post(self, request, tenant_id, provider_id):
         now = timezone.now()
         data = data_for(s.AvailabilityInput, request.data, now)
-        return Response(
-            s.AvailabilityOutput(selectors.availability(tenant_id, provider_id, data, now)).data
+        data = selectors.availability(
+            tenant_id, provider_id, data, now, customer_id=request.user.pk
         )
+        from apps.bookings.services import preview_enabled
+
+        data["hold_creation_enabled"] = preview_enabled()
+        return Response(s.AvailabilityOutput(data).data)

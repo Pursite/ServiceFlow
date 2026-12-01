@@ -1,4 +1,5 @@
 import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
+import { Appointments } from '../features/bookings/Appointments'
 import { tr } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { useEffect } from 'react'
@@ -78,6 +79,7 @@ export function AppRouter() {
           </Route>
         </Route>
         <Route element={<PageTitle title={tr('tenants:your_businesses')} />}>
+          <Route path="/app/appointments/:bookingId?" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
           <Route path="/app/businesses" element={<ProtectedRoute><BusinessList /></ProtectedRoute>} />
         </Route>
         <Route element={<PageTitle title={tr('tenants:business_workspace')} />}>

@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.notifications.apps.NotificationsConfig",
     "apps.tenants.apps.TenantsConfig",
     "apps.scheduling.apps.SchedulingConfig",
+    "apps.bookings.apps.BookingsConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -123,6 +124,15 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "PasswordReauthPurpose": ["change_phone"],
         "PhoneReauthPurpose": ["change_phone", "set_password"],
+        "BookingState": ["HELD", "CONFIRMED", "EXPIRED", "CANCELLED"],
+        "BookingChangeState": [
+            "PENDING",
+            "ACCEPTED",
+            "REJECTED",
+            "WITHDRAWN",
+            "EXPIRED",
+            "SUPERSEDED",
+        ],
         "SchedulingWindowMode": ["ROLLING", "FIXED"],
     },
 }
@@ -450,6 +460,8 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
     if production and origin and urlsplit(origin).hostname not in env.list("ALLOWED_HOSTS"):
         raise ImproperlyConfigured("Public site origin must match an explicit allowed host.")
     return {
+        "BOOKINGS_PREVIEW_HOLDS": not production
+        and env.bool("BOOKINGS_PREVIEW_HOLDS", default=False),
         "PUBLIC_SITE_ORIGIN": origin,
         "PUBLIC_INDEXING_ENABLED": indexing,
         "MEDICAL_DEVELOPMENT_PUBLICATION": mode == "development"

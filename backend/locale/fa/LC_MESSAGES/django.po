@@ -735,3 +735,54 @@ msgstr "یک بازهٔ مسدودشده حداکثر می‌تواند ۹۰ ر�
 
 msgid "The selected services take too long for one appointment."
 msgstr "مدت خدمات انتخاب‌شده برای یک نوبت بیش از حد مجاز است."
+
+msgid "Reservations are unavailable until checkout is ready."
+msgstr "تا آماده شدن پرداخت، رزرو در دسترس نیست."
+
+msgid "Complete your name and verify your phone before reserving a time."
+msgstr "پیش از رزرو زمان، نام خود را کامل کنید و شمارهٔ تلفن را تأیید کنید."
+
+msgid "Choose an appointment with another provider."
+msgstr "نوبتی با ارائه‌دهندهٔ دیگری انتخاب کنید."
+
+msgid "Release your current hold before reserving another appointment."
+msgstr "پیش از رزرو نوبت دیگر، رزرو موقت فعلی را آزاد کنید."
+
+msgid "This provider has reached the temporary reservation limit. Try again shortly."
+msgstr "ظرفیت رزرو موقت این ارائه‌دهنده پر شده است. کمی بعد دوباره تلاش کنید."
+
+msgid "Reservations for this total are unavailable under the current deposit policy."
+msgstr "با سیاست فعلی بیعانه، رزرو برای این مبلغ در دسترس نیست."
+
+msgid "This appointment time is unavailable. Choose another time."
+msgstr "این زمان نوبت در دسترس نیست. زمان دیگری انتخاب کنید."
+
+msgid "This temporary reservation has ended."
+msgstr "این رزرو موقت به پایان رسیده است."
+
+msgid "The response deadline for this request has passed."
+msgstr "مهلت پاسخ به این درخواست گذشته است."
+
+msgid "The appointment change window has closed."
+msgstr "مهلت تغییر این نوبت به پایان رسیده است."
+
+msgid "Resolve the pending request before submitting another one."
+msgstr "پیش از ثبت درخواست دیگری، وضعیت درخواست در انتظار را مشخص کنید."
+
+msgid "The daily limit for change requests has been reached."
+msgstr "به سقف روزانهٔ درخواست‌های تغییر رسیده‌اید."
+
+msgid "The current appointment state does not allow this action."
+msgstr "وضعیت فعلی نوبت اجازهٔ این اقدام را نمی‌دهد."
+
+msgid "Appointments are temporarily unavailable. Try again shortly."
+msgstr "نوبت‌ها موقتاً در دسترس نیستند. کمی بعد دوباره تلاش کنید."
+
+msgid "Deposit verification is unavailable."
+msgstr "تأیید بیعانه در دسترس نیست."
+
+msgid "This deposit reference could not be matched to the appointment."
+msgstr "این شناسهٔ بیعانه با نوبت مطابقت ندارد."
+
+msgid "Choose an appointment date range of up to 90 days."
+msgstr "بازهٔ تاریخ نوبت‌ها را حداکثر تا ۹۰ روز انتخاب کنید."

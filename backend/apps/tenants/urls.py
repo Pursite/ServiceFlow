@@ -1,5 +1,6 @@
 from django.urls import include, path
 
+from apps.bookings import api as booking_api
 from apps.catalog.api.offering_urls import public_patterns
 from apps.scheduling.api import AvailabilityView
 
@@ -8,6 +9,17 @@ from . import api
 app_name = "tenants"
 urlpatterns = [
     *public_patterns,
+    path(
+        "<uuid:tenant_id>/providers/<uuid:provider_id>/holds/",
+        booking_api.HoldView.as_view(),
+        name="booking_hold",
+    ),
+    path("<uuid:tenant_id>/bookings/", booking_api.TenantHistory.as_view(), name="booking_history"),
+    path(
+        "<uuid:tenant_id>/bookings/<uuid:booking_id>/recovery-cancellation/",
+        booking_api.RecoveryView.as_view(),
+        name="booking_recovery",
+    ),
     path("<uuid:tenant_id>/scheduling/me/", include("apps.scheduling.urls")),
     path(
         "<uuid:tenant_id>/providers/<uuid:provider_id>/availability/",

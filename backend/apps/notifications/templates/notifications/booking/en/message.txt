@@ -1,0 +1,2 @@
+You have an appointment update in ServiceFlow. Sign in to view it.
+{{ appointments_url }}

@@ -97,7 +97,7 @@ def read_calendar(profile_id, first, last, change=None):
     return engine.calendar_intervals(weekly, overrides, blocks, first, last)
 
 
-def availability(tenant_id, profile_id, data, now):
+def availability(tenant_id, profile_id, data, now, *, customer_id=None):
     selected = data["offerings"]
     rows = {
         row.pk: row
@@ -110,6 +110,7 @@ def availability(tenant_id, profile_id, data, now):
     if any(str(rows[item["id"]].revision) != item["configuration_revision"] for item in selected):
         fail("offering_terms_changed")
     offerings = [rows[item["id"]] for item in selected]
+    provider_user_id = offerings[0].staff_profile.membership.user_id
     first, stop = data["from"], data["to"]
 
     def evaluate(policy):
@@ -119,7 +120,7 @@ def availability(tenant_id, profile_id, data, now):
         span_start = max(now, engine.midnight(first) - bundle.preparation)
         span_end = engine.midnight(stop) + bundle.duration + bundle.trailing
         occupied = booking_boundary.occupied_ranges(
-            offerings[0].staff_profile.membership.user_id,
+            provider_user_id,
             (span_start, span_end),
             as_of=now,
         )
@@ -129,11 +130,16 @@ def availability(tenant_id, profile_id, data, now):
                 profile_id, engine.local_date(span_start), engine.local_date(span_end)
             )
             free = engine.subtract(work, engine.merge(occupied))
+        starts = (
+            []
+            if provider_user_id == customer_id
+            else engine.starts_for(policy, bundle, now, first, stop, free)
+        )
         return {
             "timezone": engine.TEHRAN.key,
             "evaluated_at": now,
             "customer_duration_minutes": bundle.duration // engine.MINUTE,
-            "starts_at": engine.starts_for(policy, bundle, now, first, stop, free),
+            "starts_at": booking_boundary.customer_starts(customer_id, starts, bundle, as_of=now),
         }
 
     _, result = stable_read(

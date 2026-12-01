@@ -211,6 +211,9 @@ class Membership(Record):
             models.UniqueConstraint(fields=["tenant", "user"], name="tenant_member_once"),
             models.UniqueConstraint(fields=["id", "tenant"], name="membership_id_tenant_key"),
             models.UniqueConstraint(
+                fields=["id", "tenant", "user"], name="member_booking_scope_uq"
+            ),
+            models.UniqueConstraint(
                 fields=["tenant"],
                 condition=Q(role=Role.OWNER, status=MemberStatus.ACTIVE),
                 name="tenant_active_owner_once",

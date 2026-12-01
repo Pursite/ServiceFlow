@@ -217,3 +217,7 @@ language contract, build tools, and translation workflow.
 Iranian geographic data and private owner-details collection each have an
 explicit deployment gate. See the [cutover runbook](docs/engineering/iran-locations-cutover.md)
 and [owner-details operations](docs/engineering/owner-identity.md).
+
+The [Bookings API](docs/api/bookings.md) adds preview holds, appointment history,
+and bilateral appointment changes. Live reservation admission remains gated
+until verified Payments can complete checkout.

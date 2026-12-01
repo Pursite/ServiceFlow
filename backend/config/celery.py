@@ -22,6 +22,15 @@ def check_invitation_delivery_guard(request):
     return check_delivery_guard(request)
 
 
+def check_booking_delivery_guard(request):
+    from apps.bookings.delivery import check_delivery_guard
+
+    return check_delivery_guard(request)
+
+
 register_delivery_task(
-    app, check_otp_delivery_guard, check_invitation=check_invitation_delivery_guard
+    app,
+    check_otp_delivery_guard,
+    check_invitation=check_invitation_delivery_guard,
+    check_booking=check_booking_delivery_guard,
 )

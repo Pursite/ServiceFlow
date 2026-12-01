@@ -89,19 +89,13 @@ Membership removal calls the same obligation gate. Manager removal and
 departure require the provider flag to be disabled first. Account-security
 revocation and platform moderation can still restrict access independently.
 
-A provider may be disabled today because Bookings is absent. Installing
-`apps.bookings` without wiring the authoritative check makes the transition
-fail closed. Bookings cannot ship before integrating the gate. Provider
-disablement, membership removal, and archival must check unresolved obligations
-under the same locks used for booking creation, holds, and payment confirmation.
-Lock provider Accounts rows before Tenant, Membership, and StaffProfile.
-Check only obligations for the affected tenant/provider. Cross-tenant
-availability can separately use the global provider identity for overlap
-protection. Future and overdue unresolved confirmations, in-progress
-appointments, and live capacity-reserving holds and payment obligations
-block removal. Completed, cancelled, authoritatively expired, and finalized
-no-show obligations are terminal. A past start time does not make an
-unresolved booking terminal.
+The Booking obligation gate protects live holds and confirmed appointments
+through provider occupied end. It runs under Tenant and provider locks held by
+disablement and deactivation commands. Archive checks tenant-wide obligations
+under the Tenant lock shared by admission. Cross-tenant overlap uses the
+global provider account. Elapsed appointments remain in confirmed history,
+with attendance and settlement handled separately.
+[Bookings architecture](bookings.md)
 
 Return `409 provider_has_active_bookings` on conflict. Preserve the enabled
 flag and existing bookings. A failure reading authoritative booking state is

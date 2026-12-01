@@ -96,3 +96,12 @@ INVITATION_TEMPLATES = frozenset({"business_invitation_sign_in", "business_invit
 class InvitationMessageContext:
     landing_url: str = field(repr=False)
     app_name: str = "ServiceFlow"
+
+
+BOOKING_TEMPLATE = "booking_activity"
+
+
+@dataclass(frozen=True)
+class BookingMessageContext:
+    appointments_url: str = field(repr=False)
+    app_name: str = "ServiceFlow"

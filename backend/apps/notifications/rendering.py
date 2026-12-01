@@ -8,7 +8,13 @@ from django.utils.translation import override
 
 from apps.common.contacts import normalize_email_address, normalize_phone_number
 
-from .contracts import INVITATION_TEMPLATES, ApprovedSMSTemplate, EmailMessage, SMSMessage
+from .contracts import (
+    BOOKING_TEMPLATE,
+    INVITATION_TEMPLATES,
+    ApprovedSMSTemplate,
+    EmailMessage,
+    SMSMessage,
+)
 
 SUPPORTED_LOCALES = frozenset({"en", "fa"})
 
@@ -154,4 +160,40 @@ def render_email(
         subject=f"{app_name} | {context['title']}",
         text=render_localized(f"{path}.txt", context).strip(),
         html=render_localized(f"{path}.html", context),
+    )
+
+
+def render_booking_message(
+    *, delivery_id, destination, template, locale, app_name, appointments_url, channel
+):
+    url = urlsplit(appointments_url)
+    if (
+        template != BOOKING_TEMPLATE
+        or url.scheme not in {"https", "http"}
+        or not url.hostname
+        or url.username
+        or url.password
+        or url.query
+        or url.fragment
+        or url.path != "/app/appointments"
+        or any(char.isspace() for char in appointments_url)
+    ):
+        raise ValueError("Invalid booking notification.")
+    context = _branding(locale, app_name)
+    context["appointments_url"] = appointments_url
+    path = f"notifications/booking/{locale}/message"
+    text = render_localized(f"{path}.txt", context).strip()
+    if channel == "sms":
+        return SMSMessage(
+            delivery_id, normalize_phone_number(destination), template, locale, text=text
+        )
+    subject = "Appointment update" if locale == "en" else "به‌روزرسانی نوبت"
+    return EmailMessage(
+        delivery_id,
+        normalize_email_address(destination),
+        template,
+        locale,
+        subject,
+        text,
+        render_localized(f"{path}.html", context),
     )

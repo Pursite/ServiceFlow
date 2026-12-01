@@ -364,7 +364,12 @@ def test_calendar_edits_check_proposed_capacity_before_any_write(workspace, monk
 
 def test_installed_booking_gate_fails_closed(workspace, monkeypatch):
     browser, _, _, path = workspace
-    monkeypatch.setattr(booking_boundary.apps, "is_installed", lambda name: name == "apps.bookings")
+    from django.db import DatabaseError
+
+    def unavailable(*_args, **_kwargs):
+        raise DatabaseError
+
+    monkeypatch.setattr("apps.bookings.occupancy.provider_obligations", unavailable)
     failed(
         write(browser, "put", path + "weekly/", week((0, "WORK", "09:00", "18:00")), etag='"0"'),
         503,
