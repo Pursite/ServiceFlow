@@ -12,7 +12,11 @@ from pathlib import Path
 LANES = {
     "unit": ("not postgresql and not redis", None),
     "redis": ("redis and not postgresql", None),
-    "postgresql": ("postgresql and not (security_db or notifications_db)", "serviceflow_test"),
+    "postgresql": (
+        "postgresql and not (security_db or notifications_db or bookings_db)",
+        "serviceflow_test",
+    ),
+    "bookings": ("bookings_db", "serviceflow_test_bookings"),
     "security": ("security_db", "serviceflow_test_security"),
     "notifications": ("notifications_db", "serviceflow_test_notifications"),
 }
@@ -74,7 +78,7 @@ def main():
             with Path(target).open("a", encoding="utf-8") as stream:
                 stream.write(summary + "\n")
         if target := os.environ.get("RUNNER_TEMP"):
-            output = Path(target) / "serviceflow-test-counts.json"
+            output = Path(target) / f"serviceflow-test-counts-{lane}.json"
             output.write_text(json.dumps({"lane": lane, **counts}), encoding="utf-8")
         return result.returncode or int(
             not counts["passed"]

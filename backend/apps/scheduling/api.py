@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from apps.common.api_messages import error_body, field_message
 from apps.tenants import api as tenant_api
 
-from . import engine, rate_limits, selectors, services
+from . import booking_boundary, engine, rate_limits, selectors, services
 from . import serializers as s
 
 DATES = tuple(OpenApiParameter(name, OpenApiTypes.DATE, required=True) for name in ("from", "to"))
@@ -239,7 +239,7 @@ class AvailabilityView(SchedulingView):
 
     @tenant_api.schema(s.AvailabilityOutput, s.AvailabilityInput)
     def post(self, request, tenant_id, provider_id):
-        now = timezone.now()
+        now = booking_boundary.availability_time()
         data = data_for(s.AvailabilityInput, request.data, now)
         data = selectors.availability(
             tenant_id, provider_id, data, now, customer_id=request.user.pk

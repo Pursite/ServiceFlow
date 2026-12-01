@@ -10,7 +10,7 @@ Enable `BOOKINGS_PREVIEW_HOLDS` explicitly in development or isolated tests. Pro
 
 A booking has ordered, immutable Catalog snapshots and two UTC occupancy rows. The provider's physical interval includes preparation, internal service transitions, and the trailing minimum. The customer's physical interval is the visible appointment. A global-user GiST exclusion protects physical occupancy across tenants and roles. A second exclusion compares customer rows padded by 30 minutes at the end. This leaves an exact 30-minute separation in either insertion order. Cross-role comparisons use physical ranges. All intervals are half-open.
 
-`HELD` and `CONFIRMED` use explicit blocking flags. Reads immediately disregard holds at their deadline. Admission and appointment commands expire due competing holds under Booking row locks before writing. Run `maintain_bookings --limit 100` periodically to expire abandoned holds and requests and relay notices. This command is recoverable and bounded. Time-sensitive decisions use `clock_timestamp()` after acquiring locks.
+`HELD` and `CONFIRMED` use explicit blocking flags. Reads immediately disregard holds at their deadline. Admission and appointment commands expire due competing holds under Booking row locks before writing. Run `maintain_bookings --limit 100` periodically to expire abandoned holds and requests and relay notices. This command is recoverable and bounded. See the [Booking operations guide](../engineering/booking-operations.md) for the timer and dispatcher. Time-sensitive decisions use `clock_timestamp()` after acquiring locks.
 
 ## Lifecycle and history
 
@@ -24,7 +24,7 @@ Accepted bilateral cancellation records return of the original deposit with no c
 
 ## Integrity and locks
 
-Scope FKs tie the booking profile, global provider, and tenant to one Membership. Item scope FKs tie each booked offering and service to the same tenant and profile. SQL checks and deferred triggers enforce valid shape, two matching occupancy rows, item cardinality and total, and consistency of frozen buffer math with placement. Snapshot guards reject accepted terms changes. Aggregate checks run on relevant inserts, updates, and deletes. Existing history is preserved by protected references and explicit transitions.
+Scope FKs tie the booking profile, global provider, and tenant to one Membership. Item scope FKs tie each booked offering and service to the same tenant and profile. SQL checks and deferred triggers enforce valid shape, two matching occupancy rows, item cardinality and total, and consistency of frozen buffer math with placement. Snapshot guards reject accepted terms changes. Aggregate checks run on relevant inserts, updates, and deletes. Every Booking lifecycle revision is bound to an append-only event. Change requests have immutable proposals and protected terminal decisions. Receipt reconciliation has its own idempotent event semantics without advancing the lifecycle.
 
 Acquire the shared medical policy lock, sorted global account locks, session, Tenant, memberships, StaffProfile, policy, Catalog definitions/offerings, sorted Booking rows and then scoped children. Owner identity and membership used for admission are revalidated. An expiry worker takes only Booking and child locks. A bounded retry occurs after rollback for transient lock failure. Request keys bind both the actor and original command, and replay leaves the state and audit untouched. Notifications use a separate delivery lock acquired after the relevant domain locks.
 
@@ -32,6 +32,6 @@ Scheduling checks occupancy by global user. A schedule reduction compares lost w
 
 ## Privacy and notifications
 
-Participants can read their own accepted services and private request reasons. Business summaries carry a booking reference, provider, time, and state. Managers are limited to themselves and scoped active employees. Customer identifiers, reasons, prices, and medical service details stay out of these summaries and out of transport messages.
+Participants can read their own accepted services and private request reasons. Only the assigned provider can read the current customer name for a previously confirmed appointment. Business summaries carry a booking reference, provider, time, and state. Managers are limited to themselves and scoped active employees. Customer identifiers, reasons, prices, and medical service details stay out of these summaries and out of transport messages.
 
 Commit one notice intent per event and recipient. Relay to the existing encrypted outbox with stable dedupe and final recipient and relevance checks under the worker's submission-start transaction. Prefer a supported verified Iranian mobile route, then a verified email route. The current production Twilio adapter has no Iranian route. Production external delivery therefore needs verified email or a separately approved Iranian SMS integration. In-app history remains available to eligible participants. External messages use neutral English or Persian copy and the authenticated appointments page. The delivery log keeps safe status and correlation data.

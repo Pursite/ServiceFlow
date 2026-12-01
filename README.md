@@ -23,7 +23,7 @@ The platform is designed for barbershops, beauty salons, massage studios, and ot
 - Django 5.2 LTS
 - Django REST Framework
 - PostgreSQL
-- Redis and Celery for authentication delivery
+- Redis and Celery for security and notification delivery
 
 ### Frontend
 - React, TypeScript, Vite, and React Router
@@ -42,7 +42,7 @@ ServiceFlow follows a modular monolith architecture.
 
 The backend uses Django applications organized by business domains.
 
-Multi-tenancy will initially use a shared PostgreSQL database and shared schema.
+Multi-tenancy uses a shared PostgreSQL database and shared schema.
 
 ## Project Structure
 
@@ -51,10 +51,12 @@ ServiceFlow/
 ├── backend/
 │   ├── apps/
 │   │   ├── accounts/
+│   │   ├── bookings/
 │   │   ├── catalog/
 │   │   ├── common/
 │   │   ├── locations/
 │   │   ├── notifications/
+│   │   ├── scheduling/
 │   │   └── tenants/
 │   ├── config/
 │   ├── templates/
@@ -68,17 +70,17 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, Global Catalog, Tenant onboarding, and provider Scheduling**
+**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, Global Catalog, Tenant onboarding, provider Scheduling, and Bookings**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email/password signup and login
 open a public session immediately. Users may verify email later in Account
 Security to enable Email Recovery. See the [Accounts API contract](docs/api/accounts.md).
-Review Accounts migration 0004 before applying it to each target. SMTP and
-Twilio SMS are opt-in production routes. See the [provider runbook](docs/engineering/authentication-delivery.md).
+Review the full migration plan for each target. External delivery uses
+separately approved provider routes. See the [provider runbook](docs/engineering/authentication-delivery.md).
 
 The public Django root route `/` redirects to the localized `/fa/` or `/en/` landing page.
-The React authentication SPA serves `/login`, `/signup`, `/forgot-password`,
+The React SPA serves `/login`, `/signup`, `/forgot-password`,
 and `/app`. See the [frontend setup guide](frontend/README.md) for the Vite
 server, the Django proxy, and frontend checks.
 The [Locations API](docs/api/locations.md) defines country and city lookup and an
@@ -103,6 +105,11 @@ The [Scheduling API](docs/api/scheduling.md) provides private calendars and
 advisory appointment times. Review the Scheduling schema and PostgreSQL
 `btree_gist` availability before applying it, and enable the existing Redis
 Security configuration for schedule writes and availability requests.
+
+The [Bookings API](docs/api/bookings.md) owns preview holds, occupancy,
+appointment changes, and participant history. Production booking admission
+requires a verified Payments integration. See the [Booking operations guide](docs/engineering/booking-operations.md)
+for migrations and maintenance.
 
 ## Native development on Ubuntu
 
@@ -131,13 +138,12 @@ Run `make check` for static checks and `make test` for the local unit and
 isolated Redis lanes. The [development tooling guide](docs/engineering/development.md#development-tooling)
 covers pre-commit setup and manual checks.
 
-The full suite requires approved Accounts, Catalog, Locations, and Notifications
-migrations on dedicated test databases. The committed worker and concurrency tests require
-`serviceflow_test_notifications`. The Accounts Security commit/restart tests
-require `serviceflow_test_security`. Use each database's matching limited role
-and isolated Redis processes. See the
-[architecture and schema gates](docs/architecture/accounts.md#notifications-outbox)
-before applying or running schema-dependent tests.
+The full suite requires all reviewed migrations on dedicated test databases.
+Committed Notifications tests use `serviceflow_test_notifications`, Accounts
+Security tests use `serviceflow_test_security`, and committed Booking races use
+the disposable `serviceflow_test_bookings` target. Use each database's matching
+limited role and isolated Redis processes. See the
+[test and schema gates](docs/engineering/development.md#postgresql-integration-and-schema-ownership).
 
 The [Locations schema and testing guide](docs/engineering/iran-locations-cutover.md#review-and-publish)
 covers forward migrations, isolated PostgreSQL tests, and demonstration data.
@@ -180,6 +186,7 @@ Secrets and credentials must never be committed to version control.
 - [ADR 0007 Sessions and recovery](docs/adr/0007-accounts-session-assurance-and-recovery.md)
 - [ADR 0008 Password-first authentication](docs/adr/0008-password-first-authentication.md)
 - [ADR 0009 Global Catalog](docs/adr/0009-global-catalog.md)
+- [Bookings architecture](docs/architecture/bookings.md) and [maintenance and recovery](docs/engineering/booking-operations.md)
 - [Native development and test setup](docs/engineering/development.md)
 - [CI and repository controls](docs/engineering/ci-cd.md)
 - [Release candidate guide](docs/engineering/release.md)

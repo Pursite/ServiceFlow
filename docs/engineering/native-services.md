@@ -188,3 +188,5 @@ the listener and `GET /api/v1/account/auth/csrf/`, then exercise synthetic email
 phone authentication and password recovery. Confirm a synthetic notification
 passes through the outbox and worker to the local test provider. A responding
 database and broker establish connectivity only.
+
+For Booking maintenance templates, safe local runs, and the independent notification worker, see [Booking operations](booking-operations.md).

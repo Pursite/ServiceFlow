@@ -5,9 +5,10 @@ import { Link, useParams } from 'react-router'
 import { language, tr } from '../../i18n'
 import { formatCount } from '../../i18n/format'
 import { AuthApiError } from '../auth/api/client'
+import { useSession } from '../auth/hooks/session-context'
 import { formatTehran, utcFromWall } from '../tenants/scheduling-time'
 import {
-  appointmentPath, bookingClient, bookingError, bookingPath, useBookingCommand,
+  appointmentPath, bookingAccessLost, bookingClient, bookingError, bookingPath, useBookingCommand,
 } from './client'
 import type { Appointment, Page, Summary } from './client'
 
@@ -22,58 +23,84 @@ type Change = {
   reason: string
   deadline: string
   is_proposer: boolean
+  revision: string
 }
 
 function Window({ item }: {item: Summary}) {
   return <p><bdi>{formatTehran(item.starts_at)} – {formatTehran(item.ends_at)}</bdi> · {t(item.phase.toLowerCase())}</p>
 }
 
-function Pages({ page, move }: {page: Page<unknown>; move: (path: string) => void}) {
+function Pages({ page, move, disabled }: {page: Page<unknown>; move: (path: string) => void; disabled: boolean}) {
   return <div className="tenant-actions">
-    {page.previous && <button type="button" onClick={() => move(page.previous!)}>{t('previous')}</button>}
-    {page.next && <button type="button" onClick={() => move(page.next!)}>{t('next')}</button>}
+    {page.previous && <button type="button" disabled={disabled} onClick={() => move(page.previous!)}>{t('previous')}</button>}
+    {page.next && <button type="button" disabled={disabled} onClick={() => move(page.next!)}>{t('next')}</button>}
   </div>
 }
 
 export function AppointmentList({ tenantId }: {tenantId?: string}) {
   useTranslation()
+  const { refreshSession } = useSession()
   const [role, setRole] = useState('customer')
   const [view, setView] = useState('upcoming')
-  const [page, setPage] = useState<Page<Appointment | Summary>>()
-  const [error, setError] = useState('')
+  const [result, setResult] = useState<{ scope: string; page: Page<Appointment | Summary> }>()
+  const [failure, setFailure] = useState<{ scope: string; message: string }>()
   const [working, setWorking] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [range, setRange] = useState({ from: '', to: '', provider: '' })
   const post = useBookingCommand()
-  const sequence = useRef({ latest: 0 })
+  const sequence = useRef({ latest: 0, pagePath: '', writing: false })
   const locale = language()
   const base = tenantId ? `/api/v1/tenants/${tenantId}/bookings/` : bookingPath + 'me/' + role + '/'
   const query = new URLSearchParams({ view, ...Object.fromEntries(Object.entries(range).filter(([, value]) => value)) })
   const endpoint = base + '?' + query
+  const scope = endpoint + ':' + locale
+  const page = result?.scope === scope ? result.page : undefined
+  const error = failure?.scope === scope ? failure.message : ''
 
   const load = useCallback(async (path: string) => {
-    const attempt = ++sequence.current.latest
+    const requests = sequence.current
+    if (requests.pagePath === path) return
+    const attempt = ++requests.latest
+    requests.pagePath = path
+    setLoading(true)
     try {
       const result = await bookingClient.tenantRequest<Page<Appointment | Summary>>(path)
-      if (attempt === sequence.current.latest) { setPage(result); setError('') }
+      if (attempt === requests.latest) { setResult({ scope, page: result }); setFailure(undefined) }
     } catch (failure) {
-      if (attempt === sequence.current.latest) setError(bookingError(failure))
+      if (attempt !== requests.latest) return
+      if (bookingAccessLost(failure)) {
+        setResult(undefined)
+        void refreshSession()
+      }
+      setFailure({ scope, message: bookingError(failure) })
+    } finally {
+      if (attempt === requests.latest) { requests.pagePath = ''; setLoading(false) }
     }
-  }, [])
+  }, [scope, refreshSession])
 
   useEffect(() => {
     const counter = sequence.current
     void load(endpoint)
-    return () => { counter.latest++ }
-  }, [endpoint, load, locale])
+    return () => { counter.latest++; counter.pagePath = '' }
+  }, [endpoint, load])
 
   async function recover(item: Summary) {
-    if (!window.confirm(t('confirm_cancel'))) return
+    const requests = sequence.current
+    if (requests.writing || !window.confirm(t('confirm_cancel'))) return
+    requests.writing = true
+    const attempt = requests.latest
     setWorking(true)
     try {
       await post(base + item.id + '/recovery-cancellation/', {}, item.revision)
-      await load(endpoint)
-    } catch (failure) { setError(bookingError(failure)) }
-    finally { setWorking(false) }
+      if (attempt === requests.latest) await load(endpoint)
+    } catch (failure) {
+      if (attempt !== requests.latest) return
+      if (bookingAccessLost(failure)) {
+        setResult(undefined)
+        void refreshSession()
+      }
+      setFailure({ scope, message: bookingError(failure) })
+    } finally { requests.writing = false; setWorking(false) }
   }
 
   return <section className="tenant-panel">
@@ -104,11 +131,13 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
       <ul className="tenant-list">{page.results.map((item) => <li key={item.id}>
         {'tenant_label' in item ? <strong><bdi>{item.tenant_label}</bdi></strong> : <strong><bdi>{item.id.slice(0, 8)}</bdi></strong>}
         {item.provider_label && <span><bdi>{item.provider_label}</bdi></span>}
+        {!tenantId && role === 'provider' && 'participant_role' in item && item.participant_role === 'PROVIDER'
+          && item.customer_name && <span>{t('customer_name')} <bdi>{item.customer_name}</bdi></span>}
         <Window item={item} />
         {tenantId ? item.can_recover && <button type="button" disabled={working} onClick={() => void recover(item)}>{t('recover')}</button>
           : <Link to={appointmentPath + '/' + item.id}>{t('details')}</Link>}
       </li>)}</ul>
-      <Pages page={page} move={(path) => void load(path)} />
+      <Pages page={page} move={(path) => void load(path)} disabled={loading || working} />
     </>}
   </section>
 }
@@ -133,42 +162,107 @@ function HoldCountdown({ expires, refresh }: {expires: string; refresh: () => vo
 
 function AppointmentDetail({ id }: {id: string}) {
   useTranslation()
+  const { refreshSession } = useSession()
   const [appointment, setAppointment] = useState<Appointment>()
   const [changes, setChanges] = useState<Page<Change>>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState(false)
   const [kind, setKind] = useState<'CANCEL' | 'RESCHEDULE'>('RESCHEDULE')
   const post = useBookingCommand()
   const path = bookingPath + id + '/'
-  const locale = language()
-  const load = useCallback(async () => {
-    const current = await bookingClient.tenantRequest<Appointment>(path)
-    setAppointment(current)
-    if (current.has_request_history) {
-      setChanges(await bookingClient.tenantRequest<Page<Change>>(path + 'change-requests/'))
+  const sequence = useRef({ latest: 0, pagePath: '', writing: false, active: true })
+  const reportFailure = useCallback((failure: unknown) => {
+    if (bookingAccessLost(failure)) {
+      setAppointment(undefined)
+      setChanges(undefined)
+      setNotice('')
+      void refreshSession()
     }
-  }, [path])
+    setError(bookingError(failure))
+  }, [refreshSession])
+  const load = useCallback(async () => {
+    const requests = sequence.current
+    const attempt = ++requests.latest
+    requests.pagePath = ''
+    setReading(true)
+    try {
+      for (let retry = 0; retry < 2; retry++) {
+        const current = await bookingClient.tenantRequest<Appointment>(path)
+        if (attempt !== requests.latest) return false
+        const history = current.has_request_history
+          ? await bookingClient.tenantRequest<Page<Change>>(path + 'change-requests/')
+          : undefined
+        if (attempt !== requests.latest) return false
+        if (history?.results.some((change) => change.revision !== current.revision)) {
+          if (retry === 0) continue
+          throw new AuthApiError('stale_revision', 412)
+        }
+        setAppointment(current)
+        setChanges(history)
+        setError('')
+        return true
+      }
+    } catch (failure) {
+      if (attempt === requests.latest) reportFailure(failure)
+    } finally {
+      if (attempt === requests.latest) setReading(false)
+    }
+    return false
+  }, [path, reportFailure])
   const refresh = useCallback(() => {
-    void load().catch((failure) => setError(bookingError(failure)))
+    if (!sequence.current.writing) void load()
   }, [load])
   useEffect(() => {
+    const requests = sequence.current
+    requests.active = true
     refresh()
-  }, [refresh, locale])
+    return () => { requests.active = false; requests.latest++ }
+  }, [refresh])
+
+  async function moveHistory(url: string) {
+    const requests = sequence.current
+    if (!appointment || requests.writing || requests.pagePath === url) return
+    const attempt = ++requests.latest
+    requests.pagePath = url
+    setReading(true)
+    try {
+      const history = await bookingClient.tenantRequest<Page<Change>>(url)
+      if (attempt !== requests.latest) return
+      if (history.results.some((change) => change.revision !== appointment.revision)) {
+        await load()
+      } else {
+        setChanges(history)
+        setError('')
+      }
+    } catch (failure) {
+      if (attempt === requests.latest) reportFailure(failure)
+    } finally {
+      if (attempt === requests.latest) { requests.pagePath = ''; setReading(false) }
+    }
+  }
 
   async function mutate(target: string, body: object = {}) {
-    if (!appointment) return
+    const requests = sequence.current
+    if (!appointment || requests.writing) return
+    requests.writing = true
+    requests.latest++
+    requests.pagePath = ''
+    setReading(false)
     setBusy(true); setError(''); setNotice('')
     try {
       await post(path + target, body, appointment.revision)
-      await load()
-      setNotice(t('saved'))
+      if (requests.active && await load() && requests.active) setNotice(t('saved'))
     } catch (failure) {
-      setError(bookingError(failure))
-      if (failure instanceof AuthApiError && failure.status === 412) {
-        await load().catch(() => undefined)
+      if (!requests.active) return
+      if (failure instanceof AuthApiError && [409, 412].includes(failure.status)
+        && !bookingAccessLost(failure)) {
+        if (await load()) reportFailure(failure)
+      } else {
+        reportFailure(failure)
       }
-    } finally { setBusy(false) }
+    } finally { requests.writing = false; if (requests.active) setBusy(false) }
   }
 
   function propose(event: FormEvent<HTMLFormElement>) {
@@ -184,13 +278,16 @@ function AppointmentDetail({ id }: {id: string}) {
     void mutate('change-requests/', {type: kind, reason, proposed_starts_at: start})
   }
 
-  if (!appointment) return error ? <p role="alert">{error}</p> : <p role="status">{t('loading')}</p>
-  const pending = changes?.results.some((change) => change.state === 'PENDING')
+  if (!appointment) return error
+    ? <p role="alert">{error} <button type="button" onClick={refresh}>{t('refresh')}</button></p>
+    : <p role="status">{t('loading')}</p>
   return <section className="tenant-panel">
     <h2><bdi>{appointment.tenant_label}</bdi></h2>
-    {error && <p role="alert">{error} <button type="button" onClick={() => void load().catch((failure) => setError(bookingError(failure)))}>{t('refresh')}</button></p>}
+    {error && <p role="alert">{error} <button type="button" disabled={busy} onClick={refresh}>{t('refresh')}</button></p>}
     {notice && <p role="status">{notice}</p>}
     {appointment.provider_label && <p><bdi>{appointment.provider_label}</bdi></p>}
+    {appointment.participant_role === 'PROVIDER' && appointment.customer_name
+      && <p>{t('customer_name')} <bdi>{appointment.customer_name}</bdi></p>}
     <Window item={appointment} />
     <p>{t('original_time')} <bdi>{formatTehran(appointment.original_starts_at)}</bdi></p>
     <h3>{t('accepted_services')}</h3>
@@ -224,10 +321,8 @@ function AppointmentDetail({ id }: {id: string}) {
           </div>
         </>}
       </article>)}
-      {changes && <Pages page={changes} move={(page) => {
-        void bookingClient.tenantRequest<Page<Change>>(page).then(setChanges).catch((failure) => setError(bookingError(failure)))
-      }} />}
-      {appointment.allowed_actions.includes('request') && !pending && <form className="tenant-panel" onSubmit={propose}>
+      {changes && <Pages page={changes} move={(page) => void moveHistory(page)} disabled={busy || reading} />}
+      {appointment.allowed_actions.includes('request') && <form className="tenant-panel" onSubmit={propose}>
         <label>{t('request_type')}<select value={kind} onChange={(event) => setKind(event.target.value === 'CANCEL' ? 'CANCEL' : 'RESCHEDULE')}>
           <option value="RESCHEDULE">{t('move_request')}</option><option value="CANCEL">{t('cancel_request')}</option>
         </select></label>
@@ -244,6 +339,6 @@ export function Appointments() {
   const { bookingId } = useParams()
   return <main className="tenant-shell">
     <nav><Link to="/app">{tr('tenants:account')}</Link><Link to={appointmentPath}>{t('appointments')}</Link></nav>
-    {bookingId ? <AppointmentDetail key={bookingId} id={bookingId} /> : <AppointmentList />}
+    {bookingId ? <AppointmentDetail key={bookingId + ':' + language()} id={bookingId} /> : <AppointmentList />}
   </main>
 }

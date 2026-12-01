@@ -110,7 +110,7 @@ PGPASSWORD="$TEST_DB_PASSWORD" psql -X -h "$TEST_DB_HOST" -p "$TEST_DB_PORT" \
 .venv/bin/python backend/manage.py sqlmigrate tenants 0001
 .venv/bin/python backend/manage.py migrate tenants 0001 --plan
 .venv/bin/python backend/manage.py migrate tenants 0001 --noinput
-.venv/bin/python -m pytest -m 'postgresql and not (security_db or notifications_db)'
+.venv/bin/python -m pytest -m 'postgresql and not (security_db or notifications_db or bookings_db)'
 unset TEST_DB_PASSWORD
 ```
 
@@ -124,3 +124,5 @@ with the matching credentials for `serviceflow_test_security` and
 `serviceflow_test_notifications`, selecting `pytest -m security_db` and
 `pytest -m notifications_db`, respectively. Test databases are never created,
 flushed, reset, or migrated by pytest. [Development isolation policy](development.md)
+
+Tenant maintenance and Booking maintenance have separate commands. See the [Booking operations guide](booking-operations.md) for its timer, occupancy expiry, and notice relay.

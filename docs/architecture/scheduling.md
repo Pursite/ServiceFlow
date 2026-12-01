@@ -1,6 +1,6 @@
 # Scheduling and availability
 
-Scheduling stores a calendar and booking policy for a tenant membership's `StaffProfile`. The global Accounts identity coordinates future overlap protection when the same person provides services in several businesses. Each calendar is private to its active member, and provider enablement is an independent Tenant decision. An active member can prepare a calendar in an editable workspace while disabled. There are no separate business-opening or medical calendars.
+Scheduling stores a calendar and booking policy for a tenant membership's `StaffProfile`. The global Accounts identity coordinates Booking overlap protection when the same person provides services in several businesses. Each calendar is private to its active member, and provider enablement is an independent Tenant decision. An active member can prepare a calendar in an editable workspace while disabled. There are no separate business-opening or medical calendars.
 
 ## Calendar
 
@@ -22,7 +22,11 @@ Authenticated availability and mutation attempts use separate atomic budgets in 
 
 ## Transaction and Booking contracts
 
-A mutation takes the existing shared medical Catalog policy lock and reuses Tenant authorization. Obtain relevant global Accounts rows in PK order, the authenticated session, Tenant, Membership, StaffProfile, policy, and scoped child rows as needed. Relevant phone-ownership operations keep their established advisory lock ordering. Geography retains its separate established protocol. The shared medical policy lock must also precede account and tenant locks for future Booking commands that coordinate publication, provider eligibility, and offerings. Future Booking commands take sorted Catalog definition and offering locks after the provider and policy, then Booking rows. Cross-tenant occupancy is keyed by global provider after the Accounts lock. Tenant archive shares the Tenant lock; a future archive needing Accounts locks must take them first. Account, Tenant, Catalog, and Scheduling operations must keep this order when authorizing holds or confirmation.
+Advisory reads use PostgreSQL time when evaluating Booking occupancy.
+The [global occupancy decision](../adr/0017-global-booking-occupancy.md)
+records how Bookings implements the cross-workspace contract from ADR 0016.
+
+A mutation takes the existing shared medical Catalog policy lock and reuses Tenant authorization. Obtain relevant global Accounts rows in PK order, the authenticated session, Tenant, Membership, StaffProfile, policy, and scoped child rows as needed. Relevant phone-ownership operations keep their established advisory lock ordering. Geography retains its separate established protocol. The shared medical policy lock must also precede account and tenant locks for Booking commands that coordinate publication, provider eligibility, and offerings. Booking commands take sorted Catalog definition and offering locks after the provider and policy, then Booking rows. Cross-tenant occupancy is keyed by global provider after the Accounts lock. Tenant archive shares the Tenant lock; a future archive needing Accounts locks must take them first. Account, Tenant, Catalog, and Scheduling operations must keep this order when authorizing holds or confirmation.
 
 Each effective Scheduling write increments the revision and creates a sanitized audit record in the same transaction. The tenant-wide owner audit projection excludes these private events. State replacements and scoped time block keys support explicit retries without a Scheduling receipt table. Compare `If-Match` while holding the provider lock even when the policy row has yet to be created.
 
@@ -34,8 +38,9 @@ successful rescheduling. Pending change requests preserve the original
 interval. Booking-window, grid, and gap edits govern new admissions. See the
 [Bookings architecture](bookings.md).
 
-### Future appointment changes
+### Appointment changes
 
-Either authorized participant may request cancellation or rescheduling, and the counterparty must explicitly respond. Notify the counterparty on creation and the requester on rejection. Rejection, expiry, and silence preserve the appointment and its occupancy. An accepted reschedule revalidates the new time, switches occupied ranges atomically, and preserves the original and proposed times and request history. Transferring the deposit to the new time still requires an owner decision.
-
-An accepted bilateral cancellation returns the original 10% deposit in the customer's internal wallet without compensation. Unilateral customer cancellation allocates the deposit to the provider. Unilateral provider-side cancellation credits the original deposit plus 2% of full price to the customer's wallet. If a rejected customer request is followed by a verified no-show while the provider was available, the future no-show workflow determines allocation to the provider. Rejection alone creates no settlement. The remaining 90% is settled directly between customer and provider. Payments will use idempotent and traceable whole-toman ledger entries. Settlement timing, rounding, verification, funding, disputes, and regulatory design belong to the later phases.
+Bookings owns live occupancy and its protection during cancellation and
+rescheduling. It records deposit-related obligations for future Payments.
+Elapsed appointments provide no attendance or fulfillment outcome. See the
+[Bookings architecture](bookings.md) and [Booking operations guide](../engineering/booking-operations.md).

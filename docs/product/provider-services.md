@@ -27,3 +27,5 @@ For a medical business, assign an eligible specialty before activating a
 provider or their offering. Medical templates are optional appointment
 starting points. The active specialty determines which templates are
 available, and the provider supplies the price, duration, and buffers.
+
+The [Booking history](../api/bookings.md) preserves the accepted service terms and compliance with current eligibility is rechecked for new reservations.

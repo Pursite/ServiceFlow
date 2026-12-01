@@ -304,7 +304,12 @@ def consent(request, invitation_id, *, accept):
     if invitation.status == expected and invitation.consumed_by_id == actor.pk:
         if accept:
             member = invitation.accepted_membership
-            if member.status != MemberStatus.ACTIVE or member.role != invitation.requested_role:
+            if (
+                member.tenant_id != tenant.pk
+                or member.user_id != actor.pk
+                or member.status != MemberStatus.ACTIVE
+                or member.role != invitation.requested_role
+            ):
                 fail("invitation_unavailable")
             return member
         return None

@@ -41,6 +41,7 @@ pythonpath = ["backend"]
 testpaths = ["backend/tests"]
 markers = [
     "postgresql: integration tests against the pre-migrated native test database",
+    "bookings_db: committed booking tests with protected history in a disposable database",
     "security_db: requires the committed Security test database",
     "notifications_db: requires the committed Notifications test database",
     "redis: integration tests against a disposable isolated native Redis process",

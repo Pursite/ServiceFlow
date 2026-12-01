@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { AppRouter } from '../app/AppRouter'
@@ -20,18 +20,26 @@ const detail = {
   has_request_history: true, allowed_actions: ['cancel', 'request'],
   items: [{name: 'Accepted Service Fixture', description: 'Private participant text', duration_minutes: 30, price_tomans: '200'}],
 }
+const providerDetail = {...detail, participant_role: 'PROVIDER', customer_name: 'Current Customer'}
+const changeId = 'c801c16d-872a-4953-8249-ed76b28abb86'
+const detailPath = bookings + bookingId + '/'
+const historyPath = detailPath + 'change-requests/'
 
 function reply(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {status, headers: {'Content-Type': 'application/json'}})
 }
 
-function start(path: string, locale: 'en' | 'fa') {
+function start(path: string, locale: 'en' | 'fa', respond?: (url: string, options?: RequestInit) => Response | Promise<Response> | undefined) {
   document.cookie = 'serviceflow_language=' + locale + '; Path=/'
   applyLanguage(locale)
   const fetch = vi.fn(async (url: string, options?: RequestInit) => {
+    const overridden = respond?.(url, options)
+    if (overridden) return overridden
     if (url === '/api/v1/account/auth/session/') return reply({state: 'authenticated', profile_complete: true})
     if (url === '/api/v1/account/auth/csrf/') return reply({csrf_token: 'fixture-csrf'})
-    if (url.startsWith(bookings + 'me/')) return reply({results: [detail], next: null, previous: null})
+    if (url.startsWith(bookings + 'me/')) return reply({
+      results: [url.includes('me/provider/') ? providerDetail : detail], next: null, previous: null,
+    })
     if (url === bookings + bookingId + '/') return reply(detail)
     if (url === bookings + bookingId + '/change-requests/') {
       if (options?.method === 'POST') return reply({id: 'request-fixture', state: 'PENDING'}, 201)
@@ -42,7 +50,9 @@ function start(path: string, locale: 'en' | 'fa') {
       mode: 'TEAM', revision: 1, capabilities: ['view_booking_summaries'], membership_id: profileId,
     })
     if (url === tenant + 'members/' + profileId + '/') return reply({id: profileId})
-    if (url.startsWith(tenant + 'bookings/')) return reply({results: [summary], next: null, previous: null})
+    if (url.startsWith(tenant + 'bookings/')) return reply({
+      results: [{...summary, customer_name: 'Suppressed Customer'}], next: null, previous: null,
+    })
     return reply({error: {code: 'not_found'}}, 404)
   })
   vi.stubGlobal('fetch', fetch)
@@ -55,6 +65,7 @@ describe('appointments in both directions', () => {
     const fetch = start('/app/appointments', locale)
     await screen.findByText('Booking Studio Fixture')
     fireEvent.click(screen.getByRole('button', {name: locale === 'fa' ? 'نوبت‌های من به‌عنوان ارائه‌دهنده' : 'My provider appointments'}))
+    expect(await screen.findByText('Current Customer')).toHaveProperty('tagName', 'BDI')
     expect(await screen.findByRole('link', {name: locale === 'fa' ? 'مشاهدهٔ نوبت' : 'View appointment'})).toHaveAttribute('href', '/app/appointments/' + bookingId)
     fireEvent.click(screen.getByRole('link', {name: locale === 'fa' ? 'مشاهدهٔ نوبت' : 'View appointment'}))
     expect(await screen.findByText('Accepted Service Fixture')).toBeVisible()
@@ -74,6 +85,122 @@ describe('appointments in both directions', () => {
     expect(await screen.findByText('Provider Fixture')).toBeVisible()
     expect(screen.queryByText('Accepted Service Fixture')).not.toBeInTheDocument()
     expect(screen.queryByText('Private participant text')).not.toBeInTheDocument()
+    expect(screen.queryByText('Suppressed Customer')).not.toBeInTheDocument()
     expect(document.documentElement.dir).toBe(locale === 'fa' ? 'rtl' : 'ltr')
+  })
+
+  it.each(['en', 'fa'] as const)('shows the name in assigned provider detail in %s', async (locale) => {
+    start('/app/appointments/' + bookingId, locale, (url) => {
+      if (url === detailPath) return reply(providerDetail)
+    })
+    expect(await screen.findByText('Current Customer')).toHaveProperty('tagName', 'BDI')
+    expect(document.documentElement.dir).toBe(locale === 'fa' ? 'rtl' : 'ltr')
+  })
+
+  it.each([
+    ['CANCEL', 'ACCEPT'], ['CANCEL', 'REJECT'], ['RESCHEDULE', 'ACCEPT'], ['RESCHEDULE', 'REJECT'],
+  ] as const)('sends one scoped %s decision %s', async (type, decision) => {
+    let decided = false
+    const fetch = start('/app/appointments/' + bookingId, 'en', (url, options) => {
+      if (url === detailPath) return reply({...providerDetail, allowed_actions: ['cancel'], revision: decided ? '3' : '2'})
+      if (url === historyPath) return reply({results: [{
+        id: changeId, type, state: decided ? (decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED') : 'PENDING',
+        original_starts_at: detail.starts_at, proposed_starts_at: type === 'RESCHEDULE' ? detail.ends_at : null,
+        reason: '', deadline: detail.starts_at, is_proposer: false, revision: decided ? '3' : '2',
+      }], next: null, previous: null})
+      if (url === historyPath + changeId + '/decision/' && options?.method === 'POST') {
+        decided = true
+        return reply({id: changeId})
+      }
+    })
+    const button = await screen.findByRole('button', {name: decision === 'ACCEPT' ? 'Accept request' : 'Reject request'})
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await screen.findByText('Appointment updated.')
+    const writes = fetch.mock.calls.filter(([url, opts]) => url.endsWith('/decision/') && opts?.method === 'POST')
+    expect(writes).toHaveLength(1)
+    expect(writes[0][1]?.body).toBe(JSON.stringify({decision}))
+    expect(writes[0][1]?.headers).toMatchObject({'If-Match': '"2"', 'Idempotency-Key': expect.any(String)})
+  })
+
+  it('refreshes stale revisions and clears private details when access is denied', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let revision = '2'
+    let denied = false
+    const fetch = start('/app/appointments/' + bookingId, 'en', (url, options) => {
+      if (url === detailPath) return denied
+        ? reply({error: {code: 'not_found'}}, 404)
+        : reply({...providerDetail, revision})
+      if (url === detailPath + 'cancel/' && options?.method === 'POST') {
+        if (revision === '2') {
+          revision = '3'
+          return reply({error: {code: 'stale_revision'}}, 412)
+        }
+        denied = true
+        return reply({error: {code: 'forbidden'}}, 403)
+      }
+    })
+    await screen.findByText('Current Customer')
+    fireEvent.click(screen.getByRole('button', {name: /cancel appointment/i}))
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', {name: /cancel appointment/i}))
+    await waitFor(() => expect(screen.queryByText('Current Customer')).not.toBeInTheDocument())
+    const writes = fetch.mock.calls.filter(([url, opts]) => url.endsWith('/cancel/') && opts?.method === 'POST')
+    expect(writes.map(([, opts]) => opts?.headers)).toEqual([
+      expect.objectContaining({'If-Match': '"2"'}), expect.objectContaining({'If-Match': '"3"'}),
+    ])
+  })
+
+  it('discards an old private list response after switching views', async () => {
+    let finish!: (response: Response) => void
+    const delayed = new Promise<Response>((resolve) => { finish = resolve })
+    start('/app/appointments', 'en', (url) => {
+      if (url.includes('me/provider/')) return delayed
+      if (url.includes('me/customer/')) return reply({results: [detail], next: null, previous: null})
+    })
+    await screen.findByText('Booking Studio Fixture')
+    fireEvent.click(screen.getByRole('button', {name: 'My provider appointments'}))
+    fireEvent.click(screen.getByRole('button', {name: 'My customer appointments'}))
+    await screen.findByText('Booking Studio Fixture')
+    await act(async () => finish(reply({results: [providerDetail], next: null, previous: null})))
+    expect(screen.queryByText('Current Customer')).not.toBeInTheDocument()
+  })
+
+  it('releases a preview hold and replaces the local countdown with cancelled history', async () => {
+    let released = false
+    const fetch = start('/app/appointments/' + bookingId, 'en', (url) => {
+      if (url === detailPath) return reply({
+        ...detail, state: released ? 'CANCELLED' : 'HELD', phase: released ? 'CANCELLED' : 'HELD',
+        hold_expires_at: released ? null : new Date(Date.now() + 60_000).toISOString(),
+        has_request_history: false, allowed_actions: released ? [] : ['release'],
+      })
+      if (url === detailPath + 'release/') { released = true; return reply({}) }
+    })
+    fireEvent.click(await screen.findByRole('button', {name: /release hold/i}))
+    await screen.findByText('Appointment updated.')
+    expect(screen.queryByRole('button', {name: /release hold/i})).not.toBeInTheDocument()
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/release/'))).toHaveLength(1)
+  })
+
+  it('refreshes effective hold status at the displayed deadline', async () => {
+    vi.useFakeTimers({toFake: ['Date', 'setInterval', 'clearInterval']})
+    try {
+      const deadline = Date.now() + 1000
+      const fetch = start('/app/appointments/' + bookingId, 'en', (url) => {
+        if (url !== detailPath) return
+        const expired = Date.now() >= deadline
+        return reply({
+          ...detail, state: expired ? 'EXPIRED' : 'HELD', phase: expired ? 'EXPIRED' : 'HELD',
+          hold_expires_at: expired ? null : new Date(deadline).toISOString(),
+          has_request_history: false, allowed_actions: expired ? [] : ['release'],
+        })
+      })
+      await screen.findByRole('button', {name: 'Release hold'})
+      await act(async () => vi.advanceTimersByTimeAsync(1000))
+      await waitFor(() => expect(screen.queryByRole('button', {name: 'Release hold'})).not.toBeInTheDocument())
+      expect(fetch.mock.calls.filter(([url]) => url === detailPath)).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

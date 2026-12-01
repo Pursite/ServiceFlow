@@ -297,7 +297,8 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
   const [selected, setSelected] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const generation = useRef({ current: 0 })
+  const [reserving, setReserving] = useState(false)
+  const generation = useRef({ current: 0, writing: false })
   useEffect(() => {
     const counter = generation.current
     return () => { counter.current++ }
@@ -305,6 +306,7 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
 
   async function calculate(event: FormEvent) {
     event.preventDefault()
+    if (generation.current.writing) return
     const id = ++generation.current.current
     setBusy(true); setResult(undefined); setSelected(''); setError('')
     try {
@@ -322,20 +324,28 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
   }
 
   async function reserve() {
-    setBusy(true); setError('')
+    const operation = generation.current
+    if (operation.writing || !selected || !result?.starts_at.includes(selected)) return
+    operation.writing = true
+    const id = ++operation.current
+    setReserving(true); setBusy(true); setError('')
     try {
       const appointment = await hold<Appointment>(prefix(tenantId) + `providers/${providerId}/holds/`,
         { starts_at: selected, offerings })
-      void navigate(appointmentPath + '/' + appointment.id)
-    } catch (failure) { setError(scheduleError(failure)) }
-    finally { setBusy(false) }
+      if (id === operation.current) void navigate(appointmentPath + '/' + appointment.id)
+    } catch (failure) {
+      if (id === operation.current) setError(scheduleError(failure))
+    } finally {
+      operation.writing = false
+      if (id === operation.current) { setReserving(false); setBusy(false) }
+    }
   }
 
   return <section className="tenant-panel">
     <h3>{label('appointment_times')}</h3>
     <p>{label('advisory')}</p>
     <form onSubmit={calculate}>
-      <label>{label('date')}<input type="date" value={date} min={today} max={addDays(today, 90)} required onChange={(event) => {
+      <label>{label('date')}<input type="date" value={date} min={today} max={addDays(today, 90)} required disabled={reserving} onChange={(event) => {
         generation.current.current++
         setBusy(false); setResult(undefined); setSelected(''); setError(''); setDate(event.target.value)
       }} /></label>
@@ -346,7 +356,7 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
     {result && (result.starts_at.length ? <>
       <p>{label('duration', { minutes: formatCount(result.customer_duration_minutes) })}</p>
       <ul className="schedule-starts">{result.starts_at.map((start) => <li key={start}>
-        <button type="button" aria-pressed={selected === start} onClick={() => setSelected(start)}><bdi>{formatTehran(start)}</bdi></button>
+        <button type="button" aria-pressed={selected === start} disabled={reserving} onClick={() => setSelected(start)}><bdi>{formatTehran(start)}</bdi></button>
       </li>)}</ul>
     </> : <p role="status">{label('no_times')}</p>)}
     {selected && <p role="status">{label('time_selected')} <bdi>{formatTehran(selected)}</bdi></p>}

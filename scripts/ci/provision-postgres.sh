@@ -8,6 +8,7 @@ if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_KIND:-}" != github-hosted ||
 fi
 case "${1:-}" in
   postgresql) database=serviceflow_test ;;
+  bookings) database=serviceflow_test_bookings ;;
   security) database=serviceflow_test_security ;;
   notifications) database=serviceflow_test_notifications ;;
   *) echo "Expected a PostgreSQL test lane." >&2; exit 2 ;;
@@ -92,6 +93,7 @@ PY
 
 {
   printf '%s\n' "CI_POSTGRES_CONTAINER=$container" "TEST_DB_NAME=$database" "TEST_DB_USER=$database"
+  printf '%s\n' "CI_POSTGRES_CONTAINERS=${CI_POSTGRES_CONTAINERS:-} $container"
   printf '%s\n' "TEST_DB_HOST=127.0.0.1" "TEST_DB_PORT=$port" "TEST_DB_PASSWORD=$test_password"
   printf '%s\n' "DB_SSLMODE=disable"
 } >> "$GITHUB_ENV"

@@ -1,4 +1,4 @@
-# ServiceFlow authentication frontend
+# ServiceFlow frontend
 
 Email/password signup and sign-in open a session without an OTP. The SPA
 confirms that session before opening `/app`. Its Account Security panel supports
@@ -153,6 +153,14 @@ password recovery. The existing API client handles
 session assurance and CSRF. Offering revisions are sent in quoted
 `If-Match` headers. Creation retries reuse the key for the same form
 submission. See the [provider guide](../docs/product/provider-services.md).
+
+## Appointment views
+
+The authenticated appointments route shows customer and provider history.
+The business workspace shows scoped operational summaries. The assigned
+provider can see the current customer name on previously confirmed appointments.
+Preview holds are available only when development or isolated test settings
+permit them. See the [Bookings API](../docs/api/bookings.md).
 
 ## Persian and English
 

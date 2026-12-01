@@ -33,6 +33,7 @@ def failed(response, status, code):
 def workspace(monkeypatch):
     monkeypatch.setattr(rate_limits, "require_budget", lambda *_: None)
     monkeypatch.setattr("django.utils.timezone.now", lambda: NOW)
+    monkeypatch.setattr("apps.bookings.services.now_db", lambda: NOW)
     actor = account()
     browser = public_session(actor)
     record, _ = draft(browser)
@@ -108,6 +109,7 @@ def test_policy_mode_transitions_and_expired_window(workspace, monkeypatch):
     assert result.status_code == 200, result.json()
     assert result.json()["rolling_days"] is None
     monkeypatch.setattr("django.utils.timezone.now", lambda: NOW + 3 * engine.DAY)
+    monkeypatch.setattr("apps.bookings.services.now_db", lambda: NOW + 3 * engine.DAY)
     browser = public_session(profile.membership.user)
     result = write(
         browser, "put", path + "policy/", policy | {"appointment_gap_minutes": 0}, etag='"1"'

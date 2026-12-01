@@ -2,8 +2,20 @@
 
 from django.apps import apps
 from django.db import DatabaseError
+from django.utils import timezone
 
 from apps.tenants.services import fail
+
+
+def availability_time():
+    if not apps.is_installed("apps.bookings"):
+        return timezone.now()
+    from apps.bookings.services import now_db
+
+    try:
+        return now_db()
+    except DatabaseError:
+        fail("schedule_booking_check_unavailable", 503)
 
 
 def occupied_ranges(provider_user_id, span, *, as_of):

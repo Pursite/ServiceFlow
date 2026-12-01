@@ -25,6 +25,7 @@ from .models import (
     CLAIMED_STATES,
     LIVE_STATES,
     MAX_ATTEMPTS,
+    Channel,
     DeliveryAttempt,
     NotificationDelivery,
     State,
@@ -83,6 +84,31 @@ def _finish(row, state, code, now):
             "worker_until",
         ]
     )
+
+
+def retire_unsubmitted_booking_sms(delivery_id, guard_ref, now):
+    """Reserve a single replacement under the Booking transaction's domain locks."""
+    row = (
+        NotificationDelivery.objects.select_for_update(skip_locked=True)
+        .filter(
+            id=delivery_id,
+            guard_ref=guard_ref,
+            template=BOOKING_TEMPLATE,
+            channel=Channel.SMS,
+            state=State.QUEUED,
+            outcome_code="provider_unavailable",
+            attempt_count=0,
+        )
+        .first()
+    )
+    if row is None or row.attempts.exists():
+        return False
+    try:
+        provider_for_route(row.provider_route)
+    except ProviderUnavailable:
+        _finish(row, State.CANCELLED, "booking_sms_replaced", now)
+        return True
+    return False
 
 
 def _has_uncertain_attempt(row):

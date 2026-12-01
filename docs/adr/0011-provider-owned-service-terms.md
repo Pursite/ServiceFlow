@@ -30,4 +30,4 @@ Offering revisions detect stale term updates independently of the tenant revisio
 Future bookings snapshot accepted terms and availability accounts for the
 complete occupied interval. The Bookings release must integrate the provider
 removal gate and lock ordering described in the
-[Catalog architecture](../architecture/catalog.md#future-scheduling-and-bookings).
+[Catalog architecture](../architecture/catalog.md#scheduling-and-bookings).

@@ -264,6 +264,7 @@ class BookingChangeRequest(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=["id", "booking"], name="booking_change_scope_uq"),
             models.UniqueConstraint(
                 fields=["booking"],
                 condition=Q(state=ChangeState.PENDING),
@@ -339,6 +340,11 @@ class BookingEvent(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=["booking", "revision"],
+                condition=~Q(kind="confirmation_reconciliation_required"),
+                name="booking_lifecycle_revision_uq",
+            ),
             models.UniqueConstraint(
                 fields=["actor", "request_key"], name="booking_command_replay_uq"
             ),

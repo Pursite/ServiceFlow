@@ -1,8 +1,7 @@
 from datetime import timedelta
 
 from django.db import DatabaseError
-from django.db.models import Q
-from django.utils import timezone
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils.translation import get_language
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter
@@ -11,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import CursorPagination
 from rest_framework.response import Response
 
+from apps.accounts.models import User
 from apps.accounts.services.authentication import public_user
 from apps.common.api_messages import error_body
 from apps.scheduling import engine
@@ -106,6 +106,7 @@ class BookingOutput(SummaryOutput):
     tenant_id = s.UUIDField()
     tenant_label = s.CharField()
     participant_role = s.ChoiceField(choices=("CUSTOMER", "PROVIDER"))
+    customer_name = s.CharField(required=False)
     original_starts_at = s.DateTimeField()
     hold_expires_at = s.DateTimeField(allow_null=True)
     has_request_history = s.BooleanField()
@@ -163,11 +164,26 @@ def summary(row, now, *, actor=None, recovery=False):
 def detail(row, actor, now):
     result = summary(row, now)
     customer = actor.pk == row.customer_id
+    if actor.pk == row.provider_id and row.confirmed_at is not None:
+        if hasattr(row, "customer_first_name"):
+            names = (row.customer_first_name, row.customer_last_name)
+        else:
+            names = User.objects.values_list("first_name", "last_name").get(pk=row.customer_id)
+        name = " ".join(part.strip() for part in names if part.strip())
+        if name:
+            result["customer_name"] = name
     actions = []
     if result["state"] == State.HELD and customer:
         actions = ["release"]
     elif result["state"] == State.CONFIRMED and services.prep_start(row) > now:
-        actions = ["cancel", "request"]
+        actions = ["cancel"]
+        pending = (
+            row.has_pending_change
+            if hasattr(row, "has_pending_change")
+            else row.changes.filter(state=ChangeState.PENDING, deadline__gt=now).exists()
+        )
+        if not pending:
+            actions.append("request")
     localized = get_language() == "fa"
     return {
         **result,
@@ -263,7 +279,7 @@ def _locale():
 
 def _booking_response(booking, user, status=200):
     return tenant_api.with_revision(
-        BookingOutput(detail(booking, user, timezone.now())).data,
+        BookingOutput(detail(booking, user, services.now_db())).data,
         booking,
         status,
     )
@@ -326,11 +342,21 @@ class HistoryView(BookingView):
     role = "customer"
 
     def history(self, request):
-        now = timezone.now()
+        now = services.now_db()
         data = data_for(BookingFilters, request.query_params, now)
         rows = Booking.objects.filter(**{self.role: request.user}).prefetch_related("items")
+        rows = rows.annotate(
+            has_pending_change=Exists(
+                BookingChangeRequest.objects.filter(
+                    booking_id=OuterRef("pk"), state=ChangeState.PENDING, deadline__gt=now
+                )
+            )
+        )
         if self.role == "provider":
-            rows = rows.filter(confirmed_at__isnull=False)
+            rows = rows.filter(confirmed_at__isnull=False).annotate(
+                customer_first_name=F("customer__first_name"),
+                customer_last_name=F("customer__last_name"),
+            )
         page = self.paginate_queryset(filter_rows(rows, data, now))
         return self.get_paginated_response(
             BookingOutput(
@@ -358,7 +384,7 @@ class TenantHistory(HistoryView):
     @tenant_api.schema(SummaryOutput(many=True), query=FILTERS)
     def get(self, request, tenant_id):
         tenant, member = tenants.workspace(request, tenant_id, tenants.OPERATORS, restricted=True)
-        now = timezone.now()
+        now = services.now_db()
         data = data_for(BookingFilters, request.query_params, now)
         rows = Booking.objects.filter(tenant=tenant, confirmed_at__isnull=False).select_related(
             "provider"
@@ -414,7 +440,7 @@ class RecoveryView(CommandView):
     def post(self, request, tenant_id, booking_id):
         booking, _, _ = self.apply(request, booking_id, tenant_id=tenant_id)
         return tenant_api.with_revision(
-            SummaryOutput(summary(booking, timezone.now())).data, booking
+            SummaryOutput(summary(booking, services.now_db())).data, booking
         )
 
 
@@ -429,7 +455,7 @@ class ChangeView(CommandView):
         if booking.confirmed_at is None:
             tenants.fail("not_found", 404)
         rows = BookingChangeRequest.objects.filter(booking=booking)
-        now = timezone.now()
+        now = services.now_db()
         response = self.get_paginated_response(
             [
                 change_output(row, request.user, booking.revision, now)
@@ -444,7 +470,7 @@ class ChangeView(CommandView):
     )
     def post(self, request, booking_id):
         booking, change, replay = self.apply(request, booking_id, serializer=ChangeInput)
-        result = change_output(change, request.user, booking.revision, timezone.now())
+        result = change_output(change, request.user, booking.revision, services.now_db())
         return tenant_api.with_revision(result, booking, 200 if replay else 201)
 
 
@@ -457,7 +483,7 @@ class ChangeDecision(CommandView):
             request, booking_id, serializer=DecisionInput, change_id=change_id
         )
         return tenant_api.with_revision(
-            change_output(change, request.user, booking.revision, timezone.now()), booking
+            change_output(change, request.user, booking.revision, services.now_db()), booking
         )
 
 
@@ -468,5 +494,5 @@ class ChangeWithdraw(CommandView):
     def post(self, request, booking_id, change_id):
         booking, change, _ = self.apply(request, booking_id, change_id=change_id)
         return tenant_api.with_revision(
-            change_output(change, request.user, booking.revision, timezone.now()), booking
+            change_output(change, request.user, booking.revision, services.now_db()), booking
         )
