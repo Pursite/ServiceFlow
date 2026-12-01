@@ -44,7 +44,7 @@ def test_passwordless_retired_and_staff_boundaries():
     staff.is_active = False
     staff.save(update_fields=["is_active"])
     assert authenticate(username=staff.username, password=PASSWORD) is None
-    phone = User.objects.create_user(phone_number="+12025550123", phone_verified_at=now)
+    phone = User.objects.create_user(phone_number="+989120000123", phone_verified_at=now)
     assert not phone.has_usable_password()
     assert authenticate(username=phone.username, password=PASSWORD) is None
     phone.email = "passwordless@example.com"

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.notifications.contracts import GuardDecision
 
-from ..identity import normalize_email_address, normalize_phone_number
+from ..identity import iran_mobile, normalize_email_address
 from ..models import (
     EMAIL_PURPOSES,
     PUBLIC_REAUTH_PURPOSES,
@@ -39,7 +39,7 @@ def canonical_destination(channel, recipient):
     if channel == "email":
         return normalize_email_address(recipient)
     if channel == "sms":
-        return normalize_phone_number(recipient)
+        return iran_mobile(recipient)
     raise ValueError("Unsupported OTP delivery channel.")
 
 

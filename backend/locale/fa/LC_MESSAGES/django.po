@@ -621,6 +621,58 @@ msgstr "نمونه"
 msgid "View services"
 msgstr "مشاهده خدمات"
 
+
+msgid "Supply a whole-toman price and the TOMAN unit together."
+msgstr "مبلغ به تومانِ کامل و واحد TOMAN را با هم وارد کنید."
+
+msgid "Enter a whole-toman amount from zero to 999,999,999."
+msgstr "مبلغی صحیح از صفر تا ۹۹۹٬۹۹۹٬۹۹۹ تومان وارد کنید."
+
+msgid "Use TOMAN as the price unit."
+msgstr "برای واحد قیمت از TOMAN استفاده کنید."
+
+msgid "Choose specialties that match the medical business type."
+msgstr "تخصص‌های متناسب با نوع مرکز پزشکی را انتخاب کنید."
+
+msgid "Resolve incompatible staff specialties or active offerings before changing the classification."
+msgstr "پیش از تغییر نوع فعالیت، تخصص‌های ناسازگار کارکنان یا خدمات فعال را اصلاح کنید."
+
+msgid "Assign a compatible medical specialty before enabling this provider or offering."
+msgstr "پیش از فعال‌سازی ارائه‌دهنده یا خدمت، تخصص پزشکی متناسب را تعیین کنید."
+
+msgid "Medical publication is disabled in this environment."
+msgstr "انتشار مراکز پزشکی در این محیط غیرفعال است."
+
+msgid "Enter a valid Iranian mobile number."
+msgstr "شماره همراه معتبر ایرانی را وارد کنید."
+
+msgid "Enter a valid Iranian mobile or landline number."
+msgstr "شماره همراه یا ثابت معتبر ایرانی را وارد کنید."
+
+msgid "Medical business type"
+msgstr "نوع مرکز پزشکی"
+
+msgid "Medical specialties"
+msgstr "تخصص‌های پزشکی"
+
+msgid "Medical practice"
+msgstr "مطب پزشکی"
+
+msgid "Medical clinic"
+msgstr "درمانگاه پزشکی"
+
+msgid "Dental practice"
+msgstr "مطب دندان‌پزشکی"
+
+msgid "Dental clinic"
+msgstr "درمانگاه دندان‌پزشکی"
+
+msgid "Allied health practice"
+msgstr "مطب پیراپزشکی"
+
+msgid "Allied health center"
+msgstr "مرکز پیراپزشکی"
+
 #~ msgid "Personal services"
 #~ msgstr "خدمات شخصی"
 

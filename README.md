@@ -95,7 +95,7 @@ The [Tenant workspace](docs/product/business-onboarding.md) supports business re
 
 The [Tenant Service Catalog](docs/architecture/catalog.md#tenant-service-catalog)
 supports provider-owned offers, prices, durations, buffers, and a public
-provider-first menu. Owners set the operating currency and can override another
+provider-first menu. Prices use whole toman. Owners can override another
 active provider's price or duration. See the [provider guide](docs/product/provider-services.md)
 and [migration runbook](docs/engineering/tenant-service-catalog.md).
 

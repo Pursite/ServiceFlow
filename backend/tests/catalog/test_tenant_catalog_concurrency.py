@@ -18,9 +18,7 @@ def committed_workspace(django_db_setup, django_db_blocker):
         assert connection.settings_dict["NAME"] == "serviceflow_test"
         suffix = uuid4().hex
         with transaction.atomic():
-            tenant = Tenant.objects.create(
-                service_currency_code="EUR", service_currency_minor_units=2
-            )
+            tenant = Tenant.objects.create()
             people = [account() for _ in range(3)]
             owner = provision(tenant, people[0], Role.OWNER)
             employee = provision(tenant, people[1], Role.EMPLOYEE)
@@ -74,7 +72,7 @@ def test_shared_identity_duplicate_replay_and_stale_override(committed_workspace
     base = f"{tenant.pk}/catalog/"
     responses = race(
         lambda: add_offering(employee_browser, base, template.slug),
-        lambda: add_offering(manager_browser, base, template.slug, price_amount="40"),
+        lambda: add_offering(manager_browser, base, template.slug, price_tomans="40"),
     )
     assert [r.status_code for r in responses] == [201, 201], [r.content for r in responses]
     assert Service.objects.filter(tenant=tenant, template=template).count() == 1
@@ -93,14 +91,14 @@ def test_shared_identity_duplicate_replay_and_stale_override(committed_workspace
             employee_browser,
             "patch",
             base + f"me/offerings/{offering_id}/",
-            {"price_amount": "29"},
+            {"price_unit": "TOMAN", "price_tomans": "29"},
             etag=selected["ETag"],
         ),
         lambda: write(
             owner_browser,
             "patch",
             base + f"providers/{employee.pk}/offerings/{offering_id}/commercial-terms/",
-            {"price_amount": "31"},
+            {"price_unit": "TOMAN", "price_tomans": "31"},
             etag=selected["ETag"],
         ),
     )
@@ -117,28 +115,6 @@ def test_shared_identity_duplicate_replay_and_stale_override(committed_workspace
         ).count()
         == 1
     )
-
-
-@pytest.mark.postgresql
-def test_currency_and_first_offering_serialize(committed_workspace):
-    tenant, _, _, (owner_browser, employee_browser, _, _) = committed_workspace
-    base = f"{tenant.pk}/catalog/"
-    changed, offering = race(
-        lambda: write(owner_browser, "put", base + "currency/", {"code": "JPY"}, etag='"1"'),
-        lambda: add_offering(employee_browser, base),
-    )
-    tenant.refresh_from_db()
-    if changed.status_code == 200:
-        assert tenant.service_currency_code == "JPY"
-        assert (
-            offering.status_code == 409 and offering.json()["error"]["code"] == "currency_changed"
-        )
-        assert not StaffService.objects.filter(tenant=tenant).exists()
-    else:
-        assert changed.status_code == 409 and changed.json()["error"]["code"] == "currency_locked"
-        assert offering.status_code == 201
-        assert tenant.service_currency_code == "EUR"
-        assert StaffService.objects.get(tenant=tenant).price_minor_units == 2000
 
 
 @pytest.mark.postgresql
@@ -205,3 +181,48 @@ def test_archiving_and_provider_terms_serialize(committed_workspace):
         45 if changed.status_code == 200 else 30
     )
     assert Tenant.objects.get(pk=tenant.pk).status == "ARCHIVED"
+
+
+@pytest.mark.postgresql
+def test_classification_change_and_activation_cannot_both_succeed(committed_workspace):
+    from apps.catalog.models import BusinessCategory, Profession
+
+    tenant, template, _, (owner, employee, _, _) = committed_workspace
+    category = BusinessCategory.objects.create(slug="medical-dental", name="Medical and dental")
+    profession = Profession.objects.create(
+        slug="test-medical", name="Medical", medical_discipline="MEDICAL"
+    )
+    category.professions.add(profession)
+    base = f"{tenant.pk}/catalog/"
+    result = add_offering(employee, base, template.slug)
+    assert result.status_code == 201
+    try:
+        changed, activated = race(
+            lambda: write(
+                owner,
+                "patch",
+                f"{tenant.pk}/profile/",
+                {
+                    "category_slug": category.slug,
+                    "medical_business_type": "MEDICAL_PRACTICE",
+                    "medical_specialty_slugs": [profession.slug],
+                },
+                etag='"1"',
+            ),
+            lambda: write(
+                employee,
+                "put",
+                base + f"me/offerings/{result.json()['id']}/activation/",
+                {"is_active": True},
+                etag=result["ETag"],
+            ),
+        )
+        assert sorted((changed.status_code, activated.status_code)) == [200, 409]
+        tenant.refresh_from_db()
+        current = StaffService.objects.get(pk=result.json()["id"])
+        assert (tenant.category_id == category.pk) != current.is_active
+    finally:
+        tenant.medical_specialties.all().delete()
+        Tenant.objects.filter(pk=tenant.pk).update(category=None, medical_business_type=None)
+        category.delete()
+        profession.delete()

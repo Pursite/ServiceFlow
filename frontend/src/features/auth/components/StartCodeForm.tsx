@@ -2,12 +2,11 @@ import { tr } from '../../../i18n'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import type { CountryCode } from 'libphonenumber-js/min'
 import { Field, Notice, PhoneField, PrimaryButton } from '../../../components/auth/controls'
 import type { FlowReceipt, VerificationContact } from '../api/types'
 import { useFormFeedback } from '../hooks/useFormFeedback'
 import { useSession } from '../hooks/session-context'
-import { checkEmail, internationalPhone } from '../validation'
+import { checkEmail, iranianMobile } from '../validation'
 import { FormHeader, WaitingPeriod } from './content'
 
 type Purpose = 'phone-login' | 'phone-signup' | 'email-recovery' | 'sms-recovery'
@@ -19,7 +18,6 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
 }) {
   useTranslation()
   const [contact, setContact] = useState(initialContact)
-  const [country, setCountry] = useState<CountryCode>('US')
   const [pending, setPending] = useState(false)
   const feedback = useFormFeedback()
   const { busy, isBusy, mutate } = useSession()
@@ -32,8 +30,8 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
     if (isBusy() || feedback.wait) return
     const form = event.currentTarget
     const value = contact.trim()
-    const phone = email ? undefined : internationalPhone(value, country)
-    const error = email ? checkEmail(value) : phone ? undefined : tr('auth:enter_a_valid_international_phone_number')
+    const phone = email ? undefined : iranianMobile(value)
+    const error = email ? checkEmail(value) : phone ? undefined : tr('auth:enter_a_valid_iranian_mobile_number')
     if (error) {
       feedback.reject(form, { [email ? 'email' : 'phone_number']: error })
       return
@@ -72,8 +70,8 @@ export function StartCodeForm({ purpose, initialContact = '', onStarted }: {
             required maxLength={254} placeholder={tr('auth:enter_your_email_address')} value={contact} error={feedback.fields.email}
             readOnly={pending} onChange={(event) => { setContact(event.currentTarget.value); feedback.clear('email') }} />
         ) : (
-          <PhoneField country={country} onCountryChange={(next) => { setCountry(next); feedback.clear('phone_number') }}
-            placeholder={country === 'US' ? '(201) 555-0123' : tr('auth:enter_your_phone_number')}
+          <PhoneField
+            placeholder={tr('auth:enter_your_phone_number')}
             value={contact} error={feedback.fields.phone_number} readOnly={pending}
             onChange={(event) => { setContact(event.currentTarget.value); feedback.clear('phone_number') }} />
         )}

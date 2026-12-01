@@ -41,13 +41,7 @@ def provision(tenant, user, role):
 
 
 def terms(**overrides):
-    return {"currency": "EUR", "price_amount": "20.00", "duration_minutes": 30, **overrides}
-
-
-def enable_currency(browser, base, etag, code="EUR"):
-    response = write(browser, "put", base + "currency/", {"code": code}, etag=etag)
-    assert response.status_code == 200, response.content
-    return response
+    return {"price_unit": "TOMAN", "price_tomans": "20", "duration_minutes": 30, **overrides}
 
 
 def add_offering(browser, base, slug=None, *, key=None, **overrides):
@@ -86,7 +80,7 @@ def add_publishable_address(tenant, category):
     add_ready_address(tenant)
     tenant.name = "Test salon"
     tenant.description = "Test business"
-    tenant.contact_phone = "+12025550120"
+    tenant.contact_phone = "+989120000120"
     tenant.mode = "TEAM"
     tenant.category = category
     tenant.registration_completed_at = timezone.now()
@@ -106,7 +100,6 @@ def add_publishable_address(tenant, category):
 
 def test_independent_terms_owner_override_and_public_menu(workspace, template):
     owner, tenant, base, etag = workspace
-    currency = enable_currency(owner, base, etag)
     tenant.refresh_from_db()
     category = BusinessCategory.objects.create(slug="test-provider-category", name="Test category")
     unrelated = BusinessCategory.objects.create(slug="test-provider-other", name="Other category")
@@ -140,7 +133,7 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
         manager_browser,
         base,
         template.slug,
-        price_amount="30.00",
+        price_tomans="30",
         duration_minutes=40,
         buffer_before_minutes=5,
         buffer_after_minutes=10,
@@ -149,12 +142,18 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
     assert first.status_code == second.status_code == 201, (first.content, second.content)
     one, two = first.json(), second.json()
     assert one["service_id"] == two["service_id"] and one["id"] != two["id"]
-    assert one["price_amount"] == "20.00" and two["price_amount"] == "30.00"
+    assert one["price_tomans"] == "20" and two["price_tomans"] == "30"
     override_path = (
         base + f"providers/{employee_profile.pk}/offerings/{one['id']}/commercial-terms/"
     )
     assert_error(
-        write(manager_browser, "patch", override_path, {"price_amount": "21"}, etag=first["ETag"]),
+        write(
+            manager_browser,
+            "patch",
+            override_path,
+            {"price_unit": "TOMAN", "price_tomans": "21"},
+            etag=first["ETag"],
+        ),
         403,
         "forbidden",
     )
@@ -167,13 +166,13 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
         owner,
         "patch",
         override_path,
-        {"price_amount": "25", "duration_minutes": 35},
+        {"price_unit": "TOMAN", "price_tomans": "25", "duration_minutes": 35},
         etag=first["ETag"],
     )
     assert changed.status_code == 200, changed.content
     assert changed.json()["buffer_after_minutes"] == 5
     assert not employee_profile.is_provider_enabled
-    assert Tenant.objects.get(pk=tenant.pk).revision == currency.json()["revision"]
+    assert Tenant.objects.get(pk=tenant.pk).revision == int(etag.strip('"'))
     event = TenantAuditEvent.objects.get(
         tenant=tenant, event_type="service_offering_owner_override"
     )
@@ -181,11 +180,17 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
     assert event.actor_id == tenant.memberships.get(role=Role.OWNER).user_id
     assert event.metadata["provider_id"] == str(employee_profile.pk)
     assert event.metadata["changes"] == {
-        "price_amount": {"previous": "20.00", "current": "25.00", "currency": "EUR"},
+        "price_tomans": {"previous": "20", "current": "25", "price_unit": "TOMAN"},
         "duration_minutes": {"previous": 30, "current": 35},
     }
-    assert StaffService.objects.get(pk=two["id"]).price_minor_units == 3000
-    noop = write(owner, "patch", override_path, {"price_amount": "25.00"}, etag=changed["ETag"])
+    assert StaffService.objects.get(pk=two["id"]).price_tomans == 30
+    noop = write(
+        owner,
+        "patch",
+        override_path,
+        {"price_unit": "TOMAN", "price_tomans": "25"},
+        etag=changed["ETag"],
+    )
     assert noop["ETag"] == changed["ETag"]
     assert TenantAuditEvent.objects.filter(tenant=tenant, event_type=event.event_type).count() == 1
     assert_error(
@@ -195,11 +200,6 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
     )
     assert_error(
         write(owner, "patch", override_path, {"duration_minutes": 38}), 428, "revision_required"
-    )
-    assert_error(
-        write(owner, "put", base + "currency/", {"code": "JPY"}, etag=currency["ETag"]),
-        409,
-        "currency_locked",
     )
     portal = f"/api/v1/tenants/public/{tenant.pk}/"
     anonymous = Client()
@@ -238,8 +238,8 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
     emp = anonymous.get(employee_path + "?lang=fa").json()["results"][0]
     mgr = anonymous.get(manager_path).json()["results"][0]
     assert emp["name"] == template.name_fa and mgr["name"] == template.name
-    assert (emp["price_amount"], emp["duration_minutes"]) == ("25.00", 35)
-    assert (mgr["price_amount"], mgr["duration_minutes"]) == ("30.00", 40)
+    assert (emp["price_tomans"], emp["duration_minutes"]) == ("25", 35)
+    assert (mgr["price_tomans"], mgr["duration_minutes"]) == ("30", 40)
     assert "buffer_after_minutes" not in emp and "bookable" not in emp
     assert anonymous.get(portal).json()["profession_slugs"] == [
         profession.slug,
@@ -252,7 +252,6 @@ def test_independent_terms_owner_override_and_public_menu(workspace, template):
 
 def test_replay_retains_identity_after_mutations_and_requires_current_access(workspace, template):
     owner, tenant, base, etag = workspace
-    enable_currency(owner, base, etag)
     key = uuid4()
     original = add_offering(owner, base, template.slug, key=key)
     assert original.status_code == 201, original.content
@@ -261,7 +260,7 @@ def test_replay_retains_identity_after_mutations_and_requires_current_access(wor
         owner,
         "patch",
         offering,
-        {"price_amount": "22.00", "name": "My version"},
+        {"price_unit": "TOMAN", "price_tomans": "22", "name": "My version"},
         etag=original["ETag"],
     )
     assert changed.status_code == 200, changed.content
@@ -280,7 +279,7 @@ def test_replay_retains_identity_after_mutations_and_requires_current_access(wor
     assert replay.json()["base_text"]["name"] == "Test provider haircut"
     assert replay.json()["name"] == "My version"
     assert_error(
-        add_offering(owner, base, template.slug, price_amount="22.00", key=key),
+        add_offering(owner, base, template.slug, price_tomans="22", key=key),
         409,
         "idempotency_conflict",
     )
@@ -289,14 +288,14 @@ def test_replay_retains_identity_after_mutations_and_requires_current_access(wor
         add_offering(Client(), base, template.slug, key=key), 403, "authentication_required"
     )
     custom_key = uuid4()
-    new = add_offering(owner, base, price_amount="0", key=custom_key)
+    new = add_offering(owner, base, price_tomans="0", key=custom_key)
     assert new.status_code == 201, new.content
-    replay_custom = add_offering(owner, base, price_amount="0", key=custom_key)
+    replay_custom = add_offering(owner, base, price_tomans="0", key=custom_key)
     assert replay_custom.status_code == 200 and replay_custom.json()["id"] == new.json()["id"]
     assert Service.objects.filter(tenant=tenant, kind=ServiceKind.CUSTOM).count() == 1
     Tenant.objects.filter(pk=tenant.pk).update(status="ARCHIVED")
     assert_error(
-        add_offering(owner, base, price_amount="0", key=custom_key), 409, "invalid_transition"
+        add_offering(owner, base, price_tomans="0", key=custom_key), 409, "invalid_transition"
     )
 
 
@@ -305,11 +304,10 @@ def test_post_acceptance_offering_and_cross_tenant_authorization(workspace, sett
     owner, tenant, base, etag = workspace
     item = write(owner, "put", f"{tenant.pk}/mode/", {"mode": "TEAM"}, etag=etag)
     assert item.status_code == 200, item.content
-    ena = enable_currency(owner, base, item["ETag"])
     tenant.refresh_from_db()
     category = BusinessCategory.objects.create(slug="test-accepted-provider", name="Test category")
     add_publishable_address(tenant, category)
-    phone = "+12025550124"
+    phone = "+989120000124"
     employee = public_session(account(phone))
     invited = invite(owner, tenant.pk, phone, Role.EMPLOYEE)
     assert invited.status_code == 201, invited.content
@@ -318,11 +316,6 @@ def test_post_acceptance_offering_and_cross_tenant_authorization(workspace, sett
     assert accept(employee, invitation_id).status_code == 200
     result = add_offering(employee, base)
     assert result.status_code == 201, result.content
-    assert_error(
-        write(owner, "put", base + "currency/", {"code": "JPY"}, etag=ena["ETag"]),
-        409,
-        "currency_locked",
-    )
     outsider = public_session(account())
     own, _ = draft(outsider)
     other_base = own["id"] + "/catalog/"
@@ -332,7 +325,13 @@ def test_post_acceptance_offering_and_cross_tenant_authorization(workspace, sett
         + f"providers/{result.json()['provider_id']}/offerings/{result.json()['id']}/commercial-terms/"
     )
     assert_error(
-        write(outsider, "patch", path, {"price_amount": "21"}, etag=result["ETag"]),
+        write(
+            outsider,
+            "patch",
+            path,
+            {"price_unit": "TOMAN", "price_tomans": "21"},
+            etag=result["ETag"],
+        ),
         404,
         "not_found",
     )
@@ -348,7 +347,6 @@ def test_member_manages_custom_offering_without_template_or_provider_eligibility
     owner, tenant, base, etag = workspace
     mode_result = write(owner, "put", f"{tenant.pk}/mode/", {"mode": mode}, etag=etag)
     assert mode_result.status_code == 200, mode_result.content
-    enable_currency(owner, base, mode_result["ETag"])
     if role == Role.OWNER:
         browser = owner
     else:
@@ -368,7 +366,8 @@ def test_member_manages_custom_offering_without_template_or_provider_eligibility
     edits = {
         "name": "Manual beard styling",
         "description": "Trim and finish",
-        "price_amount": "25.00",
+        "price_unit": "TOMAN",
+        "price_tomans": "25",
         "duration_minutes": 25,
         "buffer_before_minutes": 5,
         "buffer_after_minutes": 5,
@@ -388,20 +387,12 @@ def test_member_manages_custom_offering_without_template_or_provider_eligibility
 
 def test_postgresql_constraints_defend_direct_writes(workspace, template):
     owner, tenant, base, etag = workspace
-    enable_currency(owner, base, etag)
 
     def rejects(name, action):
         with pytest.raises(IntegrityError) as error, transaction.atomic():
             action()
         assert error.value.__cause__.diag.constraint_name == name
 
-    for code, scale in (("EUR", None), (None, 2), ("eur", 2), ("EUR", 1)):
-        rejects(
-            "tenant_service_currency_ck",
-            lambda code=code, scale=scale: Tenant.objects.filter(pk=tenant.pk).update(
-                service_currency_code=code, service_currency_minor_units=scale
-            ),
-        )
     first = add_offering(owner, base)
     assert first.status_code == 201, first.content
     row = StaffService.objects.get(pk=first.json()["id"])
@@ -429,7 +420,7 @@ def test_postgresql_constraints_defend_direct_writes(workspace, template):
             tenant=tenant,
             service=row.service,
             definition_kind=row.definition_kind,
-            price_minor_units=1,
+            price_tomans=1,
             duration_minutes=1,
             staff_profile=own_employee,
             creation_key=uuid4(),
@@ -437,7 +428,7 @@ def test_postgresql_constraints_defend_direct_writes(workspace, template):
         ),
     )
     for bounds in (
-        {"price_minor_units": 10**12},
+        {"price_tomans": 10**9},
         {"duration_minutes": 0},
         {"duration_minutes": 721},
         {"revision": 0},
@@ -467,7 +458,7 @@ def test_postgresql_constraints_defend_direct_writes(workspace, template):
             tenant=tenant,
             service=shared.service,
             definition_kind=ServiceKind.TEMPLATE,
-            price_minor_units=1,
+            price_tomans=1,
             duration_minutes=1,
             staff_profile=shared.staff_profile,
             creation_key=uuid4(),
@@ -507,7 +498,6 @@ def test_accounts_projection_matches_existing_eligibility():
 
 def test_owner_terms_and_operator_inspection_are_scoped(workspace, template):
     owner, tenant, base, etag = workspace
-    enable_currency(owner, base, etag)
     people = [account() for _ in range(3)]
     first_manager = provision(tenant, people[0], Role.MANAGER)
     second_manager = provision(tenant, people[1], Role.MANAGER)
@@ -532,12 +522,12 @@ def test_owner_terms_and_operator_inspection_are_scoped(workspace, template):
         owner,
         "patch",
         base + f"providers/{first_manager.pk}/offerings/{item_id}/commercial-terms/",
-        {"price_amount": "0", "duration_minutes": 60},
+        {"price_unit": "TOMAN", "price_tomans": "0", "duration_minutes": 60},
         etag=manager["ETag"],
     )
     assert change.status_code == 200, change.content
     data = change.json()
-    assert data["price_amount"] == "0.00" and data["duration_minutes"] == 60
+    assert data["price_tomans"] == "0" and data["duration_minutes"] == 60
     assert data["buffer_before_minutes"] == 7 and not data["is_active"]
     scoped = base + f"me/offerings/{peer.json()['id']}/"
     assert_error(
@@ -566,7 +556,6 @@ def test_audit_failure_rolls_back_definition_and_offering_changes(workspace, mon
     from django.db import DatabaseError
 
     owner, tenant, base, etag = workspace
-    enable_currency(owner, base, etag)
     created = add_offering(owner, base)
     assert created.status_code == 201, created.content
 
@@ -576,11 +565,15 @@ def test_audit_failure_rolls_back_definition_and_offering_changes(workspace, mon
     monkeypatch.setattr(offerings, "audit", fail_audit)
     path = base + f"me/offerings/{created.json()['id']}/"
     rejected = write(
-        owner, "patch", path, {"name": "Other name", "price_amount": "50"}, etag=created["ETag"]
+        owner,
+        "patch",
+        path,
+        {"name": "Other name", "price_unit": "TOMAN", "price_tomans": "50"},
+        etag=created["ETag"],
     )
     assert_error(rejected, 503, "tenant_unavailable")
     row = StaffService.objects.get(pk=created.json()["id"])
-    assert row.price_minor_units == 2000 and row.service.name == "Special cut" and row.revision == 1
+    assert row.price_tomans == 20 and row.service.name == "Special cut" and row.revision == 1
     assert (
         TenantAuditEvent.objects.filter(
             tenant=tenant, event_type="service_offering_updated"
@@ -591,25 +584,23 @@ def test_audit_failure_rolls_back_definition_and_offering_changes(workspace, mon
 
 def test_same_account_keeps_distinct_offerings_across_tenants(workspace, template):
     owner, tenant, base, etag = workspace
-    enable_currency(owner, base, etag)
     member = account()
     provision(tenant, member, Role.EMPLOYEE)
     browser = public_session(member)
-    first = add_offering(browser, base, template.slug, price_amount="12.00")
+    first = add_offering(browser, base, template.slug, price_tomans="12")
     new_team, second_etag = draft(owner)
     other_tenant = Tenant.objects.get(pk=new_team["id"])
     provision(other_tenant, member, Role.MANAGER)
     other_base = f"{other_tenant.pk}/catalog/"
-    enable_currency(owner, other_base, second_etag, "JPY")
     second = add_offering(
-        browser, other_base, template.slug, currency="JPY", price_amount="2500", duration_minutes=51
+        browser, other_base, template.slug, price_tomans="2500", duration_minutes=51
     )
     assert first.status_code == second.status_code == 201, (first.content, second.content)
     first_row, second_row = first.json(), second.json()
     assert first_row["service_id"] != second_row["service_id"]
     assert first_row["provider_id"] != second_row["provider_id"]
-    assert (first_row["currency"], first_row["price_amount"]) == ("EUR", "12.00")
-    assert (second_row["currency"], second_row["price_amount"]) == ("JPY", "2500")
+    assert (first_row["price_unit"], first_row["price_tomans"]) == ("TOMAN", "12")
+    assert (second_row["price_unit"], second_row["price_tomans"]) == ("TOMAN", "2500")
     assert_error(
         write(
             browser,
@@ -621,3 +612,50 @@ def test_same_account_keeps_distinct_offerings_across_tenants(workspace, templat
         404,
         "not_found",
     )
+
+
+def test_legacy_price_is_only_accepted_for_exact_completed_create_replay(workspace):
+    import hashlib
+    import json
+
+    from apps.catalog.api.offering_serializers import LegacyCustomReplay
+
+    owner, tenant, base, _ = workspace
+    key = uuid4()
+    request = {
+        "currency": "IRR",
+        "price_amount": "750000.00",
+        "duration_minutes": 30,
+        "name": "Special cut",
+    }
+    old = LegacyCustomReplay(data=request)
+    assert old.is_valid(), old.errors
+    new = add_offering(owner, base, key=key, price_tomans="75000")
+    assert new.status_code == 201
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            [ServiceKind.CUSTOM, old.validated_data], sort_keys=True, ensure_ascii=False
+        ).encode()
+    ).hexdigest()
+    StaffService.objects.filter(pk=new.json()["id"]).update(creation_fingerprint=fingerprint)
+    path = base + "me/offerings/custom/"
+    replay = write(owner, "post", path, request, key=key)
+    assert replay.status_code == 200, replay.content
+    assert replay.json()["id"] == new.json()["id"]
+    assert replay.json()["price_tomans"] == "75000"
+    assert replay.json()["price_unit"] == "TOMAN"
+    assert_error(write(owner, "post", path, request, key=uuid4()), 400, "invalid_price_unit")
+    assert_error(
+        write(owner, "post", path, {**request, "price_amount": "760000"}, key=key),
+        409,
+        "idempotency_conflict",
+    )
+    stale = write(
+        owner,
+        "patch",
+        base + f"me/offerings/{new.json()['id']}/",
+        {"price_amount": "760000"},
+        etag=new["ETag"],
+    )
+    assert stale.status_code == 400
+    assert StaffService.objects.get(tenant=tenant).price_tomans == 75000

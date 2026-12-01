@@ -4,7 +4,13 @@ from pathlib import Path
 
 from django.core.exceptions import ValidationError
 
-from .models import BusinessCategory, Profession, ServiceTemplate
+from .models import (
+    MEDICAL_CATEGORY,
+    BusinessCategory,
+    MedicalDiscipline,
+    Profession,
+    ServiceTemplate,
+)
 from .text import normalized_text
 
 DATASET = Path(__file__).with_name("data") / "starter_catalog.json"
@@ -44,7 +50,9 @@ def validate_entry(model, row, relationship_fields):
     required = REQUIRED_FIELDS | relationship_fields.keys()
     allowed = required | set(OPTIONAL_TEXT)
     if model is ServiceTemplate:
-        allowed.add(DURATION)
+        allowed.update({DURATION, "is_medical_appointment"})
+    if model is Profession:
+        allowed.add("medical_discipline")
     if not isinstance(row, dict) or not required <= row.keys() <= allowed:
         raise InvalidDataset("Missing or unexpected record fields.")
     if row["is_active"] is not True or type(row["sort_order"]) is not int:
@@ -64,6 +72,15 @@ def validate_entry(model, row, relationship_fields):
         if duration is not None and type(duration) is not int:
             raise InvalidDataset("Expected an integer or null for suggested duration.")
         values[DURATION] = duration
+        if "is_medical_appointment" in row:
+            if row["is_medical_appointment"] is not True:
+                raise InvalidDataset("Expected a medical appointment marker.")
+            values["is_medical_appointment"] = True
+
+    if model is Profession and "medical_discipline" in row:
+        if row["medical_discipline"] not in MedicalDiscipline.values:
+            raise InvalidDataset("Invalid medical discipline.")
+        values["medical_discipline"] = row["medical_discipline"]
 
     links = {}
     for field in relationship_fields:
@@ -121,4 +138,27 @@ def read_dataset(path):
             for field, slugs in entry.links.items():
                 if set(slugs) - dataset[relationships[field]].keys():
                     raise InvalidDataset(f"{name} {slug} has unknown links in {field}.")
+    medical = dataset[BusinessCategory].get(MEDICAL_CATEGORY)
+    disciplines = {
+        slug
+        for slug, entry in dataset[Profession].items()
+        if entry.values.get("medical_discipline")
+    }
+    if (set(medical.links["professions"]) if medical else set()) != disciplines:
+        raise InvalidDataset("Medical specialty links must match the classified professions.")
+    for entry in dataset[ServiceTemplate].values():
+        is_medical = MEDICAL_CATEGORY in entry.links["business_categories"]
+        if is_medical != entry.values.get("is_medical_appointment", False):
+            raise InvalidDataset(
+                "Medical templates must be marked and linked to the medical category."
+            )
+        linked = set(entry.links["professions"])
+        if is_medical and (
+            entry.links["business_categories"] != (MEDICAL_CATEGORY,)
+            or linked - disciplines
+            or entry.values[DURATION] is not None
+        ):
+            raise InvalidDataset("Invalid medical appointment template.")
+        if not is_medical and linked & disciplines:
+            raise InvalidDataset("Nonmedical templates cannot link medical specialties.")
     return dataset

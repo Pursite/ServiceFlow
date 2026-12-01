@@ -376,42 +376,16 @@ a:hover { color: var(--accent); }
 
 .phone-frame { padding-inline-start: 0; }
 .calling-code {
-  position: relative;
   display: flex;
   align-self: stretch;
   align-items: center;
   gap: .45rem;
-  padding-inline: .7rem 2rem;
+  padding-inline: .7rem;
   color: #354437;
   border-inline-end: 1px solid var(--border);
   font-size: .91rem;
   font-weight: 750;
 }
-.calling-code::after {
-  content: '';
-  position: absolute;
-  inset-inline-end: .8rem;
-  inset-block-start: calc(50% - .25rem);
-  block-size: .42rem;
-  inline-size: .42rem;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-  pointer-events: none;
-}
-.calling-code select {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-.calling-code:has(select:focus-visible) {
-  outline: 2px solid var(--forest);
-  outline-offset: -3px;
-  border-radius: .65rem;
-}
-
 .form-actions {
   gap: .65rem;
   margin-block-start: .22rem;

@@ -7,7 +7,7 @@ const root = '/api/v1/tenants/'
 const tenant = {
   id: 'biz', name: 'Example salon', role: 'OWNER', status: 'DRAFT', mode: 'TEAM', membership_id: 'member',
   revision: 8, description: 'A business description', location: null, category_slug: 'salon',
-  contact_phone: '+12025550100', public_email: '', website: '', social_links: [], moderation_note: '',
+  contact_phone: '+989120000100', public_email: '', website: '', social_links: [], moderation_note: '',
   capabilities: ['edit_profile', 'edit_identity', 'list_team', 'invite_employees', 'invite_managers', 'manage_provider'],
   registration_completed_at: null,
 }
@@ -57,6 +57,35 @@ describe('tenant workspace', () => {
       method: 'POST', headers: expect.objectContaining({ 'If-Match': '"8"', 'X-CSRFToken': 'masked-test-csrf' }),
     })))
     expect(fetch.mock.calls.some(([path, init]) => path.endsWith('/invitations/') && init?.method === 'POST')).toBe(false)
+  })
+
+  it('submits only medical specialties compatible with the selected business type', async () => {
+    const categories = [{ slug: 'salon', display_name: 'Salon' }, { slug: 'medical-dental', display_name: 'Medical & Dental' }]
+    const fetch = open('/app/businesses/biz', endpoints({
+      '/api/v1/catalog/business-categories/?lang=en': categories,
+      '/api/v1/catalog/professions/?business_category=medical-dental&lang=en': [
+        { slug: 'physiotherapy', display_name: 'Physiotherapy', medical_discipline: 'ALLIED' },
+        { slug: 'dermatology', display_name: 'Dermatology', medical_discipline: 'MEDICAL' },
+        { slug: 'orthodontics', display_name: 'Orthodontics', medical_discipline: 'DENTAL' },
+      ],
+    }), (path, init) => path === root + 'biz/profile/' && init?.method === 'PATCH' ? reply(tenant) : undefined)
+    await screen.findByRole('option', { name: 'Medical & Dental' })
+    fireEvent.change(screen.getByLabelText('Business category'), { target: { value: 'medical-dental' } })
+    fireEvent.change(screen.getByLabelText('Medical business type'), { target: { value: 'MEDICAL_CLINIC' } })
+    const dermatology = await screen.findByRole<HTMLOptionElement>('option', { name: 'Dermatology' })
+    const physiotherapy = screen.getByRole<HTMLOptionElement>('option', { name: 'Physiotherapy' })
+    expect(screen.queryByRole('option', { name: 'Orthodontics' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save business details' })).toBeDisabled()
+    dermatology.selected = true
+    physiotherapy.selected = true
+    fireEvent.change(screen.getByRole('listbox', { name: 'Specialties' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save business details' }))
+    await waitFor(() => expect(fetch.mock.calls.some(([path]) => path === root + 'biz/profile/')).toBe(true))
+    const options = fetch.mock.calls.find(([path]) => path === root + 'biz/profile/')?.[1]
+    expect(JSON.parse(String(options?.body))).toMatchObject({
+      category_slug: 'medical-dental', medical_business_type: 'MEDICAL_CLINIC',
+      medical_specialty_slugs: ['physiotherapy', 'dermatology'],
+    })
   })
 
   it('keeps an enabled provider toggle checked after a booking conflict', async () => {
@@ -130,15 +159,11 @@ describe('tenant workspace', () => {
 })
 
 const catalog = root + 'biz/catalog/'
-const currencyConfig = {
-  currency: { code: 'EUR', minor_units: 2 }, locked: false, revision: 8,
-  supported_currencies: [{ code: 'EUR', minor_units: 2 }],
-}
 const ownedOffering = {
   id: 'offering', service_id: 'service', provider_id: 'member', template_slug: null,
   provider_display_name: '', provider_membership_status: 'ACTIVE',
   definition_kind: 'CUSTOM', name: 'Detailed haircut', description: '',
-  price_amount: '20.00', currency: 'EUR', duration_minutes: 30,
+  price_tomans: '20', price_unit: 'TOMAN', duration_minutes: 30,
   buffer_before_minutes: 0, buffer_after_minutes: 5, is_active: true,
   revision: '2', base_text: { name: 'Detailed haircut', name_fa: '', description: '', description_fa: '' },
   overrides: { name: null, name_fa: null, description: null, description_fa: null },
@@ -148,9 +173,8 @@ function servicesEndpoints(extra: Record<string, unknown> = {}) {
   return endpoints({
     [root + 'biz/']: {
       ...tenant, capabilities: [...tenant.capabilities, 'configure_services', 'view_provider_offerings',
-        'override_provider_terms', 'manage_service_currency'],
+        'override_provider_terms'],
     },
-    [catalog + 'currency/']: currencyConfig,
     [catalog + 'me/offerings/']: { results: [], next: null },
     [catalog + 'me/templates/?search=&scope=recommended&lang=en']: { results: [], next: null },
     [catalog + 'me/templates/?search=&scope=all&lang=en']: { results: [
@@ -168,7 +192,7 @@ describe('provider services', () => {
     fireEvent.change(screen.getByLabelText('Template scope'), { target: { value: 'all' } })
     fireEvent.click(await screen.findByRole('button', { name: "Men's Haircut" }))
     expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(35)
-    expect(screen.getByLabelText('Price (EUR)')).toHaveValue('')
+    expect(screen.getByLabelText('Price (toman)')).toHaveValue('')
   })
 
   it('reuses the same CSRF-protected creation key when a response is lost', async () => {
@@ -186,7 +210,7 @@ describe('provider services', () => {
     expect(await screen.findByText(/Your provider eligibility is disabled/)).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Add custom service' }))
     fireEvent.change(screen.getByLabelText('Service name'), { target: { value: 'Detailed haircut' } })
-    fireEvent.change(screen.getByLabelText('Price (EUR)'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Price (toman)'), { target: { value: '۰' } })
     fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '30' } })
     fireEvent.change(screen.getByLabelText('Recovery (minutes)'), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save new offering' }))
@@ -199,12 +223,12 @@ describe('provider services', () => {
     expect(writes[0][1]?.headers).toEqual(expect.objectContaining({
       'Idempotency-Key': expect.any(String), 'X-CSRFToken': 'masked-test-csrf',
     }))
-    expect(JSON.parse(String(writes[1][1]?.body))).toMatchObject({ price_amount: '0', buffer_after_minutes: 5 })
+    expect(JSON.parse(String(writes[1][1]?.body))).toMatchObject({ price_tomans: '0', price_unit: 'TOMAN', buffer_after_minutes: 5 })
   })
 
   it('preserves unsaved input after stale revision and leaves unrelated terms out of the retry', async () => {
     const detail = catalog + 'me/offerings/offering/'
-    const fresh = { ...ownedOffering, price_amount: '25.00', revision: '3' }
+    const fresh = { ...ownedOffering, price_tomans: '25', revision: '3' }
     const responses = servicesEndpoints({
       [catalog + 'me/offerings/']: { results: [ownedOffering], next: null },
       [detail]: fresh,
@@ -223,7 +247,7 @@ describe('provider services', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Load latest values' }))
     expect(await screen.findByText(/Your unsaved inputs/)).toBeInTheDocument()
     expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(45)
-    expect(screen.getByLabelText('Price (EUR)')).toHaveValue('25.00')
+    expect(screen.getByLabelText('Price (toman)')).toHaveValue('25')
     fireEvent.click(screen.getByRole('button', { name: 'Save offering' }))
     expect(await screen.findByText('Changes saved.')).toBeInTheDocument()
     const writes = fetch.mock.calls.filter(([path, init]) => path === detail && init?.method === 'PATCH')
@@ -252,7 +276,7 @@ describe('provider services', () => {
     }), (path, init) => path === endpoint && init?.method === 'PATCH'
       ? reply({ ...employeeOffering, duration_minutes: 50, revision: '3' }) : undefined)
     fireEvent.click(await screen.findByRole('button', { name: 'Provider Services' }))
-    expect(await screen.findByRole('button', { name: 'Set currency' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set currency' })).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Edit price or duration for Detailed haircut' }))
     expect(await screen.findByLabelText('Duration (minutes)')).toHaveValue(30)
     expect(screen.queryByLabelText('Recovery (minutes)')).not.toBeInTheDocument()
@@ -274,16 +298,16 @@ describe('provider services', () => {
       ], next: null },
       [prefix + 'provider-a/services/?lang=en']: { results: [ownedOffering], next: null },
       [prefix + 'provider-b/services/?lang=en']: { results: [
-        { ...ownedOffering, id: 'offering-b', price_amount: '30.00', duration_minutes: 40 },
+        { ...ownedOffering, id: 'offering-b', price_tomans: '30', duration_minutes: 40 },
       ], next: null },
     }), () => undefined)
     const first = await screen.findByRole('button', { name: 'Provider A' })
     expect(fetch.mock.calls.some(([path]) => path.includes('/services/'))).toBe(false)
     fireEvent.click(first)
-    expect(await screen.findByText('20.00 EUR · 30 min')).toBeInTheDocument()
+    expect(await screen.findByText('20 toman · 30 min')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Provider B' }))
-    expect(await screen.findByText('30.00 EUR · 40 min')).toBeInTheDocument()
-    expect(screen.queryByText('20.00 EUR · 30 min')).not.toBeInTheDocument()
+    expect(await screen.findByText('30 toman · 40 min')).toBeInTheDocument()
+    expect(screen.queryByText('20 toman · 30 min')).not.toBeInTheDocument()
   })
 })
 
@@ -322,7 +346,7 @@ describe('localized workspaces', () => {
       return undefined
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Team and invitations' }))
-    fireEvent.change(screen.getByLabelText('Employee phone numbers'), { target: { value: '+12025550123' } })
+    fireEvent.change(screen.getByLabelText('Employee phone numbers'), { target: { value: '+989120000123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save invitations' }))
     await screen.findByRole('alert')
     fireEvent.click(screen.getByLabelText('Language · English'))

@@ -14,12 +14,14 @@ def business_categories(search=""):
     return active_entries(BusinessCategory, search)
 
 
-def professions(search="", business_category=None):
+def professions(search="", business_category=None, medical_discipline=None):
     entries = active_entries(Profession, search)
     if business_category is not None:
         entries = entries.filter(
             business_categories__slug=business_category, business_categories__is_active=True
         )
+    if medical_discipline is not None:
+        entries = entries.filter(medical_discipline=medical_discipline)
     return entries
 
 

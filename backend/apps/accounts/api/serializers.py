@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError
 from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 
-from ..identity import normalize_email_address, normalize_phone_number
+from ..identity import iran_mobile, normalize_email_address
 from ..models import PUBLIC_REAUTH_PURPOSES, ProofPurpose
 
 
@@ -43,10 +43,10 @@ class Phone(Text):
 
     def to_internal_value(self, data):
         try:
-            return normalize_phone_number(super().to_internal_value(data))
+            return iran_mobile(super().to_internal_value(data))
         except ValidationError:
             raise serializers.ValidationError(
-                "Enter a valid phone number.", code="invalid_phone"
+                "Enter a valid Iranian mobile number.", code="invalid_phone"
             ) from None
 
 

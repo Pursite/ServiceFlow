@@ -33,7 +33,7 @@ def test_profile_flags_do_not_use_administrative_status():
     user = User(
         first_name="Ada",
         last_name="Lovelace",
-        phone_number="+12025550123",
+        phone_number="+989120000123",
         phone_verified_at=timezone.now(),
         is_active=False,
     )
@@ -45,11 +45,11 @@ def test_profile_flags_do_not_use_administrative_status():
 
 def test_passwordless_public_account_builder():
     user = User.objects._build_public_user(
-        phone_number="+1 202 555 0123", phone_verified_at=timezone.now()
+        phone_number="۰۹۱۲ ۰۰۰ ۰۱۲۳", phone_verified_at=timezone.now()
     )
     assert user.username.startswith("sf-")
     assert user.email is None
-    assert user.phone_number == "+12025550123"
+    assert user.phone_number == "+989120000123"
     assert not user.has_usable_password()
 
 
@@ -71,3 +71,20 @@ def test_hash_includes_the_account_security_version():
     before = user._get_session_auth_hash(secret="synthetic-fallback")
     user.security_version += 1
     assert user._get_session_auth_hash(secret="synthetic-fallback") != before
+
+
+def test_iranian_market_phone_input_and_capabilities():
+    from apps.common.contacts import iran_business_contact, iran_mobile
+
+    for raw in ("09120000123", "۰۹۱۲ (۰۰۰) ۰۱۲۳", "٠٠٩٨٩١٢٠٠٠٠١٢٣", "+98 912-000-0123"):
+        assert iran_mobile(raw) == "+989120000123"
+    assert iran_business_contact("۰۲۱ ۲۲۲۲ ۰۰۰۰") == "+982122220000"
+    for unsupported in (
+        "+982122220000",
+        "+12025550123",
+        "009120000123",
+        "+9809120000123",
+        "09120000123 x5",
+    ):
+        with pytest.raises(ValidationError):
+            iran_mobile(unsupported)

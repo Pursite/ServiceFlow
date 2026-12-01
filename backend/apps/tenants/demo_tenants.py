@@ -72,7 +72,7 @@ def connected_identity():
 def prepare(rows):
     if set(DEMO_IDS.values()) != {row["key"] for row in rows} or len(rows) != len(DEMO_IDS):
         raise CommandError("The demo manifest must contain exactly the reserved keys.")
-    for index, row in enumerate(rows):
+    for row in rows:
         if row["cover"] != f"{row['key']}.webp":
             raise CommandError("Unexpected demo cover.")
         if not BusinessCategory.objects.filter(slug=row["category"], is_active=True).exists():
@@ -90,7 +90,6 @@ def prepare(rows):
                 "name": row["name"],
                 "description": row["description"],
                 "category_slug": row["category"],
-                "contact_phone": f"+120255501{index:02d}",
             },
         )
         location = validated(
@@ -163,7 +162,11 @@ def prepare_existing(owner, existing, issued):
     for row, *_ in issued if existing else ():
         tenant = existing[demo_id(row["key"])]
         _, _, offering = verified_records(owner, tenant)
-        audit = tenant.audit_events.filter(event_type="demo_provisioned").first()
+        audit = (
+            tenant.audit_events.filter(event_type__in=("demo_provisioned", "demo_market_refreshed"))
+            .order_by("-created_at", "-pk")
+            .first()
+        )
         if not audit or audit.metadata != {
             "manifest": fingerprint(row),
             "revision": tenant.revision,
@@ -183,7 +186,6 @@ def create_demo(owner, reviewer, row, profile_data, address, offering_data):
         tenant, owner, validated(serializers.LegalDetailsInput, {"legal_type": "NATURAL_PERSON"})
     )
     services.registration(tenant, owner, "complete")
-    offerings.set_currency(tenant, owner, offering_data["currency"])
     services.set_provider_eligibility(tenant, member, member, profile, True)
     offering, _ = offerings.create_locked(
         tenant,

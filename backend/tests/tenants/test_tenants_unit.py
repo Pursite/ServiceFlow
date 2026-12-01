@@ -57,8 +57,8 @@ def test_invitation_batch_rejects_canonical_duplicates():
     serializer = forms.InvitationBatch(
         data={
             "items": [
-                {"phone": "+1 202 555 0100", "role": "MANAGER"},
-                {"phone": "+12025550100", "role": "EMPLOYEE"},
+                {"phone": "+98 912 000 0100", "role": "MANAGER"},
+                {"phone": "+989120000100", "role": "EMPLOYEE"},
             ]
         }
     )
@@ -123,7 +123,7 @@ def test_invitation_messages_use_sealed_metadata_without_an_otp(locale, template
         expires_at=timezone.now() + timedelta(minutes=10),
     )
     context = InvitationMessageContext("https://service.example/app/invitations")
-    message = _build_message(delivery, "+12025550100", context)
+    message = _build_message(delivery, "+989120000100", context)
     assert context.landing_url in message.text
     keyring = {"unit": b"U" * 32}
     envelope = encrypt_payload(delivery, transport_payload(message), keys=keyring, key_id="unit")
@@ -140,7 +140,7 @@ def test_invitation_context_cannot_be_used_for_otp_or_without_guard():
     fields = {
         "channel": "sms",
         "locale": "en",
-        "recipient": "+12025550100",
+        "recipient": "+989120000100",
         "expires_at": timezone.now() + timedelta(minutes=10),
     }
     context = InvitationMessageContext("https://service.example/signup")
@@ -210,7 +210,7 @@ def test_invitation_worker_checks_guard_before_persisting_a_start(
     monkeypatch.setattr(worker.transaction, "atomic", nullcontext)
     monkeypatch.setattr(worker, "_claim", lambda identifier: delivery)
     monkeypatch.setattr(
-        worker, "decrypt_message", lambda row, keys: SimpleNamespace(destination="+12025550100")
+        worker, "decrypt_message", lambda row, keys: SimpleNamespace(destination="+989120000100")
     )
     monkeypatch.setattr(
         worker, "_mark_started", lambda *args: pytest.fail("The guard must block submission.")

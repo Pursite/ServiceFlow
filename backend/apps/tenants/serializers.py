@@ -6,12 +6,18 @@ from rest_framework import serializers
 
 from apps.accounts.api.serializers import StrictInput, Text
 from apps.catalog.models import SLUG_PATTERN
-from apps.common.contacts import normalize_phone_number
+from apps.common.contacts import iran_business_contact, iran_mobile
 from apps.common.iran_identifiers import canonical_digits
-from apps.locations.models import validate_timezone
 from apps.locations.selectors import IRAN
 
-from .models import DeliveryStatus, InvitationStatus, Mode, Role, TenantLegalDetails
+from .models import (
+    DeliveryStatus,
+    InvitationStatus,
+    MedicalBusinessType,
+    Mode,
+    Role,
+    TenantLegalDetails,
+)
 
 
 class Empty(StrictInput):
@@ -20,12 +26,13 @@ class Empty(StrictInput):
 
 class Phone(Text):
     def __init__(self, **kwargs):
+        self.normalize = kwargs.pop("normalize", iran_mobile)
         super().__init__(max_length=64, **kwargs)
 
     def to_internal_value(self, data):
         value = super().to_internal_value(data)
         try:
-            return normalize_phone_number(value)
+            return self.normalize(value)
         except ValidationError:
             self.fail("invalid")
 
@@ -39,11 +46,28 @@ class Link(serializers.URLField):
         return result
 
 
+class MedicalSpecialtySlugs(serializers.ListField):
+    def __init__(self, **kwargs):
+        super().__init__(
+            child=serializers.RegexField(SLUG_PATTERN, max_length=80), max_length=100, **kwargs
+        )
+
+    def to_internal_value(self, data):
+        values = super().to_internal_value(data)
+        if len(set(values)) != len(values):
+            raise serializers.ValidationError("Supply each specialty once.", code="duplicate")
+        return values
+
+
 class ProfileInput(StrictInput):
     name = Text(max_length=160, required=False)
     category_slug = serializers.RegexField(SLUG_PATTERN, max_length=80, required=False)
+    medical_business_type = serializers.ChoiceField(
+        choices=MedicalBusinessType.values, allow_null=True, required=False
+    )
+    medical_specialty_slugs = MedicalSpecialtySlugs(required=False)
     description = Text(max_length=4000, required=False)
-    contact_phone = Phone(required=False)
+    contact_phone = Phone(required=False, normalize=iran_business_contact)
     public_email = serializers.EmailField(required=False, allow_blank=True)
     website = Link(max_length=500, required=False, allow_blank=True)
     social_links = serializers.ListField(child=Link(max_length=500), max_length=10, required=False)
@@ -139,15 +163,6 @@ class LegalDetailsOutput(serializers.Serializer):
     legal_entity_id = serializers.CharField(allow_blank=True)
 
 
-class TimezoneInput(StrictInput):
-    operational_timezone = Text(max_length=64, allow_null=True)
-
-    def validate_operational_timezone(self, value):
-        if value is not None:
-            validate_timezone(value)
-        return value
-
-
 class StaffInput(StrictInput):
     display_name = Text(max_length=120, required=False, allow_blank=True)
     biography = Text(max_length=1000, required=False, allow_blank=True)
@@ -237,7 +252,6 @@ class LocationOutput(serializers.Serializer):
 
 class SettingsOutput(serializers.Serializer):
     operational_timezone = serializers.CharField(allow_null=True)
-    timezone_source = serializers.CharField(allow_null=True)
 
 
 class PrivateLocationOutput(LocationOutput, SettingsOutput):
@@ -255,6 +269,11 @@ class TenantDetail(WorkspaceSummary, ContactProfile):
     revision = serializers.IntegerField()
     registration_completed_at = serializers.DateTimeField(allow_null=True)
     capabilities = serializers.ListField(child=serializers.CharField())
+
+    medical_business_type = serializers.ChoiceField(
+        choices=MedicalBusinessType.values, allow_null=True
+    )
+    medical_specialty_slugs = serializers.ListField(child=serializers.CharField())
 
 
 class ProgressOutput(serializers.Serializer):

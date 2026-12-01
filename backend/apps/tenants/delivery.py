@@ -10,6 +10,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.security.redemption import lock_phone_ownership, phone_revision
 from apps.accounts.security.repository import SecurityUnavailable
+from apps.common.contacts import is_iran_mobile
 from apps.notifications.adapters import ProviderUnavailable
 from apps.notifications.contracts import (
     DeliveryGuardRequest,
@@ -114,6 +115,7 @@ def invitation_guard(invitation, digest, phone):
         or invitation.status != InvitationStatus.PENDING
         or invitation.expires_at <= timezone.now()
         or invitation.destination_phone != phone
+        or not is_iran_mobile(phone)
         or not inviter_allows(invitation.inviter, invitation.requested_role)
     ):
         return GuardDecision.CANCEL, False

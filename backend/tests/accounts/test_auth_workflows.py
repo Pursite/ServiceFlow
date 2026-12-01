@@ -17,7 +17,7 @@ from django.utils import timezone
 pytestmark = [pytest.mark.postgresql, pytest.mark.redis]
 PASSWORD = "Candle-Forest-Harbor-197!"
 NEW_PASSWORD = "Fresh-Maple-Canyon-203!"
-PHONE = "+12025550123"
+PHONE = "+989120000123"
 EMAIL = "serviceflow-auth-test@example.invalid"
 
 
@@ -492,11 +492,11 @@ def test_phone_attachment_and_replacement_cannot_reuse_reauthentication(workflow
     assert browser.get("me").json()["phone_number"] is None
     assert browser.post("me/phone/verify", phone_number=PHONE, **attachment).status_code == 200
     browser.bootstrap()
-    replacement = "+12025550124"
+    replacement = "+989120000124"
     stale = browser.post("me/phone/start", phone_number=replacement, proof=proof)
     assert stale.json()["error"]["code"] == "invalid_proof"
     # Use a different target outside the stale attempt's cooldown window.
-    replacement = "+12025550125"
+    replacement = "+989120000125"
     changed = browser.code(
         browser.post("me/phone/start", phone_number=replacement, proof=password_proof())
     )

@@ -5,7 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from .identity import normalize_email_address, normalize_phone_number
+from .identity import iran_mobile, normalize_email_address
 
 
 class UserManager(DjangoUserManager):
@@ -69,7 +69,7 @@ class UserManager(DjangoUserManager):
             password,
             email_verified_at=email_verified_at,
             email_confirmation_expires_at=email_confirmation_expires_at,
-            phone_number=normalize_phone_number(phone_number) if phone_number is not None else None,
+            phone_number=iran_mobile(phone_number) if phone_number is not None else None,
             phone_verified_at=phone_verified_at,
             **extra_fields,
         )

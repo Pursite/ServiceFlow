@@ -21,11 +21,11 @@ Paged results use an opaque `cursor`, 25 items, and `results`, `next`, and
 | GET `me/workspaces/` | Cursor. Accessible workspace summaries. |
 | POST `drafts/` | Empty object, key. Tenant detail with owner membership and revision. |
 | GET `{t}/` and `{t}/onboarding/` | Workspace detail or missing fields, completion and submission status. |
-| PATCH `{t}/profile/` | Revision. Name, category slug, description, public phone, optional email, website and social links. Returns workspace. |
+| PATCH `{t}/profile/` | Revision. Name, category slug, description, Iranian mobile or fixed-line contact phone, optional email, website and social links. Returns workspace. |
 | PUT `{t}/mode/` | Revision, `mode` of `SOLO` or `TEAM`. Returns workspace. |
 | GET, PUT `{t}/location/` | PUT requires revision, `region_id`, `city_id`, `address`, `postal_code`, and boolean `has_building_number`. Optional `country_code=IR`, `floor`, `unit`, and `address_detail`. Require `building_number` when the choice is true. |
 | GET, PUT `{t}/legal-details/` | Owner only. PUT requires revision and `legal_type` (`NATURAL_PERSON` or `LEGAL_ENTITY`). Optional `license_number`. Require an eleven-digit `legal_entity_id` for legal entities. |
-| GET, PUT `{t}/settings/` | Operational timezone and source. PUT requires revision and IANA timezone or null to reset. |
+| GET `{t}/settings/` | Fixed operational timezone (`Asia/Tehran`) when an address exists. |
 | POST `{t}/registration/complete/`, `{t}/moderation/submit/`, `{t}/archive/` | Empty object, revision. Updated workspace. |
 | GET `{t}/members/`, `{t}/members/{m}/` | Member list (cursor, role, status) or member record. |
 | PATCH `{t}/members/{m}/professional-profile/` | Display name and biography. Returns member record. |
@@ -33,7 +33,7 @@ Paged results use an opaque `cursor`, 25 items, and `results`, `next`, and
 | PUT `{t}/members/{m}/role/` | `MANAGER` or `EMPLOYEE`. Returns member record. |
 | PUT `{t}/members/{m}/provider-eligibility/` | Boolean `enabled`. Returns member record. |
 | POST `{t}/members/{m}/deactivate/`, `{t}/members/me/leave/` | Empty object. Member record or 204 on departure. |
-| GET, POST `{t}/invitations/` | GET cursor, role and status. POST key and `items` array of 1–20 objects with `phone`, `role`, and optional `locale`. Returns redacted managed invitations. |
+| GET, POST `{t}/invitations/` | GET cursor, role and status. POST key and `items` array of 1–20 objects with Iranian mobile `phone`, `role`, and optional `locale`. Returns redacted managed invitations. |
 | POST `{t}/invitations/{i}/revoke/`, `{t}/invitations/{i}/resend/` | Empty object, key for resend. Returns current managed invitation. |
 | GET `me/invitations/` | Cursor. Personal invitations for the currently verified phone. |
 | POST `me/invitations/{i}/accept/`, `me/invitations/{i}/decline/` | Empty object. Accepted membership or 204. |
@@ -68,6 +68,16 @@ gate returns `provider_booking_check_unavailable` if an installed Booking
 domain lacks the integration. Expected external delivery problems do not
 fail a persisted invitation. [Authority and lifecycle](../architecture/tenants.md)
 
+## Medical registration
+
+Owners select `medical-dental` with `medical_business_type` and
+`medical_specialty_slugs` in the revisioned profile PATCH. Workspace and
+onboarding responses show the saved selections and missing prerequisites.
+Medical assignments use the existing owner-only staff professions route.
+Customer visibility and invitation eligibility follow the same publication
+gate. Medical approval is available only in explicitly configured local
+development and isolated tests.
+
 ## Public provider service menu
 
 - Anonymous `GET /api/v1/tenants/public/{tenant_id}/providers/` returns provider
@@ -76,7 +86,7 @@ fail a persisted invitation. [Authority and lifecycle](../architecture/tenants.m
   uses a localized generic label and a short public reference.
 - Anonymous `GET /api/v1/tenants/public/{tenant_id}/providers/{provider_id}/services/`
   returns the selected provider's offering IDs, service IDs, localized names
-  and descriptions, decimal-string prices, currency, duration in minutes and
+  and descriptions, `price_tomans` as an integer string, `price_unit: "TOMAN"`, duration in minutes and
   string `configuration_revision`. Preparation and recovery are private
   operational metadata.
 

@@ -231,16 +231,16 @@ def test_catalog_admin_creates_edits_and_retires_only_with_permissions(model, en
 def test_bundled_seed_preserves_ids_links_activation_and_manual_records():
     output = StringIO()
     call_command("seed_catalog", stdout=output)
-    assert "service_templates: 94 created, 0 unchanged" in output.getvalue()
+    assert "service_templates: 108 created, 0 unchanged" in output.getvalue()
     assert (
         BusinessCategory.objects.count(),
         Profession.objects.count(),
         ServiceTemplate.objects.count(),
-    ) == (8, 12, 94)
+    ) == (9, 67, 108)
     for model, field, count in (
-        (BusinessCategory, "professions", 19),
-        (ServiceTemplate, "business_categories", 104),
-        (ServiceTemplate, "professions", 99),
+        (BusinessCategory, "professions", 74),
+        (ServiceTemplate, "business_categories", 118),
+        (ServiceTemplate, "professions", 327),
     ):
         assert model._meta.get_field(field).remote_field.through.objects.count() == count
     with connection.cursor() as cursor:
@@ -252,7 +252,7 @@ def test_bundled_seed_preserves_ids_links_activation_and_manual_records():
     template.professions.add(manual)
     output = StringIO()
     call_command("seed_catalog", stdout=output)
-    assert "service_templates: 0 created, 94 unchanged" in output.getvalue()
+    assert "service_templates: 0 created, 108 unchanged" in output.getvalue()
     assert "service_templates.professions: 0 links created" in output.getvalue()
     assert "0 catalog conflicts" in output.getvalue()
     template.refresh_from_db()

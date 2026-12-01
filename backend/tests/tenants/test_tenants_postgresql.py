@@ -95,7 +95,7 @@ def prepare_business(client, geography, *, mode="TEAM", legal_details=None):
             "name": "An example business",
             "category_slug": category.slug,
             "description": "An independent personal-service business.",
-            "contact_phone": "+12025550113",
+            "contact_phone": "+989120000113",
         },
         etag=etag,
     )
@@ -267,7 +267,7 @@ def test_team_invitations_are_durable_and_accept_only_with_verified_recipient(ge
     owner = public_session(account())
     business, _ = setup_business(owner, geography)
     tenant = business["id"]
-    phone, second = "+12025550120", "+12025550121"
+    phone, second = "+989120000120", "+989120000121"
     first_user = account(phone)
     pending = write(
         owner,
@@ -312,7 +312,7 @@ def test_team_invitations_are_durable_and_accept_only_with_verified_recipient(ge
         advance_phone_revision(digest)
     assert accept(public_session(claimant), another["id"]).status_code == 200
     assert Membership.objects.filter(tenant_id=tenant, role=Role.MANAGER).count() == 2
-    assert invite(recipient, tenant, "+12025550122", "MANAGER").status_code == 403
+    assert invite(recipient, tenant, "+989120000122", "MANAGER").status_code == 403
     assert (
         write(
             recipient,
@@ -334,7 +334,7 @@ def test_resend_does_not_lose_intent_when_provider_is_unavailable(geography, set
     settings.NOTIFICATIONS_DISPATCH_ENABLED = True
     client = public_session(account())
     item, _ = setup_business(client, geography)
-    response = invite(client, item["id"], "+12025550123", "EMPLOYEE")
+    response = invite(client, item["id"], "+989120000123", "EMPLOYEE")
     assert response.status_code == 201, response.content
     invitation = Invitation.objects.get(pk=response.json()[0]["id"])
     intent = invitation.delivery_intents.get()
@@ -396,7 +396,7 @@ def test_private_gallery_does_not_expose_draft_or_foreign_objects(geography, set
 def test_deactivated_member_reuses_staff_only_after_fresh_consent(geography, settings):
     settings.PHONE_OWNERSHIP_HMAC_KEY = b"T" * 32
     owner = public_session(account())
-    phone = "+12025550140"
+    phone = "+989120000140"
     recipient = public_session(account(phone))
     item, _ = setup_business(owner, geography)
     tenant = item["id"]
@@ -423,7 +423,7 @@ def test_deactivated_member_reuses_staff_only_after_fresh_consent(geography, set
 def test_phone_revision_change_blocks_old_invitation_even_for_same_account(geography, settings):
     settings.PHONE_OWNERSHIP_HMAC_KEY = b"T" * 32
     owner = public_session(account())
-    number = "+12025550141"
+    number = "+989120000141"
     recipient = public_session(account(number))
     item, _ = setup_business(owner, geography)
     invitation = invite(owner, item["id"], number, "EMPLOYEE").json()[0]
@@ -472,7 +472,7 @@ def test_prepared_invitation_is_private_and_has_no_outbox(geography, invitation_
     owner = public_session(account())
     item, etag = setup_business(owner, geography)
     tenant_id = item["id"]
-    phone = "+12025550154"
+    phone = "+989120000154"
     recipient = account(phone)
     browser = public_session(recipient)
     if status == TenantStatus.PENDING_REVIEW:
@@ -515,7 +515,7 @@ def test_materialized_invitation_uses_existing_sealed_outbox_and_revocation_guar
 
     client = public_session(account())
     item, _ = setup_business(client, geography)
-    phone = "+12025550155"
+    phone = "+989120000155"
     response = invite(client, item["id"], phone, "EMPLOYEE")
     invitation = Invitation.objects.get(pk=response.json()[0]["id"])
     intent = invitation.delivery_intents.get()
@@ -547,12 +547,12 @@ def test_withdrawal_and_reapproval_reuse_pending_invitation_with_a_fresh_round(
     owner = public_session(account())
     item, _ = setup_business(owner, geography)
     tenant_id = item["id"]
-    phone = "+12025550156"
+    phone = "+989120000156"
     recipient = public_session(account(phone))
     pending = invite(owner, tenant_id, phone, Role.EMPLOYEE).json()[0]
     identifier = pending["id"]
     expires_at = pending["expires_at"]
-    first_member_phone = "+12025550157"
+    first_member_phone = "+989120000157"
     member = public_session(account(first_member_phone))
     first = invite(owner, tenant_id, first_member_phone, Role.MANAGER).json()[0]
     tenant = review(owner, tenant_id)
@@ -639,7 +639,7 @@ def test_expired_or_revoked_prepared_invitations_never_activate(geography, invit
     owner = public_session(account())
     item, _ = setup_business(owner, geography)
     tenant_id = item["id"]
-    phones = ["+12025550158", "+12025550159"]
+    phones = ["+989120000158", "+989120000159"]
     recipients = [public_session(account(phone)) for phone in phones]
     expired, revoked = [
         invite(owner, tenant_id, phone, Role.EMPLOYEE).json()[0]["id"] for phone in phones

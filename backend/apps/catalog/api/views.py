@@ -18,6 +18,7 @@ from .serializers import (
     CatalogEntryResponse,
     CategoryQuery,
     ProfessionQuery,
+    ProfessionResponse,
     ServiceTemplateResponse,
     TemplateQuery,
 )
@@ -79,9 +80,11 @@ class BusinessCategoryList(CatalogList):
 
 
 class ProfessionList(CatalogList):
+    serializer_class = ProfessionResponse
+
     @extend_schema(
         parameters=[ProfessionQuery],
-        responses={200: CatalogEntryResponse(many=True), **CATALOG_ERRORS},
+        responses={200: ProfessionResponse(many=True), **CATALOG_ERRORS},
     )
     def get(self, request):
         return self.catalog_response(request, ProfessionQuery, selectors.professions)

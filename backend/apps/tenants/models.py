@@ -5,9 +5,12 @@ from django.core.validators import MaxLengthValidator
 from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
-from apps.common.contacts import E164_PATTERN
-from apps.locations.models import validate_timezone
+from apps.common.contacts import IRAN_CONTACT_PATTERN, IRAN_MOBILE_PATTERN
+from apps.locations.selectors import IRAN_TIMEZONE
+
+from .demo_ids import DEMO_IDS
 
 USER = settings.AUTH_USER_MODEL
 PROTECT = models.PROTECT
@@ -37,10 +40,22 @@ class TenantStatus(models.TextChoices):
     ARCHIVED = "ARCHIVED", "Archived"
 
 
+class MedicalBusinessType(models.TextChoices):
+    MEDICAL_PRACTICE = "MEDICAL_PRACTICE", _("Medical practice")
+    MEDICAL_CLINIC = "MEDICAL_CLINIC", _("Medical clinic")
+    DENTAL_PRACTICE = "DENTAL_PRACTICE", _("Dental practice")
+    DENTAL_CLINIC = "DENTAL_CLINIC", _("Dental clinic")
+    ALLIED_HEALTH_PRACTICE = "ALLIED_HEALTH_PRACTICE", _("Allied health practice")
+    ALLIED_HEALTH_CENTER = "ALLIED_HEALTH_CENTER", _("Allied health center")
+
+
 class Tenant(Record):
     name = models.CharField(max_length=160, blank=True, default="")
     category = models.ForeignKey(
         "catalog.BusinessCategory", on_delete=PROTECT, null=True, blank=True
+    )
+    medical_business_type = models.CharField(
+        max_length=24, choices=MedicalBusinessType, null=True, blank=True
     )
     description = models.TextField(blank=True, default="", validators=[MaxLengthValidator(4000)])
     contact_phone = models.CharField(max_length=16, blank=True, default="")
@@ -54,28 +69,15 @@ class Tenant(Record):
     moderation_code = models.CharField(max_length=32, blank=True, default="")
     moderation_note = models.CharField(max_length=500, blank=True, default="")
     revision = models.PositiveBigIntegerField(default=1)
-    service_currency_code = models.CharField(
-        max_length=3, db_collation="C", null=True, blank=True, default=None
-    )
-    service_currency_minor_units = models.PositiveSmallIntegerField(
-        null=True, blank=True, default=None
-    )
 
     class Meta:
         permissions = [("moderate_tenant", "Can moderate tenant publication")]
         indexes = [models.Index(fields=["status", "status_changed_at"], name="tenants_review_idx")]
         constraints = [
             models.CheckConstraint(
-                condition=Q(
-                    service_currency_code__isnull=True, service_currency_minor_units__isnull=True
-                )
-                | Q(
-                    service_currency_code__isnull=False,
-                    service_currency_minor_units__isnull=False,
-                    service_currency_code__regex=r"\A[A-Z]{3}\Z",
-                    service_currency_minor_units__in=(0, 2, 3),
-                ),
-                name="tenant_service_currency_ck",
+                condition=Q(medical_business_type__isnull=True)
+                | Q(medical_business_type__in=MedicalBusinessType.values),
+                name="tenant_medical_business_type_ck",
             ),
             models.CheckConstraint(
                 condition=Q(status__in=TenantStatus.values, revision__gte=1),
@@ -83,6 +85,10 @@ class Tenant(Record):
             ),
             models.CheckConstraint(
                 condition=Q(mode__isnull=True) | Q(mode__in=Mode.values), name="tenants_mode_ck"
+            ),
+            models.CheckConstraint(
+                condition=Q(contact_phone="") | Q(contact_phone__regex=IRAN_CONTACT_PATTERN),
+                name="tenant_contact_iran_ck",
             ),
             models.CheckConstraint(
                 condition=Q(
@@ -94,8 +100,11 @@ class Tenant(Record):
                     name__regex=NONBLANK,
                     category__isnull=False,
                     description__regex=NONBLANK,
-                    contact_phone__regex=E164_PATTERN,
                     mode__isnull=False,
+                )
+                & (
+                    Q(contact_phone__regex=IRAN_CONTACT_PATTERN)
+                    | Q(pk__in=tuple(DEMO_IDS), contact_phone="")
                 ),
                 name="tenants_completion_ck",
             ),
@@ -105,9 +114,16 @@ class Tenant(Record):
         return self.name or str(self.pk)
 
 
-class TimezoneSource(models.TextChoices):
-    CITY = "CITY", "City"
-    MANUAL = "MANUAL", "Manual"
+class TenantMedicalSpecialty(models.Model):
+    tenant = models.ForeignKey(Tenant, on_delete=PROTECT, related_name="medical_specialties")
+    profession = models.ForeignKey("catalog.Profession", on_delete=PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "profession"], name="tenant_medical_specialty_once"
+            ),
+        ]
 
 
 class BusinessLocation(models.Model):
@@ -128,12 +144,7 @@ class BusinessLocation(models.Model):
     floor = models.CharField(max_length=32, blank=True, default="")
     unit = models.CharField(max_length=32, blank=True, default="")
     address_confirmed_at = models.DateTimeField(null=True, editable=False)
-    operational_timezone = models.CharField(
-        max_length=64, validators=[validate_timezone], null=True, blank=True
-    )
-    timezone_source = models.CharField(
-        max_length=6, choices=TimezoneSource, default=TimezoneSource.CITY
-    )
+    operational_timezone = models.CharField(max_length=64, default=IRAN_TIMEZONE)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -170,13 +181,8 @@ class BusinessLocation(models.Model):
                 name="tenant_confirmed_address_ck",
             ),
             models.CheckConstraint(
-                condition=Q(timezone_source=TimezoneSource.CITY)
-                | Q(
-                    timezone_source=TimezoneSource.MANUAL,
-                    operational_timezone__regex=NONBLANK,
-                    operational_timezone__isnull=False,
-                ),
-                name="tenant_timezone_source_ck",
+                condition=Q(operational_timezone=IRAN_TIMEZONE),
+                name="tenant_timezone_tehran_ck",
             ),
         ]
 
@@ -307,7 +313,7 @@ class Invitation(Record):
                 condition=Q(
                     status=InvitationStatus.PENDING,
                     destination_phone__isnull=False,
-                    destination_phone__regex=E164_PATTERN,
+                    destination_phone__regex=IRAN_MOBILE_PATTERN,
                     destination_digest__isnull=False,
                     resolved_at__isnull=True,
                 )

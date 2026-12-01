@@ -39,7 +39,7 @@ a member and retains the historical Membership and StaffProfile.
 
 | Capability | Owner | Manager | Employee |
 | --- | --- | --- | --- |
-| Edit business identity, category, mode, timezone, submit and archive | Yes | — | — |
+| Edit business identity, category, mode, medical classification, submit and archive | Yes | — | — |
 | Edit description, public contact, physical location, media | Yes | Yes | — |
 | Invite, revoke and resend | Managers and employees | Employees only | — |
 | Manage member lifecycle | Non-owners | Employees, when provider flag is off | Can leave when provider flag is off |
@@ -120,8 +120,8 @@ provider eligibility is disabled. An owner can change another active
 eligible member's price or duration. Managers can inspect their own and
 employee offerings. Provider removal remains a separate owner-authorized
 operation with the fail-closed Booking release gate. Individual offering
-deactivation retains the commercial history. The owner sets tenant currency
-before first use.
+deactivation retains the commercial history. All offerings use whole toman.
+Business-local time uses the fixed IANA zone `Asia/Tehran`.
 
 The public profession summary derives from providers who meet actual
 Catalog visibility rules, including eligible Accounts user and at least one
@@ -135,3 +135,13 @@ accessible to the owner and authorized platform reviewers. Accounts owns one
 independent private identity record per owner. Invalidating that record
 withdraws publication from each owned business pending review. Public business,
 provider, and invitation surfaces use the same publication requirements.
+
+
+## Medical businesses
+
+The medical category adds an owner-selected facility type and declared
+specialties. Staff assignments use existing roles and must fall within that
+scope. Catalog retirement and profile classification edits withdraw affected
+publications through an audited revision. Restoring a specialty does not
+restore an approval. Production medical launch requires a separate credential,
+facility, tariff, and privacy review. [ADR 0015](../adr/0015-iran-market-and-medical-appointments.md)

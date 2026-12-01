@@ -78,8 +78,31 @@ class CatalogEntry(models.Model):
         return f"{self.name} ({self.slug})"
 
 
+MEDICAL_CATEGORY = "medical-dental"
+
+
+class MedicalDiscipline(models.TextChoices):
+    MEDICAL = "MEDICAL", "Medical"
+    DENTAL = "DENTAL", "Dental"
+    ALLIED = "ALLIED", "Allied health"
+
+
 class Profession(CatalogEntry):
     """A platform-wide occupation or professional specialization."""
+
+    medical_discipline = models.CharField(
+        max_length=7, choices=MedicalDiscipline, null=True, blank=True
+    )
+
+    class Meta(CatalogEntry.Meta):
+        constraints = [
+            *CatalogEntry.Meta.constraints,
+            models.CheckConstraint(
+                condition=Q(medical_discipline__isnull=True)
+                | Q(medical_discipline__in=MedicalDiscipline.values),
+                name="catalog_profession_medical_discipline_ck",
+            ),
+        ]
 
 
 class BusinessCategory(CatalogEntry):
@@ -99,6 +122,7 @@ class BusinessCategory(CatalogEntry):
 class ServiceTemplate(CatalogEntry):
     """A global service suggestion with advisory classifications and duration."""
 
+    is_medical_appointment = models.BooleanField(default=False)
     suggested_duration_minutes = models.IntegerField(
         null=True, blank=True, default=None, validators=[MinValueValidator(1)]
     )
@@ -124,7 +148,7 @@ class ServiceKind(models.TextChoices):
     CUSTOM = "CUSTOM", "Custom"
 
 
-MAX_PRICE_MINOR_UNITS = 999_999_999_999
+MAX_PRICE_TOMANS = 999_999_999
 MAX_DURATION_MINUTES = 720
 MAX_BUFFER_MINUTES = 180
 
@@ -177,9 +201,7 @@ class StaffService(models.Model):
     )
     service = models.ForeignKey(Service, on_delete=models.PROTECT, related_name="offerings")
     definition_kind = models.CharField(max_length=8, choices=ServiceKind, editable=False)
-    price_minor_units = models.PositiveBigIntegerField(
-        validators=[MaxValueValidator(MAX_PRICE_MINOR_UNITS)]
-    )
+    price_tomans = models.PositiveBigIntegerField(validators=[MaxValueValidator(MAX_PRICE_TOMANS)])
     duration_minutes = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(MAX_DURATION_MINUTES)]
     )
@@ -255,7 +277,7 @@ class StaffService(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(
-                    price_minor_units__range=(0, MAX_PRICE_MINOR_UNITS),
+                    price_tomans__range=(0, MAX_PRICE_TOMANS),
                     duration_minutes__range=(1, MAX_DURATION_MINUTES),
                     buffer_before_minutes__range=(0, MAX_BUFFER_MINUTES),
                     buffer_after_minutes__range=(0, MAX_BUFFER_MINUTES),

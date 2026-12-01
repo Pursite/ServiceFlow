@@ -10,8 +10,8 @@ from apps.tenants import services as tenants
 
 from .. import offerings as commands
 from .. import tenant_selectors as reads
-from ..currency import format_price
 from ..models import ServiceKind
+from ..money import PRICE_UNIT
 from ..text import localized_name
 from . import offering_serializers as s
 
@@ -30,16 +30,13 @@ def query(request, serializer_type):
 
 def public_offering(row, lang):
     name, description = reads.display_text(row, lang)
-    exponent = row.tenant.service_currency_minor_units
     return {
         "id": row.pk,
         "service_id": row.service_id,
         "name": name,
         "description": description,
-        "price_amount": format_price(row.price_minor_units, exponent)
-        if exponent is not None
-        else None,
-        "currency": row.tenant.service_currency_code,
+        "price_tomans": str(row.price_tomans),
+        "price_unit": PRICE_UNIT,
         "duration_minutes": row.duration_minutes,
         "configuration_revision": str(row.revision),
     }
@@ -55,7 +52,6 @@ def private_offering(row):
         "template_slug": row.service.template.slug if row.service.template_id else None,
         "base_text": {field: getattr(row.service, field) for field in commands.TEXT_FIELDS},
         "overrides": {field: getattr(row, f"{field}_override") for field in commands.TEXT_FIELDS},
-        "currency_minor_units": row.tenant.service_currency_minor_units,
         "buffer_before_minutes": row.buffer_before_minutes,
         "buffer_after_minutes": row.buffer_after_minutes,
         "is_active": row.is_active,
@@ -91,22 +87,6 @@ class OfferingPagination(tenant_api.TenantPagination):
 class TemplatePagination(PageNumberPagination):
     page_size = 25
     last_page_strings = ()
-
-
-class CurrencyView(tenant_api.PrivateView):
-    @tenant_api.schema(s.CurrencyResult, query=(ETAG,))
-    def get(self, request, tenant_id):
-        tenant, member = commands.workspace(request, tenant_id)
-        data = s.CurrencyResult(commands.configuration(tenant, member)).data
-        return tenant_api.with_revision(data, tenant)
-
-    @tenant_api.schema(s.CurrencyResult, s.CurrencyInput, version=True, query=(ETAG,))
-    def put(self, request, tenant_id):
-        values = tenant_api.validated(request, s.CurrencyInput)
-        data = commands.configure_currency(
-            request, tenant_id, tenant_api.revision(request), values["code"]
-        )
-        return tenant_api.with_revision(s.CurrencyResult(data).data, data["revision"])
 
 
 class TemplateBrowse(tenant_api.PrivateView):
@@ -174,7 +154,9 @@ class ProviderOfferings(OfferingsPage):
 
 
 class CreateOffering(tenant_api.PrivateView):
-    def create(self, request, tenant_id, kind, serializer):
+    def create(self, request, tenant_id, kind, serializer, legacy_serializer):
+        if isinstance(request.data, dict) and "price_amount" in request.data:
+            serializer = legacy_serializer
         row, replay = commands.create(
             request,
             tenant_id,
@@ -190,7 +172,9 @@ class FromTemplate(CreateOffering):
         s.PrivateOffering, s.CreateTemplate, key=True, status=201, replay=True, query=(ETAG,)
     )
     def post(self, request, tenant_id):
-        return self.create(request, tenant_id, ServiceKind.TEMPLATE, s.CreateTemplate)
+        return self.create(
+            request, tenant_id, ServiceKind.TEMPLATE, s.CreateTemplate, s.LegacyTemplateReplay
+        )
 
 
 class CustomOffering(CreateOffering):
@@ -198,7 +182,9 @@ class CustomOffering(CreateOffering):
         s.PrivateOffering, s.CreateCustom, key=True, status=201, replay=True, query=(ETAG,)
     )
     def post(self, request, tenant_id):
-        return self.create(request, tenant_id, ServiceKind.CUSTOM, s.CreateCustom)
+        return self.create(
+            request, tenant_id, ServiceKind.CUSTOM, s.CreateCustom, s.LegacyCustomReplay
+        )
 
 
 class MyOffering(tenant_api.PrivateView):

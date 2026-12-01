@@ -8,14 +8,17 @@ from uuid import uuid4
 from django.apps import apps
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import OwnerIdentity, User
 from apps.accounts.services.authentication import lock_public_session
-from apps.catalog.models import BusinessCategory, Profession
+from apps.catalog.models import MEDICAL_CATEGORY, BusinessCategory, Profession, StaffService
 from apps.locations.selectors import IRAN, IRAN_TIMEZONE
 from apps.locations.services import InvalidSelection, lock_city_hierarchy
 
+from . import medical
+from .demo_ids import DEMO_IDS, demos_enabled
 from .models import (
     BusinessLocation,
     InvitationStatus,
@@ -29,8 +32,8 @@ from .models import (
     TenantAuditEvent,
     TenantCommandReceipt,
     TenantLegalDetails,
+    TenantMedicalSpecialty,
     TenantStatus,
-    TimezoneSource,
 )
 
 
@@ -48,12 +51,12 @@ OPERATORS = (Role.OWNER, Role.MANAGER)
 ALL_ROLES = tuple(Role.values)
 AUDIT_FIELDS = {
     "geographic_publication_withdrawn": ("release",),
-    "service_currency_changed": ("previous", "current"),
-    "service_offering_created": ("service_id", "provider_id", "kind"),
+    "service_offering_created": ("service_id", "provider_id", "kind", "price_tomans", "price_unit"),
     "service_offering_updated": ("service_id", "provider_id", "fields", "changes"),
     "service_offering_activation": ("service_id", "provider_id", "changes"),
     "service_offering_owner_override": ("service_id", "provider_id", "fields", "changes"),
     "profile_changed": ("fields",),
+    "medical_catalog_withdrawn": (),
     "staff_profile_changed": ("fields",),
     "mode_changed": ("previous", "mode"),
     "provider_eligibility_changed": ("enabled",),
@@ -122,6 +125,7 @@ def authorized(request, tenant_id, roles=OPERATORS, *, member_id=None, allow_sus
             )
         )
     with transaction.atomic():
+        medical.lock_catalog_policy()
         actor = lock_public_session(request, other_users=other_users)
         tenant = Tenant.objects.select_for_update().filter(pk=tenant_id).first()
         if tenant is None:
@@ -229,25 +233,102 @@ def save_workspace(tenant, actor, event, *, public=False, target=None, **metadat
     audit(tenant, actor, event, target=target, **metadata)
 
 
+MEDICAL_PROFILE_FIELDS = {"medical_business_type", "medical_specialty_slugs"}
+
+
 def change_profile(tenant, member, actor, data):
-    if member.role != Role.OWNER and {"name", "category_slug"} & data.keys():
+    if (
+        member.role != Role.OWNER
+        and ({"name", "category_slug"} | MEDICAL_PROFILE_FIELDS) & data.keys()
+    ):
         fail("forbidden", 403)
-    if "category_slug" in data:
-        slug = data.pop("category_slug")
+    medical_changed = False
+    if "category_slug" in data or MEDICAL_PROFILE_FIELDS & data.keys():
+        old_slug = tenant.category.slug if tenant.category_id else None
+        slug = data.pop("category_slug", old_slug)
         category = BusinessCategory.objects.select_for_update(no_key=True).filter(slug=slug).first()
         if not category or (not category.is_active and tenant.category_id != category.pk):
             fail("category_unavailable", 400)
         data["category_id"] = category.pk
+        medical_changed = change_medical_classification(tenant, old_slug, slug, data)
     changed = [key for key, value in data.items() if getattr(tenant, key) != value]
-    if changed:
+    if changed or medical_changed:
         for key in changed:
             setattr(tenant, key, data[key])
         if tenant.registration_completed_at and any(
-            key in {"name", "category_slug", "description", "contact_phone", "mode"}
+            key
+            in {
+                "name",
+                "category_slug",
+                "description",
+                "contact_phone",
+                "mode",
+                "medical_specialties",
+            }
             for key in missing_fields(tenant)
         ):
             fail("registration_incomplete")
+        if medical_changed:
+            changed.append("medical_specialties")
         save_workspace(tenant, actor, "profile_changed", public=True, fields=sorted(changed))
+
+
+def change_medical_classification(tenant, old_slug, slug, data):
+    switching_market = (old_slug == MEDICAL_CATEGORY) != (slug == MEDICAL_CATEGORY)
+    if switching_market and StaffService.objects.filter(tenant=tenant, is_active=True).exists():
+        fail("medical_classification_conflict")
+    links = TenantMedicalSpecialty.objects.filter(tenant=tenant)
+    previous = set(links.values_list("profession__slug", flat=True))
+    explicit_specialties = "medical_specialty_slugs" in data
+    slugs = set(data.pop("medical_specialty_slugs", previous))
+    kind = data.get("medical_business_type", tenant.medical_business_type)
+    current_assignments = StaffProfession.objects.filter(staff_profile__membership__tenant=tenant)
+    if slug != MEDICAL_CATEGORY:
+        if data.get("medical_business_type") or (
+            slugs and (explicit_specialties or not switching_market)
+        ):
+            fail("invalid_medical_classification", 400)
+        if (
+            switching_market
+            and current_assignments.filter(profession__medical_discipline__isnull=False).exists()
+        ):
+            fail("medical_classification_conflict")
+        data["medical_business_type"] = None
+        slugs = set()
+    else:
+        selected = dict(
+            medical.specialty_rows()
+            .filter(slug__in=slugs)
+            .values_list("slug", "medical_discipline")
+        )
+        if set(selected) != slugs or not medical.valid_classification(kind, set(selected.values())):
+            fail("invalid_medical_classification", 400)
+        if current_assignments.exclude(profession__slug__in=slugs).exists():
+            fail("medical_classification_conflict")
+        data["medical_business_type"] = kind
+    if slugs == previous:
+        return False
+    links.exclude(profession__slug__in=slugs).delete()
+    TenantMedicalSpecialty.objects.bulk_create(
+        TenantMedicalSpecialty(tenant=tenant, profession=profession)
+        for profession in Profession.objects.filter(slug__in=slugs - previous)
+    )
+    return True
+
+
+def withdraw_invalid_medical_publications():
+    approved = Tenant.objects.filter(
+        category__slug=MEDICAL_CATEGORY,
+        status__in=(TenantStatus.APPROVED, TenantStatus.PENDING_REVIEW),
+    )
+    valid = medical.eligible_classifications(approved).values("pk")
+    invalid_offerings = medical.invalid_active_offerings().values("tenant_id")
+    for tenant in (
+        approved.filter(~Q(pk__in=valid) | Q(pk__in=invalid_offerings))
+        .select_for_update(of=("self",))
+        .order_by("pk")
+    ):
+        save_workspace(tenant, None, "medical_catalog_withdrawn", public=True)
 
 
 def change_mode(tenant, actor, mode):
@@ -325,6 +406,7 @@ def change_location(tenant, actor, data):
     _, region, city = locked_geography(data["region_id"], data["city_id"])
     values = {
         "city_id": city.pk,
+        "operational_timezone": IRAN_TIMEZONE,
         "region_id": region.pk,
         "fallback_country_id": None,
         "administrative_area_text": "",
@@ -347,8 +429,6 @@ def change_location(tenant, actor, data):
         and all(getattr(old, key) == value for key, value in values.items())
     ):
         return old
-    if not old or old.city_id != city.pk:
-        values.update(operational_timezone=IRAN_TIMEZONE, timezone_source=TimezoneSource.CITY)
     values["address_confirmed_at"] = timezone.now()
     BusinessLocation.objects.update_or_create(tenant=tenant, defaults=values)
     save_workspace(tenant, actor, "location_changed", public=True)
@@ -378,21 +458,10 @@ def identity_status(tenant):
     )
 
 
-def change_timezone(tenant, actor, value):
-    location = location_for(tenant)
-    if location is None:
-        fail("invalid_location", 409)
-    source = TimezoneSource.CITY if value is None else TimezoneSource.MANUAL
-    value = location.city.timezone if value is None else value
-    if (location.operational_timezone, location.timezone_source) != (value, source):
-        location.operational_timezone, location.timezone_source = value, source
-        location.save(update_fields=["operational_timezone", "timezone_source", "updated_at"])
-        save_workspace(tenant, actor, "timezone_changed")
-    return location
-
-
 def missing_fields(tenant):
-    required = ("name", "category_id", "description", "contact_phone", "mode")
+    required = ("name", "category_id", "description", "mode")
+    if tenant.pk not in DEMO_IDS or not demos_enabled():
+        required += ("contact_phone",)
     missing = [
         "category_slug" if key == "category_id" else key
         for key in required
@@ -409,6 +478,18 @@ def missing_fields(tenant):
         OwnerIdentity.Status.REJECTED,
     ):
         missing.append("owner_identity")
+    if tenant.category_id and tenant.category.slug == MEDICAL_CATEGORY:
+        allowed = medical.specialty_rows().filter(tenantmedicalspecialty__tenant=tenant)
+        if (
+            allowed.count() != tenant.medical_specialties.count()
+            or not medical.valid_classification(
+                tenant.medical_business_type,
+                set(allowed.values_list("medical_discipline", flat=True)),
+            )
+        ):
+            missing.append("medical_specialties")
+        if medical.invalid_active_offerings().filter(tenant=tenant).exists():
+            missing.append("medical_offerings")
     return missing
 
 
@@ -451,6 +532,7 @@ def registration(tenant, actor, command):
 
 @transaction.atomic
 def moderate(actor, tenant_id, decision, revision, *, reason="", note=""):
+    medical.lock_catalog_policy()
     actor_id = actor.pk
     owner_ids = list(
         Membership.objects.filter(
@@ -482,6 +564,12 @@ def moderate(actor, tenant_id, decision, revision, *, reason="", note=""):
     if decision not in options or tenant.status not in options[decision][0]:
         fail("invalid_transition")
     if decision == "approve":
+        if (
+            tenant.category_id
+            and tenant.category.slug == MEDICAL_CATEGORY
+            and not medical.publication_enabled()
+        ):
+            fail("medical_publication_disabled")
         if (
             not Membership.objects.filter(
                 tenant=tenant, role=Role.OWNER, status=MemberStatus.ACTIVE, user_id__in=owner_ids
@@ -532,6 +620,12 @@ def set_provider_eligibility(tenant, member, target, profile, value):
     if value:
         if not tenant.registration_completed_at or target.status != MemberStatus.ACTIVE:
             fail("invalid_transition")
+        if (
+            tenant.category_id
+            and tenant.category.slug == MEDICAL_CATEGORY
+            and not medical.matching_provider_specialties(tenant, profile).exists()
+        ):
+            fail("medical_specialty_required")
     else:
         ensure_provider_can_stop()
     profile.is_provider_enabled = value
@@ -598,6 +692,15 @@ def change_professions(tenant, actor, profile, slugs):
         )
     }
     requested = set(slugs)
+    is_medical = tenant.category_id and tenant.category.slug == MEDICAL_CATEGORY
+    if is_medical:
+        available = medical.specialty_rows().filter(tenantmedicalspecialty__tenant=tenant)
+        if requested - set(available.values_list("slug", flat=True)) or (
+            not requested and profile.is_provider_enabled
+        ):
+            fail("medical_specialty_required")
+    elif Profession.objects.filter(slug__in=requested, medical_discipline__isnull=False).exists():
+        fail("profession_unavailable", 400)
     added = list(
         Profession.objects.select_for_update(no_key=True)
         .filter(
@@ -614,6 +717,8 @@ def change_professions(tenant, actor, profile, slugs):
         StaffProfession.objects.bulk_create(
             [StaffProfession(staff_profile=profile, profession=item) for item in added]
         )
+        if is_medical and medical.invalid_active_offerings().filter(staff_profile=profile).exists():
+            fail("medical_classification_conflict")
         audit(tenant, actor, "staff_professions_changed", target=profile.pk)
 
 

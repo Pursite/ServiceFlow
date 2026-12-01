@@ -5,11 +5,12 @@ import json
 
 from apps.accounts.services.authentication import public_user
 from apps.common.api_messages import VARIANTS
+from apps.tenants import medical
 from apps.tenants import services as tenants
 from apps.tenants.models import MemberStatus, StaffProfile
 
-from .currency import MINOR_UNITS, format_price, parse_price, valid_config
-from .models import Service, ServiceKind, ServiceTemplate, StaffService
+from .models import MEDICAL_CATEGORY, Service, ServiceKind, ServiceTemplate, StaffService
+from .money import PRICE_UNIT, parse_price
 
 TEXT_FIELDS = ("name", "name_fa", "description", "description_fa")
 
@@ -18,56 +19,13 @@ def workspace(request, tenant_id, roles=tenants.ALL_ROLES):
     return tenants.workspace(request, tenant_id, roles, restricted=True)
 
 
-def configuration(tenant, member):
-    return {
-        "currency": (
-            {
-                "code": tenant.service_currency_code,
-                "minor_units": tenant.service_currency_minor_units,
-            }
-            if tenant.service_currency_code is not None
-            else None
-        ),
-        "locked": StaffService.objects.filter(tenant=tenant).exists(),
-        "revision": tenant.revision,
-        "supported_currencies": (
-            [{"code": code, "minor_units": units} for code, units in MINOR_UNITS.items()]
-            if member.role in tenants.OWNER
-            else []
-        ),
-    }
-
-
-def configure_currency(request, tenant_id, revision, code):
-    with tenants.authorized(request, tenant_id, tenants.OWNER) as (tenant, member, actor):
-        tenants.check_revision(tenant, revision)
-        set_currency(tenant, actor, code)
-        return configuration(tenant, member)
-
-
-def set_currency(tenant, actor, code):
-    previous = tenant.service_currency_code
-    if previous != code or tenant.service_currency_minor_units != MINOR_UNITS[code]:
-        if StaffService.objects.filter(tenant=tenant).exists():
-            tenants.fail("currency_locked")
-        tenant.service_currency_code = code
-        tenant.service_currency_minor_units = MINOR_UNITS[code]
-        tenants.save_workspace(
-            tenant, actor, "service_currency_changed", previous=previous, current=code
-        )
-
-
-def commercial_amount(tenant, price):
-    if not valid_config(tenant):
-        tenants.fail("service_currency_required")
+def commercial_amount(fields):
+    if fields.pop("price_unit", None) != PRICE_UNIT:
+        tenants.fail("invalid_price_unit", 400)
     try:
-        return parse_price(price, tenant.service_currency_minor_units)
-    except ValueError as error:
-        tenants.fail(
-            "validation_error",
-            400,
-            fields={"price_amount": [{"code": "invalid_price", "message": str(error)}]},
-        )
+        fields["price_tomans"] = parse_price(fields.get("price_tomans"))
+    except ValueError:
+        tenants.fail("invalid_toman_price", 400)
 
 
 def audit(tenant, actor, event, offering, **metadata):
@@ -88,6 +46,27 @@ def create(request, tenant_id, key, kind, data):
         return create_locked(tenant, profile, actor, key, kind, data)
 
 
+def validate_market_offering(tenant, profile, template, *, active):
+    is_medical = tenant.category_id and tenant.category.slug == MEDICAL_CATEGORY
+    if not is_medical:
+        if template and (
+            template.is_medical_appointment
+            or template.business_categories.filter(slug=MEDICAL_CATEGORY).exists()
+        ):
+            tenants.fail("template_unavailable")
+        return
+    specialties = medical.matching_provider_specialties(tenant, profile)
+    if template and (
+        not template.is_active
+        or not template.is_medical_appointment
+        or not template.business_categories.filter(slug=MEDICAL_CATEGORY, is_active=True).exists()
+        or not specialties.filter(service_templates=template).exists()
+    ):
+        tenants.fail("template_unavailable")
+    if active and not specialties.exists():
+        tenants.fail("medical_specialty_required")
+
+
 def create_locked(tenant, profile, actor, key, kind, data):
     """Create an offering after the caller has authorized and locked its owners."""
     fingerprint = hashlib.sha256(
@@ -105,12 +84,9 @@ def create_locked(tenant, profile, actor, key, kind, data):
         return existing, True
 
     fields = data.copy()
-    expected_currency = fields.pop("currency")
-    if not valid_config(tenant):
-        tenants.fail("service_currency_required")
-    if expected_currency != tenant.service_currency_code:
-        tenants.fail("currency_changed")
-    fields["price_minor_units"] = commercial_amount(tenant, fields.pop("price_amount"))
+    if "price_amount" in fields:
+        tenants.fail("invalid_price_unit", 400)
+    commercial_amount(fields)
     if kind == ServiceKind.TEMPLATE:
         template = (
             ServiceTemplate.objects.select_for_update(no_key=True)
@@ -119,6 +95,7 @@ def create_locked(tenant, profile, actor, key, kind, data):
         )
         if template is None:
             tenants.fail("template_unavailable")
+        validate_market_offering(tenant, profile, template, active=fields["is_active"])
         service, _ = Service.objects.get_or_create(
             tenant=tenant,
             template=template,
@@ -130,6 +107,7 @@ def create_locked(tenant, profile, actor, key, kind, data):
         if StaffService.objects.filter(staff_profile=profile, service=service).exists():
             tenants.fail("offering_exists")
     else:
+        validate_market_offering(tenant, profile, None, active=fields["is_active"])
         text = {key: fields.pop(key) for key in TEXT_FIELDS}
         service = Service.objects.create(tenant=tenant, kind=kind, **text)
     offering = StaffService.objects.create(
@@ -141,7 +119,15 @@ def create_locked(tenant, profile, actor, key, kind, data):
         creation_fingerprint=fingerprint,
         **fields,
     )
-    audit(tenant, actor, "service_offering_created", offering, kind=kind)
+    audit(
+        tenant,
+        actor,
+        "service_offering_created",
+        offering,
+        kind=kind,
+        price_tomans=str(offering.price_tomans),
+        price_unit=PRICE_UNIT,
+    )
     return offering, False
 
 
@@ -177,7 +163,7 @@ def _set_changed(record, fields):
     return changed
 
 
-def _commercial_changes(tenant, offering, data):
+def _commercial_changes(offering, data):
     changes = {
         field: {"previous": getattr(offering, field), "current": value}
         for field, value in data.items()
@@ -185,19 +171,18 @@ def _commercial_changes(tenant, offering, data):
         in {"duration_minutes", "buffer_before_minutes", "buffer_after_minutes", "is_active"}
         and getattr(offering, field) != value
     }
-    amount = data.get("price_minor_units")
-    if amount is not None and offering.price_minor_units != amount:
-        exponent = tenant.service_currency_minor_units
-        changes["price_amount"] = {
-            "previous": format_price(offering.price_minor_units, exponent),
-            "current": format_price(amount, exponent),
-            "currency": tenant.service_currency_code,
+    amount = data.get("price_tomans")
+    if amount is not None and offering.price_tomans != amount:
+        changes["price_tomans"] = {
+            "previous": str(offering.price_tomans),
+            "current": str(amount),
+            "price_unit": PRICE_UNIT,
         }
     return changes
 
 
 def update(request, tenant_id, offering_id, revision, data, *, provider_id=None, activation=False):
-    allowed = {"price_amount", "duration_minutes"}
+    allowed = {"price_tomans", "price_unit", "duration_minutes"}
     if activation:
         allowed = {"is_active"} if provider_id is None else set()
     elif provider_id is None:
@@ -230,11 +215,11 @@ def update(request, tenant_id, offering_id, revision, data, *, provider_id=None,
         tenants.check_revision(offering, revision)
 
         fields = data.copy()
-        if "price_amount" in fields:
-            fields["price_minor_units"] = commercial_amount(tenant, fields.pop("price_amount"))
-        if fields.get("is_active") and not valid_config(tenant):
-            tenants.fail("service_currency_required")
-        changes = _commercial_changes(tenant, offering, fields)
+        if "price_tomans" in fields or "price_unit" in fields:
+            commercial_amount(fields)
+        if fields.get("is_active"):
+            validate_market_offering(tenant, profile, definition.template, active=True)
+        changes = _commercial_changes(offering, fields)
         definition_fields = _apply_text(offering, definition, fields)
         changed = _set_changed(offering, fields)
         if changed or definition_fields:
@@ -251,9 +236,6 @@ def update(request, tenant_id, offering_id, revision, data, *, provider_id=None,
                 event,
                 offering,
                 changes=changes,
-                fields=sorted(
-                    "price_amount" if key == "price_minor_units" else key
-                    for key in [*changed, *definition_fields]
-                ),
+                fields=sorted([*changed, *definition_fields]),
             )
         return offering

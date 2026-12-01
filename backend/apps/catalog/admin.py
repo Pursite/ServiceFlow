@@ -2,10 +2,13 @@ from uuid import UUID
 
 from django import forms
 from django.contrib import admin, messages
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponseRedirect
 from django.utils.translation import gettext_lazy as _
+
+from apps.tenants import medical
+from apps.tenants.services import withdraw_invalid_medical_publications
 
 from .models import (
     TEMPLATE_NAME_CONSTRAINT,
@@ -45,8 +48,12 @@ class CatalogAdmin(admin.ModelAdmin):
         return super().formfield_for_dbfield(db_field, request, **kwargs)
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        try:
+        if request.method != "POST":
             return super().changeform_view(request, object_id, form_url, extra_context)
+        try:
+            with transaction.atomic():
+                medical.lock_catalog_policy(exclusive=True)
+                return super().changeform_view(request, object_id, form_url, extra_context)
         except IntegrityError as error:
             constraint = getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
             slug_constraint = f"{self.model._meta.db_table}_slug_uniq"
@@ -57,6 +64,10 @@ class CatalogAdmin(admin.ModelAdmin):
             )
             return HttpResponseRedirect(request.path)
 
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        withdraw_invalid_medical_publications()
+
 
 @admin.register(BusinessCategory)
 class BusinessCategoryAdmin(CatalogAdmin):
@@ -65,7 +76,7 @@ class BusinessCategoryAdmin(CatalogAdmin):
 
 @admin.register(Profession)
 class ProfessionAdmin(CatalogAdmin):
-    pass
+    list_filter = (*CatalogAdmin.list_filter, "medical_discipline")
 
 
 @admin.register(ServiceTemplate)
@@ -73,6 +84,10 @@ class ServiceTemplateAdmin(CatalogAdmin):
     list_display = (*CatalogAdmin.list_display, "suggested_duration_minutes")
     list_filter = (*CatalogAdmin.list_filter, "business_categories", "professions")
     filter_horizontal = ("business_categories", "professions")
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return fields if obj is None else (*fields, "is_medical_appointment")
 
 
 class OfferingInspection(admin.ModelAdmin):
@@ -126,8 +141,7 @@ class StaffServiceInspection(OfferingInspection):
         "provider_reference",
         "service",
         "is_active",
-        "price_minor_units",
-        "currency",
+        "price_tomans",
         "duration_minutes",
         "buffer_before_minutes",
         "buffer_after_minutes",
@@ -141,8 +155,7 @@ class StaffServiceInspection(OfferingInspection):
         "tenant",
         "provider_reference",
         "is_active",
-        "price_minor_units",
-        "currency",
+        "price_tomans",
         "updated_at",
     )
     list_filter = ("is_active", "definition_kind")
@@ -163,7 +176,3 @@ class StaffServiceInspection(OfferingInspection):
     @admin.display(description=_("Provider UUID"))
     def provider_reference(self, obj):
         return obj.staff_profile_id
-
-    @admin.display(description=_("Operational currency"))
-    def currency(self, obj):
-        return obj.tenant.service_currency_code

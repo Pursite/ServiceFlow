@@ -1,12 +1,10 @@
-import { apiFeedback } from '../../i18n/api-errors'
 import { formatLocale } from '../../i18n/format'
+import { apiFeedback } from '../../i18n/api-errors'
 import { feedback, tr } from '../../i18n'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, Eye, EyeOff, LockKeyhole, Mail, Phone } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import { getCountries, getCountryCallingCode } from 'libphonenumber-js/min'
-import type { CountryCode } from 'libphonenumber-js/min'
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }
 
@@ -62,36 +60,16 @@ export function Field({ label, error, hint, type = 'text', ...props }: InputProp
   )
 }
 
-const phoneCountries = getCountries().map((country) => ({ country, callingCode: getCountryCallingCode(country) }))
-
-export function PhoneField({ country, onCountryChange, error, ...input }: InputHTMLAttributes<HTMLInputElement> & {
-  country: CountryCode
-  onCountryChange: (country: CountryCode) => void
-  error?: string
-}) {
+export function PhoneField({ error, ...input }: InputHTMLAttributes<HTMLInputElement> & { error?: string }) {
   useTranslation()
   const id = useId()
-  const locale = formatLocale()
-  const displayNames = new Intl.DisplayNames(locale, { type: 'region' })
-  const countries = phoneCountries.map((item) => ({ ...item, label: displayNames.of(item.country) ?? item.country }))
-    .sort((a, b) => a.label.localeCompare(b.label, locale))
   return (
     <div className="field">
       <label htmlFor={id}>{tr('auth:phone_number')}</label>
       <div className="input-frame phone-frame" data-invalid={Boolean(error)}>
         <div className="calling-code">
           <Phone size={17} aria-hidden="true" />
-          <bdi dir="ltr" aria-hidden="true">+{getCountryCallingCode(country)}</bdi>
-          <select
-            aria-label={tr('auth:country_calling_code')}
-            value={country}
-            disabled={input.readOnly}
-            onChange={(event) => onCountryChange(event.currentTarget.value as CountryCode)}
-          >
-            {countries.map(({ country, label, callingCode }) => (
-              <option key={country} value={country}>{label} (⁦+{callingCode}⁩)</option>
-            ))}
-          </select>
+          <bdi dir="ltr" aria-hidden="true">+98</bdi>
         </div>
         <input
           {...input}

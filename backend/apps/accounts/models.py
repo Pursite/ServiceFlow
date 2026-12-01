@@ -8,7 +8,8 @@ from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from .identity import E164_PATTERN
+from apps.common.contacts import IRAN_MOBILE_PATTERN
+
 from .managers import UserManager
 
 DIGEST_LENGTH = 64
@@ -62,7 +63,7 @@ class User(AbstractUser):
                     Q(phone_number__isnull=True, phone_verified_at__isnull=True)
                     | Q(
                         phone_number__isnull=False,
-                        phone_number__regex=E164_PATTERN,
+                        phone_number__regex=IRAN_MOBILE_PATTERN,
                         phone_verified_at__isnull=False,
                     )
                 ),

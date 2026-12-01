@@ -65,7 +65,7 @@ def test_authenticated_resend_keeps_the_original_locale(monkeypatch):
     monkeypatch.setattr(challenges, "enqueue_authorized_otp", enqueue)
     context = OtpContext(ChallengePurpose.CHANGE_PHONE, "a" * 64, "b" * 64, locale="fa")
 
-    challenges.queue(None, context, "+12025550123", "en", resend="prior")
+    challenges.queue(None, context, "+989120000123", "en", resend="prior")
     assert enqueue.call_args.kwargs["locale"] == "fa"
 
 
@@ -101,7 +101,7 @@ def test_stale_resend_keeps_the_authorized_predecessor_for_expiry(monkeypatch):
     persist = Mock()
     monkeypatch.setattr(registration, "_persist_flow", persist)
 
-    response = registration.resend(None, purpose, "+12025550123", flow_id, prior)
+    response = registration.resend(None, purpose, "+989120000123", flow_id, prior)
     assert response["challenge_id"] != str(prior)
     updated = persist.call_args.args[2]
     assert updated["context"] == flow["context"]

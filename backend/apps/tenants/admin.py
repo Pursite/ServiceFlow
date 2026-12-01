@@ -10,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
 
 from apps.accounts.services.owner_identity import reviewer_allowed
+from apps.catalog.text import localized_name
 from apps.common.api_messages import api_message
 
 from . import media, services
@@ -147,6 +148,12 @@ class TenantAdmin(InspectionAdmin):
                 "form": form,
                 "can_moderate": can_moderate,
                 "location": services.location_for(tenant),
+                "medical_specialties": [
+                    localized_name(link.profession, request.LANGUAGE_CODE)
+                    for link in tenant.medical_specialties.select_related("profession").order_by(
+                        "profession__sort_order", "profession__slug"
+                    )
+                ],
                 "legal": getattr(tenant, "legal_details", None)
                 if request.user.has_perm("tenants.view_tenantlegaldetails")
                 else None,

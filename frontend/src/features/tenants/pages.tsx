@@ -18,16 +18,27 @@ import './workspace.css'
 const prefix = '/api/v1/tenants/'
 type Role = 'OWNER' | 'MANAGER' | 'EMPLOYEE'
 type Mode = 'SOLO' | 'TEAM'
+type MedicalDiscipline = 'MEDICAL' | 'DENTAL' | 'ALLIED'
+const medicalTypes: Record<string, MedicalDiscipline[]> = {
+  MEDICAL_PRACTICE: ['MEDICAL'],
+  MEDICAL_CLINIC: ['MEDICAL', 'ALLIED'],
+  DENTAL_PRACTICE: ['DENTAL'],
+  DENTAL_CLINIC: ['DENTAL'],
+  ALLIED_HEALTH_PRACTICE: ['ALLIED'],
+  ALLIED_HEALTH_CENTER: ['ALLIED'],
+}
+const medicalCategory = 'medical-dental'
 type Page<T> = { results: T[]; next: string | null }
 type Summary = { id: string; name: string; status: string; mode: Mode | null; role: Role; membership_id: string }
 type Location = { country_code: string; country_name: string; region_id: number | null; administrative_area: string; city_id: string; city_name: string; address: string; address_detail: string; postal_code: string; has_building_number: boolean | null; building_number: string; floor: string; unit: string; address_confirmed_at: string | null; operational_timezone: string | null }
 type Workspace = Summary & {
+  medical_business_type: string | null; medical_specialty_slugs: string[]
   revision: number; description: string; category_slug: string | null; contact_phone: string
   public_email: string; website: string; social_links: string[]; location: Location | null
   moderation_note: string; capabilities: string[]; registration_completed_at: string | null
 }
 type Progress = { missing_fields: string[]; can_complete: boolean; can_submit: boolean; location_needs_confirmation: boolean }
-type Reference = { slug: string; display_name: string }
+type Reference = { slug: string; display_name: string; medical_discipline?: MedicalDiscipline | null }
 type BusinessImage = { id: string; position: number; is_cover: boolean; content_url: string }
 type Member = { id: string; role: Role; status: string; display_name: string; biography: string; profession_slugs: string[]; is_provider_enabled: boolean }
 type Invitation = { id: string; role: Role; status: string; delivery_status: string; masked_destination: string }
@@ -174,7 +185,7 @@ export function InvitationInbox() {
 function requiredField(field: string) {
   const supported = ['name', 'category_slug', 'description', 'contact_phone', 'mode', 'location',
     'city_id', 'region_id', 'country_code', 'address', 'administrative_area_text',
-    'postal_code', 'building_number', 'legal_details', 'owner_identity']
+    'postal_code', 'building_number', 'legal_details', 'owner_identity', 'medical_specialties', 'medical_offerings']
   return tr(supported.includes(field) ? 'tenants:field_' + field : 'tenants:required_detail')
 }
 
@@ -184,33 +195,78 @@ function fields(event: FormEvent<HTMLFormElement>) {
 }
 
 function ProfileForm({ workspace, categories, save }: { workspace: Workspace; categories: Reference[]; save: Mutation }) {
-  useTranslation()
+  const { i18n } = useTranslation()
+  const { get } = useTenantClient()
   const identity = workspace.capabilities.includes('edit_identity')
+  const [category, setCategory] = useState(workspace.category_slug ?? '')
+  const [medicalType, setMedicalType] = useState(workspace.medical_business_type ?? '')
+  const [selected, setSelected] = useState(workspace.medical_specialty_slugs ?? [])
+  const [specialties, setSpecialties] = useState<Reference[]>()
+  const [loadError, setLoadError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const showMedical = identity && category === medicalCategory
+  const allowed = medicalTypes[medicalType] ?? []
+  const choices = specialties?.filter((item) => item.medical_discipline && allowed.includes(item.medical_discipline)) ?? []
+  const chosen = choices.filter((item) => selected.includes(item.slug))
+  const validMedical = chosen.length > 0 && (medicalType !== 'MEDICAL_CLINIC' || chosen.some((item) => item.medical_discipline === 'MEDICAL'))
+
+  useEffect(() => {
+    if (!showMedical) return
+    let current = true
+    void get<Reference[]>('/api/v1/catalog/professions/?business_category=' + medicalCategory + '&lang=' + language())
+      .then((rows) => { if (current) { setSpecialties(rows); setLoadError(false) } })
+      .catch(() => { if (current) setLoadError(true) })
+    return () => { current = false }
+  }, [get, showMedical, i18n.resolvedLanguage, retry])
+
   return <section><h2>{tr('tenants:business_details')}</h2>
     <form onSubmit={(event) => {
       const form = fields(event)
       const body = {
-        ...(identity ? { name: form.get('name'), category_slug: form.get('category') } : {}),
-        description: form.get('description'), contact_phone: form.get('phone'), public_email: form.get('email'),
+        ...(identity ? { name: form.get('name'), category_slug: category } : {}),
+        ...(showMedical ? {
+          medical_business_type: medicalType,
+          medical_specialty_slugs: chosen.map((item) => item.slug),
+        } : {}),
+        description: form.get('description'),
+        ...(form.get('phone') ? { contact_phone: form.get('phone') } : {}),
+        public_email: form.get('email'),
         website: form.get('website'), social_links: String(form.get('social')).split('\n').map((link) => link.trim()).filter(Boolean),
       }
       void save('profile/', { method: 'PATCH', body, revision: workspace.revision }, true)
     }}>
       {identity && <>
         <label>{tr('tenants:business_name')}<input name="name" dir="auto" defaultValue={workspace.name} required maxLength={160} /></label>
-        <label>{tr('tenants:business_category')}<select name="category" required defaultValue={workspace.category_slug ?? ''}>
+        <label>{tr('tenants:business_category')}<select name="category" required value={category} onChange={(event) => setCategory(event.currentTarget.value)}>
           <option value="">{tr('tenants:select_a_category')}</option>
           {workspace.category_slug && !categories.some((category) => category.slug === workspace.category_slug) &&
             <option value={workspace.category_slug}>{workspace.category_slug}</option>}
           {categories.map((category) => <option key={category.slug} value={category.slug}>{category.display_name}</option>)}
         </select></label>
       </>}
+      {showMedical && <fieldset className="tenant-panel">
+        <legend>{tr('tenants:medical_classification')}</legend>
+        <label>{tr('tenants:medical_business_type')}<select value={medicalType} onChange={(event) => setMedicalType(event.currentTarget.value)} required>
+          <option value="">{tr('tenants:select_medical_business_type')}</option>
+          {Object.keys(medicalTypes).map((value) => <option key={value} value={value}>{tr('tenants:medical_type_' + value)}</option>)}
+        </select></label>
+        {loadError && <p role="alert">{tr('tenants:medical_specialties_unavailable')} <button type="button" onClick={() => setRetry(retry + 1)}>{tr('tenants:retry')}</button></p>}
+        {!specialties && !loadError && <p role="status">{tr('tenants:loading_medical_specialties')}</p>}
+        {medicalType && specialties && <label>{tr('tenants:medical_specialties')}
+          <select multiple size={6} value={chosen.map((item) => item.slug)} onChange={(event) => {
+            setSelected(Array.from(event.currentTarget.selectedOptions, (item) => item.value))
+          }}>
+            {choices.map((item) => <option key={item.slug} value={item.slug}>{item.display_name}</option>)}
+          </select>
+        </label>}
+        <p>{tr('tenants:medical_specialties_help')}</p>
+      </fieldset>}
       <label>{tr('tenants:business_description')}<textarea name="description" dir="auto" defaultValue={workspace.description} required maxLength={4000} /></label>
-      <label>{tr('tenants:public_business_phone')}<input name="phone" dir="ltr" type="tel" defaultValue={workspace.contact_phone} placeholder="+1 202 555 0100" required /></label>
+      <label>{tr('tenants:public_business_phone')}<input name="phone" dir="ltr" type="tel" defaultValue={workspace.contact_phone} placeholder="021 0000 0000" required /></label>
       <label>{tr('tenants:public_email_optional')}<input name="email" type="email" defaultValue={workspace.public_email} /></label>
       <label>{tr('tenants:website_optional')}<input name="website" dir="ltr" type="url" defaultValue={workspace.website} /></label>
       <label>{tr('tenants:social_links_optional_one_per_line')}<textarea name="social" defaultValue={workspace.social_links.join('\n')} /></label>
-      <button type="submit">{tr('tenants:save_business_details')}</button>
+      <button type="submit" disabled={showMedical && (loadError || !validMedical)}>{tr('tenants:save_business_details')}</button>
     </form>
     {identity && <form onSubmit={(event) => {
       const form = fields(event)
@@ -315,8 +371,8 @@ function Team({ workspace, members, invitations, professions, save, moreMembers,
       void save('invitations/', { method: 'POST', body: { items: items.map((item) => ({ ...item, locale })) }, idempotencyKey: key })
     }}>
       <h3>{tr('tenants:invite_team_members_optional')}</h3>
-      {owner && <label>{tr('tenants:manager_phone_numbers')}<textarea name="MANAGER" dir="ltr" placeholder={tr('tenants:one_international_phone_number_per_line')} onChange={() => { inviteAttempt.current = undefined }} /></label>}
-      <label>{tr('tenants:employee_phone_numbers')}<textarea name="EMPLOYEE" dir="ltr" placeholder={tr('tenants:one_international_phone_number_per_line')} onChange={() => { inviteAttempt.current = undefined }} /></label>
+      {owner && <label>{tr('tenants:manager_phone_numbers')}<textarea name="MANAGER" dir="ltr" placeholder={tr('tenants:one_iranian_mobile_number_per_line')} onChange={() => { inviteAttempt.current = undefined }} /></label>}
+      <label>{tr('tenants:employee_phone_numbers')}<textarea name="EMPLOYEE" dir="ltr" placeholder={tr('tenants:one_iranian_mobile_number_per_line')} onChange={() => { inviteAttempt.current = undefined }} /></label>
       <p>{tr('tenants:save_up_to_20_invitations_per_request_recipients')}</p>
       <button type="submit">{tr('tenants:save_invitations')}</button>
     </form>}
@@ -461,9 +517,7 @@ function WorkspacePage({ id }: { id: string }) {
       {tab === 'my-services' && workspace.capabilities?.includes('configure_services') && <MyServices tenantId={id} providerEnabled={Boolean(ownMember?.is_provider_enabled)} />}
       {tab === 'provider-services' && workspace.capabilities?.includes('view_provider_offerings') && <ProviderServices
         tenantId={id} memberId={workspace.membership_id}
-        canOverride={workspace.capabilities.includes('override_provider_terms')}
-        canSetCurrency={workspace.capabilities.includes('manage_service_currency')}
-        onCurrencyChanged={() => void load().catch((failure) => setError(tenantError(failure)))} />}
+        canOverride={workspace.capabilities.includes('override_provider_terms')} />}
       <fieldset disabled={busy} className="tenant-panel" key={workspace.revision ?? workspace.status}>
         {tab === 'details' && <>
           {canEdit && <><ProfileForm workspace={workspace} categories={categories} save={save} /><AddressForm workspace={workspace} save={save} /></>}
@@ -480,7 +534,9 @@ function WorkspacePage({ id }: { id: string }) {
           </section>}
         </>}
         {tab === 'gallery' && canEdit && <Gallery workspace={workspace} images={gallery} save={save} />}
-        {tab === 'team' && <Team workspace={workspace} save={save} professions={professions}
+        {tab === 'team' && <Team workspace={workspace} save={save} professions={professions.filter((profession) => workspace.category_slug === medicalCategory
+            ? (workspace.medical_specialty_slugs ?? []).includes(profession.slug)
+            : !profession.medical_discipline)}
           members={ownMember && !members?.results.some((member) => member.id === ownMember.id) ? [ownMember, ...members?.results ?? []] : members?.results ?? []}
           invitations={invites?.results ?? []}
           moreMembers={members?.next ? () => void more(members, setMembers) : undefined}

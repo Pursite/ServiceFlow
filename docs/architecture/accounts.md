@@ -77,7 +77,7 @@ application clock with timezone support.
 
 | Model | Named schema rules |
 | --- | --- |
-| `User` | `accounts_user_email_ci_uniq` on lowercase non-null email; `accounts_user_phone_uniq` on non-null phone. `accounts_user_email_state_ck` permits a canonical permanent email, verified or unverified, or a legacy pending reservation; `accounts_user_phone_state_ck` pairs E.164 with verification. `accounts_user_identity_state_ck` permits an active identity state, a staff account, or an identity-free retired public row. `accounts_user_superuser_staff_ck` requires staff status for superusers. `accounts_user_security_version_ck` requires a positive version. |
+| `User` | `accounts_user_email_ci_uniq` on lowercase non-null email; `accounts_user_phone_uniq` on non-null phone. `accounts_user_email_state_ck` permits a canonical permanent email, verified or unverified, or a legacy pending reservation; `accounts_user_phone_state_ck` pairs canonical Iranian mobile E.164 with verification. `accounts_user_identity_state_ck` permits an active identity state, a staff account, or an identity-free retired public row. `accounts_user_superuser_staff_ck` requires staff status for superusers. `accounts_user_security_version_ck` requires a positive version. |
 | `OTPChallenge` | `accounts_otp_open_scope_uniq` allows one open row per purpose, destination digest, and session digest. Checks: `accounts_otp_digest_format_ck` requires lowercase hex digests; `accounts_otp_channel_purpose_ck` constrains purpose to channel; `accounts_otp_user_binding_ck` pairs user and positive version for user-bound purposes; `accounts_otp_reservation_ck` requires reservation binding and bounded expiry for initial confirmation and reclaim; `accounts_otp_proof_purpose_ck` requires a proof purpose for reauthentication; `accounts_otp_attempts_ck` constrains open and exhausted attempt counts; `accounts_otp_timestamps_ck` checks expiry and closing order; `accounts_otp_resend_deadline_ck` requires the bounded deadline for identity changes; `accounts_otp_lifecycle_ck` pairs opening, closing, and encrypted destination state. Indexes: `acct_otp_expiry_idx`, partial `acct_otp_open_destination_idx`. |
 | `ReauthenticationProof` | Unique digest. `accounts_proof_digest_format_ck` requires lowercase hex digests. `accounts_proof_bounds_ck` constrains purpose, security version, expiry and consumption order. Index: `acct_proof_expiry_idx`. |
 | `RateLimitBucket` | `accounts_rate_bucket_uniq` on scope, identifier digest, and window start. `accounts_rate_window_ck` requires expiry after the window begins. `accounts_rate_digest_format_ck` requires a lowercase hex digest. Index: `acct_rate_expiry_idx`. |
@@ -317,3 +317,8 @@ The application enforces durable limits on password, OTP, and sensitive
 actions. Bootstrap/session read limits and profile-write limits are ingress
 deployment requirements. Raw passwords, OTPs, session values, CSRF tokens,
 and notification payloads should be excluded from request and error collection.
+
+
+Account SMS accepts supported Iranian mobile input and stores E.164. The
+request and final delivery guard enforce the same market rule. Email/password
+and verified email recovery keep their existing contracts.
