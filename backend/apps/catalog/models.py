@@ -245,6 +245,10 @@ class StaffService(models.Model):
         ]
         constraints = [
             models.UniqueConstraint(
+                fields=["id", "tenant", "staff_profile", "service"],
+                name="offering_booking_scope_uq",
+            ),
+            models.UniqueConstraint(
                 fields=["staff_profile", "service"], name="offering_staff_service_once"
             ),
             models.UniqueConstraint(

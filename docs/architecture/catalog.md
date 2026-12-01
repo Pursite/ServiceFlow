@@ -117,9 +117,10 @@ accepted snapshots. A zero-priced booking must never submit a zero-amount
 payment transaction. Booking-dependent deposit and cancellation policies
 belong to later work.
 
-The Tenant provider removal gate remains fail-closed when Bookings is
-installed without the required integration. The release must implement the
-locked unresolved-obligation check, including obligations for inactive
-offerings. Test deactivation against accepted reservations, holds, concurrent
+The Tenant provider removal gate reads active Booking obligations under
+shared locks, including bookings for inactive offerings. Test deactivation against accepted reservations, holds, concurrent
 booking creation, stale terms, and independent same-user memberships across
 tenants before release.
+
+See the [Bookings architecture](bookings.md) for accepted-term snapshots and
+transactional occupancy rules.

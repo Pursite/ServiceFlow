@@ -32,6 +32,7 @@ export function AppPage({ profileComplete }: { profileComplete: boolean }) {
           : tr('auth:you_re_signed_in_add_your_name_and')}
       </FormHeader>
       <nav aria-label={tr('auth:business_workspace')} className="tenant-nav">
+        <Link to="/app/appointments">{tr('bookings:appointments')}</Link>
         <Link to="/app/businesses">{tr('auth:your_businesses')}</Link>
         <Link to="/app/invitations">{tr('auth:invitations')}</Link>
       </nav>

@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from django.apps import apps
 from django.conf import settings
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -607,10 +607,16 @@ def staff_target(tenant, member, member_id, *, lock=False):
     return target, profiles.get(membership=target)
 
 
-def ensure_provider_can_stop():
-    # The Bookings release must replace this gate with the locked obligation check.
+def ensure_provider_can_stop(tenant_id, profile_id=None):
     if apps.is_installed("apps.bookings"):
-        fail("provider_booking_check_unavailable", 503)
+        from apps.bookings import occupancy
+        from apps.bookings.services import now_db
+
+        try:
+            as_of = now_db()
+        except DatabaseError:
+            fail("provider_booking_check_unavailable", 503)
+        occupancy.ensure_provider_can_stop(tenant_id, profile_id, as_of=as_of)
 
 
 def set_provider_eligibility(tenant, member, target, profile, value):
@@ -628,7 +634,7 @@ def set_provider_eligibility(tenant, member, target, profile, value):
         ):
             fail("medical_specialty_required")
     else:
-        ensure_provider_can_stop()
+        ensure_provider_can_stop(tenant.pk, profile.pk)
     profile.is_provider_enabled = value
     profile.save(update_fields=["is_provider_enabled", "updated_at"])
     audit(tenant, member.user, "provider_eligibility_changed", target=target.pk, enabled=value)
@@ -655,7 +661,7 @@ def remove_membership(tenant, member, target, profile):
     if profile.is_provider_enabled:
         set_provider_eligibility(tenant, member, target, profile, False)
     else:
-        ensure_provider_can_stop()
+        ensure_provider_can_stop(tenant.pk, profile.pk)
     target.status, target.deactivated_at = MemberStatus.INACTIVE, timezone.now()
     target.save(update_fields=["status", "deactivated_at", "updated_at"])
     revoke_issued(tenant, target, member.user)
@@ -726,7 +732,7 @@ def change_professions(tenant, actor, profile, slugs):
 def archive(tenant, actor):
     from .invitations import resolve_invitation
 
-    ensure_provider_can_stop()
+    ensure_provider_can_stop(tenant.pk)
     for pending in (
         tenant.invitations.select_for_update()
         .filter(status=InvitationStatus.PENDING)

@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { appointmentPath, useBookingCommand } from '../bookings/client'
+import type { Appointment } from '../bookings/client'
+import { useSession } from '../auth/hooks/session-context'
 import { useTranslation } from 'react-i18next'
 import { tr } from '../../i18n'
 import { formatCount } from '../../i18n/format'
@@ -278,12 +282,15 @@ function CalendarExceptions({ path, today, refreshKey }: { path: string; today: 
 }
 
 export type SelectedOffering = { id: string; configuration_revision: string }
-type AvailabilityResult = { customer_duration_minutes: number; starts_at: string[] }
+type AvailabilityResult = { customer_duration_minutes: number; starts_at: string[]; hold_creation_enabled?: boolean }
 
 export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
   tenantId: string; providerId: string; offerings: SelectedOffering[]; refresh: () => void;
 }) {
   useTranslation()
+  const { session } = useSession()
+  const navigate = useNavigate()
+  const hold = useBookingCommand()
   const today = tehranToday()
   const [date, setDate] = useState(today)
   const [result, setResult] = useState<AvailabilityResult>()
@@ -314,6 +321,16 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
     }
   }
 
+  async function reserve() {
+    setBusy(true); setError('')
+    try {
+      const appointment = await hold<Appointment>(prefix(tenantId) + `providers/${providerId}/holds/`,
+        { starts_at: selected, offerings })
+      void navigate(appointmentPath + '/' + appointment.id)
+    } catch (failure) { setError(scheduleError(failure)) }
+    finally { setBusy(false) }
+  }
+
   return <section className="tenant-panel">
     <h3>{label('appointment_times')}</h3>
     <p>{label('advisory')}</p>
@@ -333,5 +350,9 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
       </li>)}</ul>
     </> : <p role="status">{label('no_times')}</p>)}
     {selected && <p role="status">{label('time_selected')} <bdi>{formatTehran(selected)}</bdi></p>}
+    {selected && (result?.hold_creation_enabled ? session?.profile_complete
+      ? <button type="button" disabled={busy} onClick={() => void reserve()}>{tr('bookings:reserve_preview')}</button>
+      : <Link to="/app">{tr('bookings:complete_profile')}</Link>
+      : <p>{tr('bookings:preview_disabled')}</p>)}
   </section>
 }

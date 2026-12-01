@@ -236,6 +236,7 @@ class AvailabilityInput(DateRange):
 
 class AvailabilityOutput(s.Serializer):
     timezone = s.CharField()
+    hold_creation_enabled = s.BooleanField()
     evaluated_at = s.DateTimeField(default_timezone=UTC)
     customer_duration_minutes = s.IntegerField()
     starts_at = s.ListField(child=s.DateTimeField(default_timezone=UTC))

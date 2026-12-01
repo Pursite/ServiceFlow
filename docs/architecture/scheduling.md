@@ -20,15 +20,19 @@ Scope a request through current publication and Catalog eligibility, bulk-fetch 
 
 Authenticated availability and mutation attempts use separate atomic budgets in Redis Security under the existing restricted ACL. Budgets are charged after full-session permission and before request parsing or occupancy work. The minute limits for actor, immediate address, and global operation are 30/240/1,200 for availability and 30/180/600 for mutations. Replies include `Retry-After` on exhaustion. An unavailable limiter fails closed. These short-lived counters are independent of Accounts' durable authentication journal and reset on a Redis restart. Keep production ingress rate limits in place to cover traffic rejected before session assurance and to account for reverse-proxy address aggregation. Request IDs and safe outcome codes support operational diagnosis. Appointment selections and medical offering details belong outside general logs.
 
-## Transaction and release contracts
+## Transaction and Booking contracts
 
 A mutation takes the existing shared medical Catalog policy lock and reuses Tenant authorization. Obtain relevant global Accounts rows in PK order, the authenticated session, Tenant, Membership, StaffProfile, policy, and scoped child rows as needed. Relevant phone-ownership operations keep their established advisory lock ordering. Geography retains its separate established protocol. The shared medical policy lock must also precede account and tenant locks for future Booking commands that coordinate publication, provider eligibility, and offerings. Future Booking commands take sorted Catalog definition and offering locks after the provider and policy, then Booking rows. Cross-tenant occupancy is keyed by global provider after the Accounts lock. Tenant archive shares the Tenant lock; a future archive needing Accounts locks must take them first. Account, Tenant, Catalog, and Scheduling operations must keep this order when authorizing holds or confirmation.
 
 Each effective Scheduling write increments the revision and creates a sanitized audit record in the same transaction. The tenant-wide owner audit projection excludes these private events. State replacements and scoped time block keys support explicit retries without a Scheduling receipt table. Compare `If-Match` while holding the provider lock even when the policy row has yet to be created.
 
-The Booking release must provide two authoritative operations. Query occupied UTC ranges for the global provider within a bounded span with no participant or tenant details. Check proposed capacity removal against all unresolved obligations for the affected tenant and profile using the before/after calendar functions under the shared locks. Accepted occupancy snapshots include the original prepare, service, recovery, and gap requirements. Capacity reductions wait for authorized cancellation or successful rescheduling. Pending change requests preserve the original occupancy. Booking windows, grid and gap edits govern new admissions. Bookings must replace both Scheduling gates and the existing Tenant provider-stop gate prior to release. Installing the app before integrating the gates fails closed.
-
-Future Bookings also needs authoritative reservation creation, held and confirmed occupancy transitions, explicit expiry, and a compatible global-provider overlap constraint. Advisory reads cannot guarantee reservation. Cancellation, rescheduling, no-show handling, wallet movements, and compensation are separate future domain work.
+Bookings supplies authoritative global-user occupancy and checks a proposed
+calendar change against active obligations under the shared locks. Existing
+appointments keep their accepted preparation, service, recovery, and gap
+requirements. Capacity reductions wait for authorized cancellation or
+successful rescheduling. Pending change requests preserve the original
+interval. Booking-window, grid, and gap edits govern new admissions. See the
+[Bookings architecture](bookings.md).
 
 ### Future appointment changes
 

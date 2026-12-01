@@ -40,9 +40,14 @@ Submit one to five distinct offerings in service order. Dates are half-open, up 
 {
   "timezone": "Asia/Tehran",
   "evaluated_at": "2031-12-01T04:00:00Z",
+  "hold_creation_enabled": false,
   "customer_duration_minutes": 30,
   "starts_at": ["2031-12-01T05:30:00Z"]
 }
 ```
 
 An empty `starts_at` array means no matching starts. The response omits private hours, block reasons, and appointments. Rate exhaustion returns `429 rate_limited` and `Retry-After`. Redis Security unavailability returns `503 security_unavailable`. Repeated edits during a fenced read return `503 schedule_read_unavailable`. The OpenAPI route `/api/v1/schema/` describes request and response types.
+
+Authenticated availability filters global provider and customer occupancy.
+The preview capability indicates whether the workspace can submit a hold request.
+The [Bookings API](bookings.md) revalidates the selected start transactionally.

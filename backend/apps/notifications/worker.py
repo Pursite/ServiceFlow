@@ -13,7 +13,13 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .adapters import ProviderUnavailable, provider_for_route
-from .contracts import INVITATION_TEMPLATES, DeliveryGuardRequest, DeliveryOutcome, GuardDecision
+from .contracts import (
+    BOOKING_TEMPLATE,
+    INVITATION_TEMPLATES,
+    DeliveryGuardRequest,
+    DeliveryOutcome,
+    GuardDecision,
+)
 from .crypto import DeliveryKeyUnavailable, InvalidPayload, decrypt_message
 from .models import (
     CLAIMED_STATES,
@@ -242,7 +248,12 @@ def _record_outcome(row, outcome, now):
 
 
 def process_delivery(
-    delivery_id, *, check_guard, resolve_provider=provider_for_route, check_invitation=None
+    delivery_id,
+    *,
+    check_guard,
+    resolve_provider=provider_for_route,
+    check_invitation=None,
+    check_booking=None,
 ):
     if transaction.get_connection().in_atomic_block:
         raise RuntimeError("Delivery must run outside a PostgreSQL transaction.")
@@ -265,7 +276,8 @@ def process_delivery(
         return
 
     invitation = row.template in INVITATION_TEMPLATES
-    if row.guard_ref is not None and not invitation:
+    booking = row.template == BOOKING_TEMPLATE
+    if row.guard_ref is not None and not (invitation or booking):
         decision = check_guard(
             DeliveryGuardRequest(
                 delivery_id=row.id,
@@ -282,12 +294,13 @@ def process_delivery(
             _resolve_claim(row, code="guard_unavailable")
             return
 
-    if invitation:
-        if check_invitation is None or row.guard_ref is None:
+    if invitation or booking:
+        domain_guard = check_booking if booking else check_invitation
+        if domain_guard is None or row.guard_ref is None:
             _resolve_claim(row, code="guard_unavailable", alert=True)
             return
         with transaction.atomic():
-            decision = check_invitation(
+            decision = domain_guard(
                 DeliveryGuardRequest(
                     delivery_id=row.id,
                     guard_ref=row.guard_ref,

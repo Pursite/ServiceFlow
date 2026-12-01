@@ -4,7 +4,7 @@ TASK_NAME = "notifications.deliver"
 QUEUE = "notifications"
 
 
-def register_delivery_task(app, check_guard, *, check_invitation=None):
+def register_delivery_task(app, check_guard, *, check_invitation=None, check_booking=None):
     """Wire one guard at project setup without importing Accounts into Notifications."""
 
     @app.task(name=TASK_NAME, ignore_result=True, shared=False)
@@ -19,9 +19,14 @@ def register_delivery_task(app, check_guard, *, check_invitation=None):
             identifier = UUID(delivery_id)
         except ValueError, TypeError, AttributeError:
             return
-        if check_invitation is None:
+        if check_invitation is None and check_booking is None:
             process_delivery(identifier, check_guard=check_guard)
         else:
-            process_delivery(identifier, check_guard=check_guard, check_invitation=check_invitation)
+            process_delivery(
+                identifier,
+                check_guard=check_guard,
+                check_invitation=check_invitation,
+                check_booking=check_booking,
+            )
 
     return deliver_notification

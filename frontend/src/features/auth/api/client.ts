@@ -152,8 +152,14 @@ export class AuthClient {
   } = {}): Promise<T> {
     const url = new URL(path, window.location.origin)
     const tenant = url.pathname.startsWith('/api/v1/tenants/')
+    const bookingId = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+    const appointmentRoute = new RegExp(
+      `^/api/v1/bookings/(?:me/(?:customer|provider)/|${bookingId}/(?:(?:release|cancel)/|change-requests/(?:${bookingId}/(?:decision|withdraw)/)?)?)$`,
+      'i',
+    )
+    const booking = appointmentRoute.test(url.pathname)
     const accountSettings = ['/api/v1/account/me/owner-identity/', '/api/v1/locations/me/'].includes(url.pathname)
-    if (url.origin !== window.location.origin || (!tenant && !accountSettings && (
+    if (url.origin !== window.location.origin || (!tenant && !booking && !accountSettings && (
       options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
     ))) throw new AuthApiError('invalid_request')
 

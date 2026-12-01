@@ -3,6 +3,32 @@
 from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
+    "booking_hold_unavailable": _("Reservations are unavailable until checkout is ready."),
+    "booking_profile_required": _(
+        "Complete your name and verify your phone before reserving a time."
+    ),
+    "booking_self_unavailable": _("Choose an appointment with another provider."),
+    "booking_customer_hold_limit": _(
+        "Release your current hold before reserving another appointment."
+    ),
+    "booking_provider_hold_limit": _(
+        "This provider has reached the temporary reservation limit. Try again shortly."
+    ),
+    "booking_deposit_policy_unavailable": _(
+        "Reservations for this total are unavailable under the current deposit policy."
+    ),
+    "booking_time_unavailable": _("This appointment time is unavailable. Choose another time."),
+    "booking_hold_elapsed": _("This temporary reservation has ended."),
+    "booking_change_elapsed": _("The response deadline for this request has passed."),
+    "booking_change_closed": _("The appointment change window has closed."),
+    "booking_change_pending": _("Resolve the pending request before submitting another one."),
+    "booking_change_request_limit": _("The daily limit for change requests has been reached."),
+    "booking_invalid_state": _("The current appointment state does not allow this action."),
+    "booking_check_unavailable": _("Appointments are temporarily unavailable. Try again shortly."),
+    "booking_verification_unavailable": _("Deposit verification is unavailable."),
+    "booking_receipt_conflict": _(
+        "This deposit reference could not be matched to the appointment."
+    ),
     "validation_error": _("Check the submitted fields."),
     "authentication_required": _("Sign in to continue."),
     "forbidden": _("This operation is unavailable in the current session."),
@@ -103,6 +129,7 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "booking_query_range": _("Choose an appointment date range of up to 90 days."),
     "invalid_schedule_time": _("Enter a time in HH:mm format."),
     "invalid_schedule_interval": _("The end must be after the start."),
     "invalid_booking_window": _("Choose valid booking window settings."),
