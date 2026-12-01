@@ -279,7 +279,7 @@ def detail(tenant, member):
     ):
         capabilities.extend(["edit_location", "edit_profile", "manage_images"])
     if can_edit:
-        capabilities.append("configure_services")
+        capabilities.extend(("configure_services", "configure_schedule"))
     if (can_edit and member.role in svc.OPERATORS) or is_owner:
         capabilities.append("view_provider_offerings")
     if can_edit and is_owner:
@@ -823,7 +823,10 @@ class Audit(PageView):
     def get(self, request, tenant_id):
         query_params(request, "cursor")
         tenant, _ = svc.workspace(request, tenant_id, svc.OWNER)
-        return self.page(tenant.audit_events.all(), s.AuditOutput)
+        return self.page(
+            tenant.audit_events.exclude(event_type="scheduling_configuration_changed"),
+            s.AuditOutput,
+        )
 
 
 class Directory(PageView):

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.locations.apps.LocationsConfig",
     "apps.notifications.apps.NotificationsConfig",
     "apps.tenants.apps.TenantsConfig",
+    "apps.scheduling.apps.SchedulingConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -122,6 +123,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "PasswordReauthPurpose": ["change_phone"],
         "PhoneReauthPurpose": ["change_phone", "set_password"],
+        "SchedulingWindowMode": ["ROLLING", "FIXED"],
     },
 }
 
@@ -129,10 +131,21 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "formatters": {"metadata": {"()": "config.logging.MetadataFormatter"}},
-    "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "metadata"}},
+    "formatters": {
+        "metadata": {"()": "config.logging.MetadataFormatter"},
+        "scheduling": {"()": "config.logging.SchedulingFormatter"},
+    },
+    "handlers": {
+        "stderr": {"class": "logging.StreamHandler", "formatter": "metadata"},
+        "scheduling": {"class": "logging.StreamHandler", "formatter": "scheduling"},
+    },
     "root": {"handlers": ["stderr"], "level": "WARNING"},
     "loggers": {
+        "serviceflow.scheduling.requests": {
+            "handlers": ["scheduling"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "django": {"handlers": ["stderr"], "level": "WARNING", "propagate": False},
         "django.server": {"handlers": ["stderr"], "level": "WARNING", "propagate": False},
     },

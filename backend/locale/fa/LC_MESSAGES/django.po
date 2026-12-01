@@ -684,3 +684,54 @@ msgstr "مرکز پیراپزشکی"
 
 #~ msgid "Supply both coordinates or leave both empty."
 #~ msgstr "هر دو مختصات را وارد کنید یا هر دو را خالی بگذارید."
+
+msgid "The selected services changed. Refresh and choose again."
+msgstr "خدمات انتخاب‌شده تغییر کرده‌اند. صفحه را تازه کنید و دوباره انتخاب کنید."
+
+msgid "This interval overlaps another interval on the schedule."
+msgstr "این بازه با بازهٔ دیگری در برنامه هم‌پوشانی دارد."
+
+msgid "Resolve the affected appointments before changing the schedule."
+msgstr "پیش از تغییر برنامه، وضعیت نوبت‌های مرتبط را مشخص کنید."
+
+msgid "Appointment protection is temporarily unavailable."
+msgstr "بررسی نوبت‌های موجود موقتاً در دسترس نیست."
+
+msgid "The schedule is changing. Try again shortly."
+msgstr "برنامه در حال تغییر است. کمی بعد دوباره تلاش کنید."
+
+msgid "This block has already ended."
+msgstr "این بازهٔ مسدودشده به پایان رسیده است."
+
+msgid "Enter a time in HH:mm format."
+msgstr "زمان را با قالب ساعت و دقیقه وارد کنید."
+
+msgid "The end must be after the start."
+msgstr "زمان پایان باید پس از زمان شروع باشد."
+
+msgid "Choose valid booking window settings."
+msgstr "تنظیمات معتبر برای بازهٔ نوبت‌دهی انتخاب کنید."
+
+msgid "Choose a date within the allowed range."
+msgstr "تاریخی در بازهٔ مجاز انتخاب کنید."
+
+msgid "Choose a shorter date range."
+msgstr "بازهٔ تاریخی کوتاه‌تری انتخاب کنید."
+
+msgid "There are too many intervals for this day."
+msgstr "تعداد بازه‌های این روز بیش از حد مجاز است."
+
+msgid "Intervals of the same kind cannot overlap."
+msgstr "بازه‌های هم‌نوع نباید هم‌پوشانی داشته باشند."
+
+msgid "Each recurring break must fit inside working hours."
+msgstr "هر استراحت تکرارشونده باید در ساعات کاری قرار گیرد."
+
+msgid "Remove a future time block before adding another."
+msgstr "پیش از افزودن بازه‌ای جدید، یکی از بازه‌های مسدودشدهٔ آینده را حذف کنید."
+
+msgid "A time block can last at most 90 days."
+msgstr "یک بازهٔ مسدودشده حداکثر می‌تواند ۹۰ روز طول بکشد."
+
+msgid "The selected services take too long for one appointment."
+msgstr "مدت خدمات انتخاب‌شده برای یک نوبت بیش از حد مجاز است."

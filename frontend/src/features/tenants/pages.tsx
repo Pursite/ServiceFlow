@@ -12,6 +12,7 @@ import { useSession } from '../auth/hooks/session-context'
 import { LocationPicker } from '../locations/LocationPicker'
 import type { LocationSelection } from '../locations/LocationPicker'
 import { OwnerDetails } from './OwnerDetails'
+import { MySchedule } from './Scheduling'
 import { MyServices, ProviderServices } from './services'
 import './workspace.css'
 
@@ -441,7 +442,7 @@ function WorkspacePage({ id }: { id: string }) {
   const [invites, setInvites] = useState<Page<Invitation>>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState<'details' | 'team' | 'gallery' | 'my-services' | 'provider-services'>('details')
+  const [tab, setTab] = useState<'details' | 'team' | 'gallery' | 'my-services' | 'provider-services' | 'schedule'>('details')
   const path = prefix + id + '/'
 
   const load = useCallback(async () => {
@@ -511,10 +512,12 @@ function WorkspacePage({ id }: { id: string }) {
         <button aria-pressed={tab === 'details'} onClick={() => setTab('details')}>{tr('tenants:business_details')}</button>
         <button aria-pressed={tab === 'team'} onClick={() => setTab('team')}>{tr('tenants:team_and_invitations')}</button>
         {workspace.capabilities?.includes('configure_services') && <button aria-pressed={tab === 'my-services'} onClick={() => setTab('my-services')}>{tr('tenants:my_services')}</button>}
+        {workspace.capabilities?.includes('configure_schedule') && <button aria-pressed={tab === 'schedule'} onClick={() => setTab('schedule')}>{tr('scheduling:my_schedule')}</button>}
         {workspace.capabilities?.includes('view_provider_offerings') && <button aria-pressed={tab === 'provider-services'} onClick={() => setTab('provider-services')}>{tr('tenants:provider_services')}</button>}
         {canEdit && <button aria-pressed={tab === 'gallery'} onClick={() => setTab('gallery')}>{tr('tenants:images')}</button>}
       </nav>
       {tab === 'my-services' && workspace.capabilities?.includes('configure_services') && <MyServices tenantId={id} providerEnabled={Boolean(ownMember?.is_provider_enabled)} />}
+      {tab === 'schedule' && workspace.capabilities?.includes('configure_schedule') && <MySchedule tenantId={id} enabled={Boolean(ownMember?.is_provider_enabled)} />}
       {tab === 'provider-services' && workspace.capabilities?.includes('view_provider_offerings') && <ProviderServices
         tenantId={id} memberId={workspace.membership_id}
         canOverride={workspace.capabilities.includes('override_provider_terms')} />}
@@ -526,6 +529,7 @@ function WorkspacePage({ id }: { id: string }) {
           }} />}
           {owns && progress && <section><h2>{tr('tenants:registration_and_review')}</h2>
             {progress.missing_fields.length > 0 && <p>{tr('tenants:required_list', { fields: formatList(progress.missing_fields.map(requiredField)) })}</p>}
+            {workspace.capabilities?.includes('configure_schedule') && <button type="button" onClick={() => setTab('schedule')}>{tr('scheduling:optional_setup')}</button>}
             {progress.location_needs_confirmation && <p>{tr('tenants:confirm_the_business_address_again_the_geographic_catalog')}</p>}
             <div className="tenant-actions">
               <button disabled={!progress.can_complete} onClick={() => void save('registration/complete/', { method: 'POST', body: {}, revision: workspace.revision })}>{tr('tenants:complete_registration')}</button>
