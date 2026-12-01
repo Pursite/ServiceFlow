@@ -55,42 +55,36 @@ deactivation. PostgreSQL rejects duplicate provider/service pairs, a second
 offering of a custom definition, cross-tenant relationships, and values
 outside the supported commercial bounds.
 
-Amounts are stored as nonnegative integer minor units, with a maximum of
-999999999999 minor units per offering. The owner explicitly configures one
-operational currency. It locks once any offering exists, including inactive
-rows. No currency or commercial terms are inferred for existing data.
-Provider setup is optional and can proceed while provider eligibility is
-disabled. See the [provider guide](../product/provider-services.md) and
-[API contracts](../api/catalog.md#tenant-service-catalog).
+Amounts are exact whole Iranian toman in `StaffService.price_tomans`, from
+zero through 999,999,999. API price fields use integer strings and the fixed
+`TOMAN` unit. The workspace and public menus display the localized amount and
+unit. Provider setup is optional and can proceed while provider eligibility
+is disabled. [Provider guide](../product/provider-services.md) ·
+[API contracts](../api/catalog.md#tenant-service-catalog)
 
-### Currency registry
+### Medical appointments
 
-The bundled [currency registry](../../backend/apps/catalog/data/iso4217.json)
-contains 155 supported codes with zero, two, or three decimal places. It is
-derived from the SIX ISO 4217 Maintenance Agency List One XML published
-2026-09-17. The source file SHA-256 is
-`33139b438657d1cee116ba737807ea71d19d6de4b90f799a09c56f0cc6a1b0ff`.
-The snapshot excludes historical codes, entries flagged as funds, and entries
-without a supported numeric minor-unit exponent. This excludes test and
-no-currency codes, metals, accounting units and the fund codes
-`BOV CHE CHW CLF COU MXV USN UYI UYW XAD`. Ordinary shared currencies such
-as XAF and XCG are included. Registry updates are reviewed with their impact
-on existing tenants. The persisted code/exponent and amounts are never
-silently converted or reinterpreted.
-[SIX List One XML](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml)
+The `medical-dental` category links to regulated specialty classifications in
+Profession. TenantMedicalSpecialty describes the scope of the business.
+StaffProfession assigns a specialty to a particular member. A medical
+ServiceTemplate is marked explicitly so removing a category link cannot make
+it usable as a nonmedical template. Medical offers use the same Service and
+StaffService models. An active medical offering needs a matching provider
+specialty, and a medical template must be linked to that specialty. See
+[ADR 0015](../adr/0015-iran-market-and-medical-appointments.md).
 
 ### Writes and audit
 
 Accounts user and session locks precede tenant, membership, profile, template
 where relevant, service, and offering locks. The guard rechecks the active
-member and any role before writing. A per-tenant lock also coordinates the
-currency selection with offering creation. Offering-level revisions reject
+member and any role before writing. A shared Catalog policy lock serializes
+workspace writes with Catalog classification edits. Offering-level revisions reject
 stale terms changes independently of tenant profile revisions. Store one
 durable creation key and normalized request fingerprint per offering. The
 same authorized request returns current values even after edits or
 template retirement. A different request under that key conflicts.
 
-TenantAuditEvent records creation, activation, updated fields, currency, and
+TenantAuditEvent records creation, activation, updated fields, the TOMAN price unit, and
 owner overrides in the same transaction. An override includes prior and new
 price or duration values. Ordinary edits and owner overrides both reject stale
 revisions. A no-op leaves revision, timestamps, and audit history unchanged.
@@ -98,7 +92,7 @@ revisions. A no-op leaves revision, timestamps, and audit history unchanged.
 ## Future Scheduling and Bookings
 
 Public visibility requires an approved business, an eligible account, active
-membership, provider eligibility, valid currency, and an active offering.
+membership, provider eligibility, and an active compatible offering.
 Scheduling must also evaluate working intervals, business timezone, and
 capacity. For a single service, occupied time starts at the appointment
 start minus its preparation buffer and ends at the service end plus its
@@ -116,8 +110,7 @@ have changed since selection. Deactivating an offering prevents new
 reservations and leaves existing obligations intact.
 
 Future BookingItem snapshots must include tenant, provider, service and
-offering IDs, the accepted display name, unit price in minor units, currency
-code and exponent, service duration, both buffers, and configuration revision.
+offering IDs, the accepted display name, whole-toman unit price and TOMAN denomination, service duration, both buffers, and configuration revision.
 Accepted holds and payment-pending commitments keep those terms until
 authoritative resolution or expiration. Payments and reporting use the
 accepted snapshots. A zero-priced booking must never submit a zero-amount

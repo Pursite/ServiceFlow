@@ -171,7 +171,7 @@ include only the current user's fields:
   can finish verification or use mailbox reclaim until they expire. Reclaim
   creates a fresh verified account without transferring the provisional
   account's data or password. Permanent accounts are outside reclaim.
-- **Phone login:** Use a canonicalizable international number. New accounts
+- **Phone login:** Use an Iranian mobile number in local, `+98`, or `0098` format. New accounts
   are created after verification. An existing trusted phone signs in its
   current eligible owner. A profile is complete once both names and a verified
   phone are present. `profile_complete` reports onboarding status and does

@@ -8,7 +8,7 @@ import { anonymous, apiError, authenticated, json, mockAuth, proof, receipt, rep
 
 const email = 'person@example.invalid'
 const password = 'a generous checkout phrase'
-const phone = '+12015550123'
+const phone = '+989120000123'
 const configuredPhoneAvailability = authAvailability.phoneOtpPublicEnabled
 
 afterEach(() => { authAvailability.phoneOtpPublicEnabled = configuredPhoneAvailability })
@@ -39,7 +39,7 @@ async function submitSignup(user: ReturnType<typeof userEvent.setup>) {
 
 async function enterPhone() {
   fireEvent.click(screen.getByRole('button', { name: 'Phone OTP' }))
-  fireEvent.change(screen.getByRole('textbox', { name: 'Phone number' }), { target: { value: '(201) 555-0123' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Phone number' }), { target: { value: '۰۹۱۲ ۰۰۰ ۰۱۲۳' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send Verification Code' })) })
 }
 
@@ -302,7 +302,7 @@ describe('phone verification and resend', () => {
     await screen.findByRole('heading', { name: 'Create Account' })
     await enterPhone()
     expect(await screen.findByRole('heading', { name: 'Verify Your Phone' })).toBeVisible()
-    expect(screen.getByText('+1 ••••••0123')).toBeVisible()
+    expect(screen.getByText('+98 ••••••0123')).toBeVisible()
     expect(api.operations('phone/start')[0].body).toEqual({ phone_number: phone, locale: 'en' })
     expect(digits()[0]).toHaveFocus()
     expect(digits()[0]).toHaveAttribute('autocomplete', 'one-time-code')

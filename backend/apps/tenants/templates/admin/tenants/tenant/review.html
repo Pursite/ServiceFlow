@@ -5,6 +5,10 @@
 <p>{{ moderation_status }} · {% blocktranslate with revision=tenant.revision %}Revision {{ revision }}{% endblocktranslate %}</p>
 <p dir="auto">{{ tenant.description }}</p>
 <p>{% translate "Category" %}: {% if tenant.category %}<bdi>{{ tenant.category }}</bdi>{% else %}{% translate "Not selected" %}{% endif %}</p>
+{% if tenant.medical_business_type %}
+<p>{% translate "Medical business type" %} · {{ tenant.get_medical_business_type_display }}</p>
+<p>{% translate "Medical specialties" %} · {{ medical_specialties|join:", " }}</p>
+{% endif %}
 <p>{% translate "Contact" %}: <bdi dir="ltr">{{ tenant.contact_phone }} {{ tenant.public_email }} {{ tenant.website }}</bdi></p>
 <ul>{% for link in tenant.social_links %}<li><bdi dir="ltr">{{ link }}</bdi></li>{% endfor %}</ul>
 {% if location %}

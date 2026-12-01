@@ -14,8 +14,8 @@
       "name": "Classic haircut",
       "name_fa": "کوتاهی کلاسیک",
       "duration_minutes": 30,
-      "currency": "IRR",
-      "price_amount": "750000",
+      "price_unit": "TOMAN",
+      "price_tomans": "75000",
       "is_active": true
     }
   },
@@ -34,8 +34,8 @@
       "name": "Beard shaping",
       "name_fa": "فرم‌دهی ریش",
       "duration_minutes": 25,
-      "currency": "IRR",
-      "price_amount": "750000",
+      "price_unit": "TOMAN",
+      "price_tomans": "75000",
       "is_active": true
     }
   },
@@ -54,8 +54,8 @@
       "name": "Hair styling",
       "name_fa": "حالت‌دهی مو",
       "duration_minutes": 45,
-      "currency": "IRR",
-      "price_amount": "750000",
+      "price_unit": "TOMAN",
+      "price_tomans": "75000",
       "is_active": true
     }
   },
@@ -74,8 +74,8 @@
       "name": "Relaxation massage",
       "name_fa": "ماساژ آرامش‌بخش",
       "duration_minutes": 60,
-      "currency": "IRR",
-      "price_amount": "750000",
+      "price_unit": "TOMAN",
+      "price_tomans": "75000",
       "is_active": true
     }
   },
@@ -94,8 +94,8 @@
       "name": "Personal training",
       "name_fa": "تمرین با مربی شخصی",
       "duration_minutes": 50,
-      "currency": "IRR",
-      "price_amount": "750000",
+      "price_unit": "TOMAN",
+      "price_tomans": "75000",
       "is_active": true
     }
   },
@@ -114,8 +114,8 @@
       "name": "Wellness session",
       "name_fa": "جلسه تندرستی",
       "duration_minutes": 45,
-      "currency": "IRR",
-      "price_amount": "750000",
+      "price_unit": "TOMAN",
+      "price_tomans": "75000",
       "is_active": true
     }
   }

@@ -3,15 +3,14 @@
 From **Your businesses**, create a private draft. Each saved section can be
 resumed later. Enter a business name, active category, description, public
 contact phone, and explicitly choose Solo or Team. The business phone is
-public contact information. Account Security separately owns verified
+public contact information and accepts an Iranian mobile or landline. Account Security separately owns verified
 identity.
 
 Open the province and city picker, select an Iranian province, search its
 cities, and confirm. Enter the full address, ten-digit postal code, and
 building number or explicitly select that the address has no building number.
 Floor, unit, and extra details are optional. Existing addresses whose catalog
-references have changed must be reconfirmed. The new address starts with
-Asia/Tehran as its operational timezone.
+references have changed must be reconfirmed. Business-local hours always use the `Asia/Tehran` zone.
 
 Set the business legal classification and enter the legal entity's national
 identifier when applicable. A business license number is optional. Submit the
@@ -22,7 +21,7 @@ owner-details approval is required before a tenant can be published.
 Images, public email, website, social links, professional specializations, and
 team invitations are optional. A new Team
 business may have zero managers and zero employees. Owners can invite
-multiple managers and employees with international phone numbers.
+multiple managers and employees with Iranian mobile numbers.
 Managers may invite employees. The workspace saves prepared invitations and
 shows that they are waiting for approval. After the platform approves the
 business, recipients with the matching verified phone can see and respond
@@ -35,7 +34,8 @@ separately for platform review. Pending SMS, pending invites and disabled
 provider flags are independent of completion and approval. A rejected
 business can be corrected and resubmitted. Edits to published details or
 images temporarily withdraw the public listing until reapproval. Internal
-team, profession, provider and timezone updates do not withdraw publication.
+team and provider operations follow their own eligibility controls. Medical
+classification changes require review before republication.
 Suspension and edits that withdraw approval hide unresolved invitations
 until reapproval. Still-valid invitations can then reappear. Archive
 revokes pending invitations. Accepted memberships are preserved.
@@ -51,3 +51,11 @@ workflows. [Tenant architecture](../architecture/tenants.md)
 After creating a draft or joining a workspace, providers can optionally set
 up [My Services](provider-services.md). Setup does not affect registration,
 review or invitation acceptance.
+
+
+Choose **Medical & Dental** for medical, dental, or allied health
+appointments. Select the practice or clinic type, then declare the
+specialties offered. Assign the appropriate specialties only to the
+providers who offer them. Support staff can have no specialty assignment.
+Medical publication is currently available only for controlled development
+and test verification.

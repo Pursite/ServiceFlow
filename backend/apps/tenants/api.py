@@ -23,8 +23,7 @@ from apps.accounts.api.exceptions import handle_exception
 from apps.accounts.api.permissions import FullSession
 from apps.accounts.api.serializers import ErrorResponse
 from apps.accounts.api.views import BoundedJSONParser
-from apps.catalog.models import Profession
-from apps.catalog.tenant_selectors import eligible_providers
+from apps.catalog.tenant_selectors import eligible_providers, public_profession_rows
 from apps.common.api_messages import error_body, field_message
 
 from . import invitations, media
@@ -244,7 +243,6 @@ def location_payload(location, *, public=False, language=None):
     if not public:
         payload.update(
             operational_timezone=location.operational_timezone,
-            timezone_source=location.timezone_source,
             address_confirmed_at=location.address_confirmed_at,
         )
     return serializer(payload).data
@@ -285,7 +283,7 @@ def detail(tenant, member):
     if (can_edit and member.role in svc.OPERATORS) or is_owner:
         capabilities.append("view_provider_offerings")
     if can_edit and is_owner:
-        capabilities.extend(["override_provider_terms", "manage_service_currency"])
+        capabilities.append("override_provider_terms")
     if can_edit and member.role in svc.OPERATORS:
         capabilities.extend(["list_team", "invite_employees"])
     if is_owner and can_edit:
@@ -309,6 +307,12 @@ def detail(tenant, member):
         "category_slug": tenant.category.slug if tenant.category_id else None,
         "location": location_payload(svc.location_for(tenant)),
         "revision": tenant.revision,
+        "medical_business_type": tenant.medical_business_type,
+        "medical_specialty_slugs": list(
+            tenant.medical_specialties.order_by("profession__slug").values_list(
+                "profession__slug", flat=True
+            )
+        ),
         "moderation_code": tenant.moderation_code if is_owner else "",
         "moderation_note": tenant.moderation_note if is_owner else "",
         "registration_completed_at": tenant.registration_completed_at,
@@ -479,19 +483,10 @@ class SettingsView(PrivateView):
         tenant, _ = svc.workspace(request, tenant_id, svc.OPERATORS, restricted=True)
         return with_revision(self.payload(svc.location_for(tenant)), tenant)
 
-    @schema(s.SettingsOutput, s.TimezoneInput, version=True)
-    def put(self, request, tenant_id):
-        data = validated(request, s.TimezoneInput)
-        with svc.authorized(request, tenant_id, svc.OWNER) as (tenant, _, actor):
-            svc.check_revision(tenant, revision(request))
-            location = svc.change_timezone(tenant, actor, data["operational_timezone"])
-            return with_revision(self.payload(location), tenant)
-
     def payload(self, location):
         return s.SettingsOutput(
             {
                 "operational_timezone": location.operational_timezone if location else None,
-                "timezone_source": location.timezone_source if location else None,
             }
         ).data
 
@@ -890,8 +885,8 @@ class PublicDetail(PublicView):
             tenant_id__in=publishable_tenants().values("pk"), tenant__revision=tenant.revision
         )
         professions = (
-            Profession.objects.filter(
-                is_active=True,
+            public_profession_rows(tenant.pk)
+            .filter(
                 tenant_staff_profiles__in=eligible_providers(tenant.pk),
             )
             .order_by("slug")

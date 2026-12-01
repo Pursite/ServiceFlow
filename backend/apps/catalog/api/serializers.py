@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from apps.accounts.api.serializers import StrictInput, Text
 
-from ..models import SLUG_PATTERN
+from ..models import SLUG_PATTERN, MedicalDiscipline
 from ..text import localized_name, normalized_text
 
 
@@ -33,9 +33,11 @@ class CategoryQuery(StrictInput):
 
 class ProfessionQuery(CategoryQuery):
     business_category = SlugQuery()
+    medical_discipline = serializers.ChoiceField(choices=MedicalDiscipline.values, required=False)
 
 
-class TemplateQuery(ProfessionQuery):
+class TemplateQuery(CategoryQuery):
+    business_category = SlugQuery()
     profession = SlugQuery()
 
 
@@ -52,6 +54,10 @@ class CatalogEntryResponse(serializers.Serializer):
         if self.context.get("lang") == "fa":
             return entry.description_fa or entry.description
         return entry.description
+
+
+class ProfessionResponse(CatalogEntryResponse):
+    medical_discipline = serializers.ChoiceField(choices=MedicalDiscipline.values, allow_null=True)
 
 
 class ServiceTemplateResponse(CatalogEntryResponse):

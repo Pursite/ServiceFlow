@@ -1,5 +1,5 @@
 import { apiFeedback } from '../../i18n/api-errors'
-import { formatAmount, formatCount, formatList } from '../../i18n/format'
+import { formatCount, formatList } from '../../i18n/format'
 import { feedback, language, tr } from '../../i18n'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -11,10 +11,8 @@ import { useSession } from '../auth/hooks/session-context'
 import './workspace.css'
 
 type Page<T> = { results: T[]; next: string | null; previous: string | null }
-type Currency = { code: string; minor_units: number }
-type Configuration = { currency: Currency | null; locked: boolean; revision: number; supported_currencies: Currency[] }
 type TextFields = { name: string | null; name_fa: string | null; description: string | null; description_fa: string | null }
-type PublicOffering = { id: string; name: string; description: string; service_id: string; currency: string; price_amount: string; duration_minutes: number }
+type PublicOffering = { id: string; name: string; description: string; service_id: string; price_unit: 'TOMAN'; price_tomans: string; duration_minutes: number }
 type Offering = PublicOffering & {
   provider_id: string; provider_display_name: string; provider_membership_status: string
   definition_kind: 'TEMPLATE' | 'CUSTOM'; template_slug: string | null
@@ -36,9 +34,6 @@ function catalogError(error: unknown) {
   if (error instanceof AuthApiError) {
     const messages: Record<string, string> = {
       stale_revision: tr('catalog:the_saved_values_changed_review_the_latest_values'),
-      currency_locked: tr('catalog:this_business_already_has_an_offering_its_currency'),
-      currency_changed: tr('catalog:the_currency_changed_refresh_the_currency_before_submitting'),
-      service_currency_required: tr('catalog:the_owner_needs_to_set_the_business_currency'),
       template_unavailable: tr('catalog:this_template_can_no_longer_be_selected'),
       offering_exists: tr('catalog:you_already_have_an_offering_for_this_template'),
       idempotency_conflict: tr('catalog:this_request_key_was_already_used_for_different'),
@@ -98,20 +93,23 @@ function offeringName(row: Offering) {
 
 function TermsHint({ row }: { row: Offering }) {
   useTranslation()
-  return <p><bdi>{formatAmount(row.price_amount)}</bdi> <bdi dir="ltr">{row.currency}</bdi> · {minutes(row.duration_minutes)} · {tr('catalog:preparation', { value: formatCount(row.buffer_before_minutes) })} · {tr('catalog:recovery', { value: formatCount(row.buffer_after_minutes) })} · {row.is_active ? tr('catalog:active') : tr('catalog:inactive')}</p>
+  return <p><bdi>{formatCount(BigInt(row.price_tomans))}</bdi> {tr('catalog:toman')} · {minutes(row.duration_minutes)} · {tr('catalog:preparation', { value: formatCount(row.buffer_before_minutes) })} · {tr('catalog:recovery', { value: formatCount(row.buffer_after_minutes) })} · {row.is_active ? tr('catalog:active') : tr('catalog:inactive')}</p>
 }
 
 function minutes(value: number) {
   return tr('catalog:minutes', { count: value, value: formatCount(value) })
 }
 
-function MoneyInput({ currency, initial }: { currency: Currency; initial?: string }) {
+function MoneyInput({ initial }: { initial?: string }) {
   useTranslation()
-  const fraction = currency.minor_units ? '(\\.[0-9]{1,' + currency.minor_units + '})?' : ''
-  return <label>{tr('catalog:amount_label', { currency: isolated(currency.code) })}<input dir="ltr"
-    name="price_amount" inputMode={currency.minor_units ? 'decimal' : 'numeric'}
-    pattern={'(0|[1-9][0-9]{0,11})' + fraction} required maxLength={16} defaultValue={initial}
+  return <label>{tr('catalog:price_in_toman')}<input dir="ltr"
+    name="price_tomans" inputMode="numeric"
+    pattern="([0۰٠]|[1-9۱-۹١-٩][0-9۰-۹٠-٩]{0,8})" required maxLength={9} defaultValue={initial}
   /></label>
+}
+
+function asciiToman(value: string) {
+  return value.replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15))
 }
 
 function MinutesInput({ name, label, max, min = 0, initial }: {
@@ -121,11 +119,11 @@ function MinutesInput({ name, label, max, min = 0, initial }: {
 }
 
 function offeringData(form: FormData, personal: boolean) {
-  const price_amount = String(form.get('price_amount') ?? '')
+  const price_tomans = asciiToman(String(form.get('price_tomans') ?? ''))
   const duration_minutes = Number(form.get('duration_minutes'))
-  if (!personal) return { price_amount, duration_minutes }
+  if (!personal) return { price_tomans, duration_minutes }
   return {
-    price_amount, duration_minutes,
+    price_tomans, duration_minutes,
     buffer_before_minutes: Number(form.get('buffer_before_minutes')),
     buffer_after_minutes: Number(form.get('buffer_after_minutes')),
   }
@@ -158,8 +156,8 @@ function displayData(form: FormData, template: boolean) {
   }))
 }
 
-function CreateForm({ prefix, currency, template, onCreated }: {
-  prefix: string; currency: Currency; template?: Template; onCreated: (row: Offering) => void
+function CreateForm({ prefix, template, onCreated }: {
+  prefix: string; template?: Template; onCreated: (row: Offering) => void
 }) {
   useTranslation()
   const { mutate, busy } = useSession()
@@ -170,7 +168,7 @@ function CreateForm({ prefix, currency, template, onCreated }: {
     const form = new FormData(event.currentTarget)
     const text = displayData(form, Boolean(template))
     const body = {
-      ...offeringData(form, true), currency: currency.code, is_active: form.has('is_active'),
+      ...offeringData(form, true), price_unit: 'TOMAN', is_active: form.has('is_active'),
       ...(template ? {
         template_slug: template.slug,
         ...Object.fromEntries(Object.entries(text).map(([name, value]) => [name + '_override', value])),
@@ -192,7 +190,7 @@ function CreateForm({ prefix, currency, template, onCreated }: {
   return <form onSubmit={(event) => void submit(event)}>
     {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
     <TextInputs template={Boolean(template)} />
-    <MoneyInput currency={currency} />
+    <MoneyInput />
     <MinutesInput name="duration_minutes" label={tr('catalog:duration_minutes')} min={1} max={720}
       initial={template?.suggested_duration_minutes ?? undefined} />
     <MinutesInput name="buffer_before_minutes" label={tr('catalog:preparation_minutes')} max={180} initial={0} />
@@ -236,8 +234,8 @@ function TemplateResults({ path, select }: { path: string; select: (template: Te
   </>
 }
 
-function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSaved }: {
-  initial: Offering; prefix: string; currency: Currency; ownerOverride: boolean
+function EditOffering({ initial, prefix, ownerOverride, reload, onSaved }: {
+  initial: Offering; prefix: string; ownerOverride: boolean
   reload: () => Promise<Offering>; onSaved: (row: Offering) => void
 }) {
   useTranslation()
@@ -255,7 +253,7 @@ function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSave
 
   function values(row: Offering): Record<string, unknown> {
     return {
-      price_amount: row.price_amount,
+      price_tomans: row.price_tomans,
       duration_minutes: row.duration_minutes,
       ...(personal ? {
         buffer_before_minutes: row.buffer_before_minutes,
@@ -322,6 +320,7 @@ function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSave
       if (value === previous[field]) delete data[field]
     }
     if (!Object.keys(data).length) { setNotice(tr('catalog:no_changes_to_save')); return }
+    if (Object.hasOwn(data, 'price_tomans')) data.price_unit = 'TOMAN'
     void save(data)
   }
 
@@ -332,7 +331,7 @@ function EditOffering({ initial, prefix, currency, ownerOverride, reload, onSave
     {stale && <button type="button" disabled={busy} onClick={() => void loadCurrent()}>{tr('catalog:load_latest_values')}</button>}
     <form ref={formRef} onSubmit={submit}>
       {personal && <TextInputs template={template} current={template ? initial.overrides : initial.base_text} inherited={initial.base_text} />}
-      <MoneyInput currency={currency} initial={initial.price_amount} />
+      <MoneyInput initial={initial.price_tomans} />
       <MinutesInput name="duration_minutes" label={tr('catalog:duration_minutes')} min={1} max={720} initial={initial.duration_minutes} />
       {personal && <>
         <MinutesInput name="buffer_before_minutes" label={tr('catalog:preparation_minutes')} max={180} initial={initial.buffer_before_minutes} />
@@ -351,19 +350,9 @@ export function MyServices({ tenantId, providerEnabled }: { tenantId: string; pr
   useTranslation()
   const prefix = '/api/v1/tenants/' + tenantId + '/catalog/'
   const { page, error, move, setPage } = useCatalogPage<Offering>(prefix + 'me/offerings/')
-  const [configuration, setConfiguration] = useState<Configuration>()
-  const [currencyError, setCurrencyError] = useState('')
   const [creating, setCreating] = useState<Template | 'custom'>()
   const [editing, setEditing] = useState<Offering>()
   const [notice, setNotice] = useState('')
-  const loadCurrency = useCallback(async () => {
-    try {
-      setConfiguration(await get<Configuration>(prefix + 'currency/')); setCurrencyError('')
-    } catch (failure) { setCurrencyError(catalogError(failure)) }
-  }, [prefix])
-  useEffect(() => { void loadCurrency() }, [loadCurrency])
-  const currency = configuration?.currency
-
   function created(row: Offering) {
     setCreating(undefined); setNotice(tr('catalog:offering_saved')); setEditing(row)
     void move(prefix + 'me/offerings/')
@@ -374,14 +363,10 @@ export function MyServices({ tenantId, providerEnabled }: { tenantId: string; pr
     <p>{tr('catalog:service_setup_is_optional')} {providerEnabled ? tr('catalog:your_provider_eligibility_is_enabled') : tr('catalog:your_provider_eligibility_is_disabled_you_can_still')} {tr('catalog:appointment_scheduling_is_unavailable')}</p>
     {notice && <p role="status">{feedback(apiFeedback(notice))}</p>}
     {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
-    {currencyError && <p role="alert">{feedback(apiFeedback(currencyError))}</p>}
-    {!configuration && !currencyError && <p role="status">{tr('catalog:loading_currency')}</p>}
-    {configuration && !currency && <p>{tr('catalog:the_owner_must_set_the_operational_currency_before')}</p>}
-    <button type="button" onClick={() => void loadCurrency()}>{tr('catalog:refresh_currency')}</button>
-    {currency && <button type="button" onClick={() => { setCreating('custom'); setEditing(undefined) }}>{tr('catalog:add_custom_service')}</button>}
-    {creating && currency && <section>
+    <button type="button" onClick={() => { setCreating('custom'); setEditing(undefined) }}>{tr('catalog:add_custom_service')}</button>
+    {creating && <section>
       <h3>{creating === 'custom' ? tr('catalog:new_custom_service') : creating.display_name}</h3>
-      <CreateForm key={(creating === 'custom' ? creating : creating.slug) + currency.code} prefix={prefix} currency={currency} template={creating === 'custom' ? undefined : creating} onCreated={created} />
+      <CreateForm key={creating === 'custom' ? creating : creating.slug} prefix={prefix} template={creating === 'custom' ? undefined : creating} onCreated={created} />
     </section>}
     <TemplatePicker prefix={prefix} select={(template) => { setCreating(template); setEditing(undefined) }} />
     <h3>{tr('catalog:your_offerings')}</h3>
@@ -392,79 +377,21 @@ export function MyServices({ tenantId, providerEnabled }: { tenantId: string; pr
       <button type="button" onClick={() => { setEditing(row); setCreating(undefined) }}>{tr('catalog:edit_service', { name: isolated(offeringName(row)) })}</button>
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
-    {editing && currency && <section><h3>{tr('catalog:edit_service', { name: isolated(offeringName(editing)) })}</h3>
-      <EditOffering key={editing.id} initial={editing} prefix={prefix} currency={currency} ownerOverride={false}
+    {editing && <section><h3>{tr('catalog:edit_service', { name: isolated(offeringName(editing)) })}</h3>
+      <EditOffering key={editing.id} initial={editing} prefix={prefix} ownerOverride={false}
         reload={() => get<Offering>(prefix + 'me/offerings/' + editing.id + '/')}
         onSaved={(row) => setPage((old) => old && { ...old, results: old.results.map((item) => item.id === row.id ? row : item) })} />
     </section>}
   </section>
 }
 
-function CurrencyForm({ prefix, onChanged }: { prefix: string; onChanged: () => void }) {
-  useTranslation()
-  const { mutate, busy } = useSession()
-  const [data, setData] = useState<Configuration>()
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const path = prefix + 'currency/'
-  useEffect(() => {
-    let current = true
-    void get<Configuration>(path).then((value) => { if (current) setData(value) })
-      .catch((failure: unknown) => { if (current) setError(catalogError(failure)) })
-    return () => { current = false }
-  }, [path])
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!data) return
-    const code = new FormData(event.currentTarget).get('code')
-    setError(''); setNotice('')
-    try {
-      setData(await mutate((api) => api.tenantRequest<Configuration>(path, {
-        method: 'PUT', body: { code }, revision: data.revision,
-      })))
-      setNotice(tr('catalog:operational_currency_saved'))
-      onChanged()
-    } catch (failure) {
-      setError(catalogError(failure))
-      if (failure instanceof AuthApiError && failure.code === 'stale_revision') {
-        try { setData(await get<Configuration>(path)) } catch (reloadError) { setError(catalogError(reloadError)) }
-      }
-    }
-  }
-  return <section>
-    <h3>{tr('catalog:operational_currency')}</h3>
-    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
-    {notice && <p role="status">{feedback(apiFeedback(notice))}</p>}
-    {!data && !error && <p role="status">{tr('catalog:loading_currency')}</p>}
-    {data?.locked && <p>{tr('catalog:currency_locked_detail', { currency: isolated(data.currency?.code ?? '') })}</p>}
-    {data && !data.locked && <form onSubmit={(event) => void save(event)}>
-      <p>{tr('catalog:the_currency_locks_after_the_first_offering_is')}</p>
-      <label>{tr('catalog:currency')}<select name="code" required defaultValue={data.currency?.code ?? ''}>
-        <option value="">{tr('catalog:choose_a_currency')}</option>
-        {data.supported_currencies.map((item) => <option key={item.code} value={item.code}>{item.code}</option>)}
-      </select></label>
-      <button disabled={busy}>{tr('catalog:set_currency')}</button>
-    </form>}
-  </section>
-}
-
-export function ProviderServices({ tenantId, memberId, canOverride, canSetCurrency, onCurrencyChanged }: {
+export function ProviderServices({ tenantId, memberId, canOverride }: {
   tenantId: string; memberId: string; canOverride: boolean
-  canSetCurrency: boolean; onCurrencyChanged: () => void
 }) {
   useTranslation()
   const prefix = '/api/v1/tenants/' + tenantId + '/catalog/'
   const { page, error, move, setPage } = useCatalogPage<Offering>(prefix + 'providers/offerings/')
   const [editing, setEditing] = useState<Offering>()
-  const [configuration, setConfiguration] = useState<Configuration>()
-  const [currencyError, setCurrencyError] = useState('')
-  useEffect(() => {
-    if (!canOverride) return
-    let current = true
-    void get<Configuration>(prefix + 'currency/').then((data) => { if (current) setConfiguration(data) })
-      .catch((failure: unknown) => { if (current) setCurrencyError(catalogError(failure)) })
-    return () => { current = false }
-  }, [prefix, canOverride])
   async function reload(row: Offering) {
     let next: string | null = prefix + 'providers/offerings/?provider_id=' + row.provider_id
     while (next) {
@@ -480,8 +407,6 @@ export function ProviderServices({ tenantId, memberId, canOverride, canSetCurren
   }
   return <section>
     <h2>{tr('catalog:provider_services')}</h2>
-    {canSetCurrency && <CurrencyForm prefix={prefix} onChanged={onCurrencyChanged} />}
-    {currencyError && <p role="alert">{feedback(apiFeedback(currencyError))}</p>}
     {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
     {!page && !error && <p role="status">{tr('catalog:loading_provider_offerings')}</p>}
     {page?.results.length === 0 && <p>{tr('catalog:no_provider_offerings_are_configured')}</p>}
@@ -491,8 +416,8 @@ export function ProviderServices({ tenantId, memberId, canOverride, canSetCurren
         <button type="button" onClick={() => setEditing(row)}>{tr('catalog:edit_terms', { name: isolated(offeringName(row)) })}</button>}
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
-    {editing && configuration?.currency && <section><h3>{tr('catalog:edit_terms', { name: isolated(offeringName(editing)) })} · {providerName(editing)}</h3>
-      <EditOffering key={editing.id} initial={editing} prefix={prefix} currency={configuration.currency} ownerOverride
+    {editing && <section><h3>{tr('catalog:edit_terms', { name: isolated(offeringName(editing)) })} · {providerName(editing)}</h3>
+      <EditOffering key={editing.id} initial={editing} prefix={prefix} ownerOverride
         reload={() => reload(editing)}
         onSaved={(row) => setPage((old) => old && { ...old, results: old.results.map((item) => item.id === row.id ? row : item) })} />
     </section>}
@@ -509,7 +434,7 @@ function PublicServiceList({ path, stale }: { path: string; stale: () => void })
     <ul className="tenant-list">{page.results.map((row) => <li key={row.id}>
       <strong><bdi>{row.name}</bdi></strong>
       {row.description && <p dir="auto">{row.description}</p>}
-      <span>{isolated(formatAmount(row.price_amount))} {isolated(row.currency)} · {minutes(row.duration_minutes)}</span>
+      <span>{isolated(formatCount(BigInt(row.price_tomans)))} {tr('catalog:toman')} · {minutes(row.duration_minutes)}</span>
     </li>)}</ul>
     <PageButtons page={page} onMove={(url) => void move(url)} />
   </>

@@ -150,7 +150,7 @@ def test_synthetic_business_onboarding_keeps_private_identifiers_out_of_public_m
 ):
     from apps.accounts.models import User
     from apps.tenants.models import Invitation, TenantAuditEvent
-    from tests.catalog.test_tenant_catalog_postgresql import add_offering, enable_currency
+    from tests.catalog.test_tenant_catalog_postgresql import add_offering
     from tests.tenants.test_tenants_postgresql import invite, prepare_business, review
 
     settings.PHONE_OWNERSHIP_HMAC_KEY = b"I" * 32
@@ -168,8 +168,8 @@ def test_synthetic_business_onboarding_keeps_private_identifiers_out_of_public_m
     )
     tenant_id = item["id"]
     prefix = f"{tenant_id}/"
-    recipient = public_session(account("+12025550161"))
-    invitation = invite(browser, tenant_id, "+12025550161", "EMPLOYEE")
+    recipient = public_session(account("+989120000161"))
+    invitation = invite(browser, tenant_id, "+989120000161", "EMPLOYEE")
     assert invitation.status_code == 201
     assert recipient.get("/api/v1/tenants/me/invitations/").json()["results"] == []
     assert invitation.json()[0]["delivery_status"] == "AWAITING_APPROVAL"
@@ -192,8 +192,6 @@ def test_synthetic_business_onboarding_keeps_private_identifiers_out_of_public_m
     assert row.status == OwnerIdentity.Status.APPROVED
     completed = write(browser, "post", prefix + "registration/complete/", etag=etag)
     assert completed.status_code == 200, completed.content
-    currency = enable_currency(browser, prefix + "catalog/", completed["ETag"])
-    assert currency.status_code == 200
     offering = add_offering(browser, prefix + "catalog/", name_fa="خدمت آزمایشی", is_active=True)
     assert offering.status_code == 201, offering.content
     provider = completed.json()["membership_id"]

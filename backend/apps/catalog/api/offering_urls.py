@@ -4,7 +4,6 @@ from . import offerings as api
 
 app_name = "tenant_catalog"
 urlpatterns = [
-    path("currency/", api.CurrencyView.as_view(), name="currency"),
     path("me/templates/", api.TemplateBrowse.as_view(), name="templates"),
     path("me/offerings/", api.MyOfferings.as_view(), name="my_offerings"),
     path("me/offerings/from-template/", api.FromTemplate.as_view(), name="from_template"),

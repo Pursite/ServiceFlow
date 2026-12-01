@@ -4,66 +4,48 @@ from uuid import uuid4
 import pytest
 from apps.catalog.api.offering_serializers import CreateCustom, CreateTemplate, OverrideTerms
 from apps.catalog.api.offerings import public_provider
-from apps.catalog.currency import MINOR_UNITS, REGISTRY, format_price, parse_price, valid_config
 from apps.catalog.models import Profession, ServiceKind
+from apps.catalog.money import parse_price
 from apps.catalog.tenant_selectors import display_text
 
 
 @pytest.mark.parametrize(
-    ("code", "amount", "minor", "formatted"),
-    (
-        ("JPY", "1000", 1000, "1000"),
-        ("EUR", "30.1", 3010, "30.10"),
-        ("KWD", "8.123", 8123, "8.123"),
-        ("KWD", "0", 0, "0.000"),
-        ("EUR", "9999999999.99", 999999999999, "9999999999.99"),
-    ),
+    ("amount", "expected"),
+    [
+        ("0", 0),
+        ("۰", 0),
+        ("۷۵۰۰۰", 75000),
+        ("١٢٥٠", 1250),
+        ("999999999", 999999999),
+    ],
 )
-def test_exact_money(code, amount, minor, formatted):
-    exponent = MINOR_UNITS[code]
-    assert parse_price(amount, exponent) == minor
-    assert format_price(minor, exponent) == formatted
-    assert valid_config(
-        SimpleNamespace(service_currency_code=code, service_currency_minor_units=exponent)
-    )
+def test_exact_whole_toman_amount(amount, expected):
+    assert parse_price(amount) == expected
 
 
 @pytest.mark.parametrize(
-    ("amount", "exponent"),
+    "amount",
     [
-        (0, 2),
-        (False, 0),
-        ("01", 2),
-        ("1,25", 2),
-        ("0.0", 0),
-        ("0.001", 2),
-        ("1e3", 2),
-        ("Infinity", 3),
-        ("1.00 ", 2),
-        ("-0", 0),
-        ("10000000000", 2),
-        ("999999999.999", 2),
-        ("۱", 0),
-        ("1\n", 2),
+        0,
+        False,
+        "01",
+        "1,25",
+        "0.0",
+        "1e3",
+        "Infinity",
+        "1 ",
+        "-0",
+        "1000000000",
+        "1\n",
     ],
 )
-def test_money_rejects_inexact_or_noncanonical_input(amount, exponent):
+def test_money_rejects_inexact_or_noncanonical_input(amount):
     with pytest.raises(ValueError):
-        parse_price(amount, exponent)
-
-
-def test_currency_snapshot():
-    assert REGISTRY["published"] == "2026-09-17"
-    assert len(MINOR_UNITS) == 155
-    assert MINOR_UNITS["XAF"] == 0 and MINOR_UNITS["XCG"] == 2
-    assert {"CHW", "CLF", "XAU", "XTS", "XXX", "XAD"}.isdisjoint(MINOR_UNITS)
-    assert not valid_config(
-        SimpleNamespace(service_currency_code="EUR", service_currency_minor_units=3)
-    )
+        parse_price(amount)
 
 
 def test_creation_canonical_fields_and_owner_override_shape():
-    fields = {"currency": "EUR", "price_amount": "0", "duration_minutes": 35}
+    fields = {"price_unit": "TOMAN", "price_tomans": "0", "duration_minutes": 35}
     custom = CreateCustom(data={**fields, "name": "  Cafe\u0301 facial  "})
     assert custom.is_valid(), custom.errors
     assert custom.validated_data["name"] == "Café facial"
@@ -86,13 +68,17 @@ def test_creation_canonical_fields_and_owner_override_shape():
         {"duration_minutes": "20"},
         {"duration_minutes": True},
         {"duration_minutes": 721},
-        {"price_amount": 12},
+        {"price_tomans": 12, "price_unit": "TOMAN"},
+        {"price_tomans": "12"},
+        {"price_unit": "TOMAN"},
+        {"price_tomans": "12", "price_unit": "IRR"},
+        {"price_amount": "12.00"},
         {"buffer_before_minutes": 5},
         {"is_active": True},
         {"service_id": str(uuid4())},
     ):
         assert not OverrideTerms(data=changed).is_valid()
-    assert OverrideTerms(data={"price_amount": "0.00"}).is_valid()
+    assert OverrideTerms(data={"price_tomans": "۰", "price_unit": "TOMAN"}).is_valid()
     assert not OverrideTerms(data={}).is_valid()
 
 

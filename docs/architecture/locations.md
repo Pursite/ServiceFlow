@@ -4,7 +4,7 @@ Locations retains the Country → Region → City hierarchy. Iran (`IR`) is the 
 
 Public selectors and transactional preference and business-address writes check the Iranian hierarchy, activation, and imported source identities. A saved preference whose city is no longer selectable returns an unavailable state and the previous save timestamp. Its historical reference remains until the owner chooses a new location or clears the preference. A business with an unconfirmed or unavailable address must reconfirm it before publication.
 
-The default operational timezone for a new address is `Asia/Tehran`. Language and geographic selection remain independent. Persian search folds Arabic and Persian Yeh and Kaf, whitespace, and half-spaces. English search is case-insensitive. Localized names are selected without altering stored identities. English names come from a separately reviewed supplement with explicit provenance and fall back to the Persian canonical value in legacy representations.
+The operational timezone for every business address is `Asia/Tehran`. Language and geographic selection remain independent. Persian search folds Arabic and Persian Yeh and Kaf, whitespace, and half-spaces. English search is case-insensitive. Localized names are selected without altering stored identities. English names come from a separately reviewed supplement with explicit provenance and fall back to the Persian canonical value in legacy representations.
 
 See the [dataset and cutover runbook](../engineering/iran-locations-cutover.md) and [API contract](../api/locations.md).
 

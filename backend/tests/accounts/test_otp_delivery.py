@@ -51,7 +51,7 @@ def otp_runtime(isolated_redis, settings, monkeypatch):
 
 
 def context():
-    recipient = "+12025550123"
+    recipient = "+989120000123"
     return OtpContext(
         "phone_login",
         delivery_guard.destination_digest("sms", recipient),
@@ -66,7 +66,7 @@ def guard_request(queued):
         guard_ref=queued.challenge_id,
         channel="sms",
         expires_at=queued.expires_at,
-        recipient="+12025550123",
+        recipient="+989120000123",
     )
 
 
@@ -82,13 +82,13 @@ def test_pending_proof_activates_only_for_matching_committed_delivery(otp_runtim
     queued = otp_delivery.enqueue_authorized_otp(
         permit=issued_permit(repository, epoch, bound),
         context=bound,
-        recipient="+1 202 555 0123",
+        recipient="+98 912 000 0123",
         locale="fa",
     )
     sent = otp_delivery.enqueue_notification.call_args.kwargs
     assert sent["delivery_id"] == queued.delivery_id
     assert sent["guard_ref"] == queued.challenge_id
-    assert sent["recipient"] == "+12025550123" and sent["locale"] == "fa"
+    assert sent["recipient"] == "+989120000123" and sent["locale"] == "fa"
     assert sent["context"].code not in repr(queued)
     otp_delivery.transaction.on_commit.assert_called_once()
     verify = repository.reserve(epoch, Operation.VERIFY, bound.scope, ())
@@ -104,7 +104,7 @@ def test_pending_proof_activates_only_for_matching_committed_delivery(otp_runtim
         == GuardDecision.CANCEL
     )
     assert (
-        delivery_guard.check_delivery_guard(replace(request, recipient="+12025550124"))
+        delivery_guard.check_delivery_guard(replace(request, recipient="+989120000124"))
         == GuardDecision.CANCEL
     )
     assert delivery_guard.check_delivery_guard(request) == GuardDecision.SEND
@@ -117,7 +117,7 @@ def test_pending_proof_activates_only_for_matching_committed_delivery(otp_runtim
 def test_resend_supersedes_pending_delivery_only_after_activation(otp_runtime):
     repository, epoch = otp_runtime
     bound = context()
-    notice = {"context": bound, "recipient": "+12025550123", "locale": "en"}
+    notice = {"context": bound, "recipient": "+989120000123", "locale": "en"}
     first = otp_delivery.enqueue_authorized_otp(
         permit=issued_permit(repository, epoch, bound),
         **notice,
@@ -145,7 +145,7 @@ def test_security_outage_and_missing_otp_key_defer(otp_runtime, settings, monkey
     queued = otp_delivery.enqueue_authorized_otp(
         permit=issued_permit(repository, epoch, bound),
         context=bound,
-        recipient="+12025550123",
+        recipient="+989120000123",
         locale="en",
     )
     request = guard_request(queued)
@@ -165,7 +165,7 @@ def test_guard_rejects_expiry_without_resolving_repository(monkeypatch):
         uuid4(),
         "sms",
         datetime.now(UTC) + timedelta(seconds=5),
-        "+12025550123",
+        "+989120000123",
     )
     assert delivery_guard.check_delivery_guard(request) == GuardDecision.CANCEL
     resolve.assert_not_called()
@@ -197,7 +197,7 @@ def test_sql_rollback_leaves_no_sendable_otp(
                 queued = otp_delivery.enqueue_authorized_otp(
                     permit=permit,
                     context=bound,
-                    recipient="+12025550123",
+                    recipient="+989120000123",
                     locale="en",
                 )
                 assert queued.expires_at > timezone.now()
@@ -212,7 +212,7 @@ def test_sql_rollback_leaves_no_sendable_otp(
 def test_consuming_predecessor_cancels_a_prepared_resend(otp_runtime, settings):
     repository, epoch = otp_runtime
     bound = context()
-    notice = {"context": bound, "recipient": "+12025550123", "locale": "en"}
+    notice = {"context": bound, "recipient": "+989120000123", "locale": "en"}
     first = otp_delivery.enqueue_authorized_otp(
         permit=issued_permit(repository, epoch, bound), **notice
     )
@@ -231,7 +231,7 @@ def test_consuming_predecessor_cancels_a_prepared_resend(otp_runtime, settings):
 def test_exhausting_predecessor_cancels_a_prepared_resend(otp_runtime):
     repository, epoch = otp_runtime
     bound = context()
-    notice = {"context": bound, "recipient": "+12025550123", "locale": "en"}
+    notice = {"context": bound, "recipient": "+989120000123", "locale": "en"}
     first = otp_delivery.enqueue_authorized_otp(
         permit=issued_permit(repository, epoch, bound), **notice
     )

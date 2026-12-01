@@ -35,7 +35,7 @@ def test_acceptance_serializes_with_other_terminal_actions(
     settings, django_db_setup, django_db_blocker, competing_action
 ):
     settings.PHONE_OWNERSHIP_HMAC_KEY = b"T" * 32
-    phone = "+12025550177"
+    phone = "+989120000177"
     barrier = Barrier(2, timeout=8)
     with django_db_blocker.unblock():
         assert connection.settings_dict["NAME"] == "serviceflow_test"
@@ -48,7 +48,7 @@ def test_acceptance_serializes_with_other_terminal_actions(
                 name="Invitation race test",
                 category=category,
                 description="Temporary integration fixture",
-                contact_phone="+12025550178",
+                contact_phone="+989120000178",
                 mode="TEAM",
                 registration_completed_at=timezone.now(),
                 status=TenantStatus.APPROVED,

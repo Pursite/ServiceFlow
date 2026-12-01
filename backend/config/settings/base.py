@@ -439,6 +439,8 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
     return {
         "PUBLIC_SITE_ORIGIN": origin,
         "PUBLIC_INDEXING_ENABLED": indexing,
+        "MEDICAL_DEVELOPMENT_PUBLICATION": mode == "development"
+        and env.bool("MEDICAL_DEVELOPMENT_PUBLICATION", default=False),
         "LANDING_DEMO_ENABLED": mode == "development"
         and env.bool("LANDING_DEMO_ENABLED", default=False),
         "IRAN_CATALOG_PUBLICATION_ENABLED": env.bool(

@@ -48,12 +48,12 @@ def test_validate_only_checks_bundled_coverage_without_a_database():
     output = StringIO()
     call_command("seed_catalog", "--validate-only", stdout=output)
     assert set(output.getvalue().splitlines()) == {
-        "business_categories: 8 records",
-        "professions: 12 records",
-        "service_templates: 94 records",
-        "service_templates.business_categories: 104 links",
-        "service_templates.professions: 99 links",
-        "business_categories.professions: 19 links",
+        "business_categories: 9 records",
+        "professions: 67 records",
+        "service_templates: 108 records",
+        "service_templates.business_categories: 118 links",
+        "service_templates.professions: 327 links",
+        "business_categories.professions: 74 links",
     }
     data = read_dataset(DATASET)
     templates = data[ServiceTemplate]
@@ -215,7 +215,7 @@ def test_catalog_openapi_documents_public_list_operations():
     schema = SchemaGenerator().get_schema(public=True)
     for view, parameters in (
         ("business-categories", {"lang", "search"}),
-        ("professions", {"lang", "search", "business_category"}),
+        ("professions", {"lang", "search", "business_category", "medical_discipline"}),
         ("service-templates", {"lang", "search", "business_category", "profession"}),
     ):
         path = reverse(f"catalog_api:{view}")

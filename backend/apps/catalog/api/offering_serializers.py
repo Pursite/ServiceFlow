@@ -3,7 +3,6 @@ from rest_framework import serializers
 
 from apps.accounts.api.serializers import StrictInput, Text
 
-from ..currency import MINOR_UNITS, PRICE_PATTERN
 from ..models import (
     MAX_BUFFER_MINUTES,
     MAX_DURATION_MINUTES,
@@ -12,28 +11,26 @@ from ..models import (
     validate_catalog_description,
     validate_catalog_name,
 )
+from ..money import PRICE_UNIT, parse_price
 from ..text import normalized_text
 from .serializers import CategoryQuery, ServiceTemplateResponse
 
 
-class CurrencyInput(StrictInput):
-    code = serializers.ChoiceField(choices=tuple(MINOR_UNITS))
-
-
-class CurrencyCode(serializers.RegexField):
-    def __init__(self):
-        super().__init__(r"\A[A-Z]{3}\Z", trim_whitespace=False, max_length=3)
-
-
-class PriceAmount(Text):
+class TomanPrice(Text):
     def __init__(self, **kwargs):
-        super().__init__(max_length=16, trim_whitespace=False, **kwargs)
+        super().__init__(max_length=9, trim_whitespace=False, **kwargs)
 
     def to_internal_value(self, data):
         value = super().to_internal_value(data)
-        if not PRICE_PATTERN.fullmatch(value):
+        try:
+            return str(parse_price(value))
+        except ValueError:
             self.fail("invalid")
-        return value
+
+
+class PriceUnit(serializers.ChoiceField):
+    def __init__(self, **kwargs):
+        super().__init__(choices=(PRICE_UNIT,), **kwargs)
 
 
 class WholeMinutes(serializers.IntegerField):
@@ -76,11 +73,11 @@ class DisplayText(Text):
 
 
 class OfferingTerms(StrictInput):
-    price_amount = PriceAmount()
+    price_tomans = TomanPrice()
+    price_unit = PriceUnit()
     duration_minutes = WholeMinutes(min_value=1, max_value=MAX_DURATION_MINUTES)
     buffer_before_minutes = WholeMinutes(min_value=0, max_value=MAX_BUFFER_MINUTES, default=0)
     buffer_after_minutes = WholeMinutes(min_value=0, max_value=MAX_BUFFER_MINUTES, default=0)
-    currency = CurrencyCode()
     is_active = StrictBoolean(default=False)
 
 
@@ -103,13 +100,41 @@ class CreateCustom(OfferingTerms):
     description_fa = DisplayText(multiline=True, allow_blank=True, default="")
 
 
+class LegacyCreationReplay:
+    """Use the original fingerprint fields for already completed legacy requests."""
+
+    def get_fields(self):
+        fields = super().get_fields()
+        del fields["price_tomans"], fields["price_unit"]
+        fields["price_amount"] = serializers.RegexField(
+            r"\A(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,3})?\Z",
+            trim_whitespace=False,
+            max_length=16,
+        )
+        fields["currency"] = serializers.ChoiceField(choices=("IRR",))
+        return fields
+
+
+class LegacyTemplateReplay(LegacyCreationReplay, CreateTemplate):
+    pass
+
+
+class LegacyCustomReplay(LegacyCreationReplay, CreateCustom):
+    pass
+
+
 class OverrideTerms(StrictInput):
-    price_amount = PriceAmount(required=False)
+    price_tomans = TomanPrice(required=False)
+    price_unit = PriceUnit(required=False)
     duration_minutes = WholeMinutes(min_value=1, max_value=MAX_DURATION_MINUTES, required=False)
 
     def validate(self, attrs):
         if not attrs:
             raise serializers.ValidationError("Supply at least one field.", code="empty_patch")
+        if ("price_tomans" in attrs) != ("price_unit" in attrs):
+            raise serializers.ValidationError(
+                "Supply the price and its unit together.", code="invalid_price_unit"
+            )
         return attrs
 
 
@@ -145,18 +170,6 @@ class PublicQuery(StrictInput):
     cursor = Text(required=False, max_length=256, trim_whitespace=False)
 
 
-class Currency(serializers.Serializer):
-    code = serializers.CharField()
-    minor_units = serializers.IntegerField()
-
-
-class CurrencyResult(serializers.Serializer):
-    currency = Currency(allow_null=True)
-    locked = serializers.BooleanField()
-    revision = serializers.IntegerField()
-    supported_currencies = Currency(many=True)
-
-
 class RecommendedTemplate(ServiceTemplateResponse):
     category_match = serializers.BooleanField()
     profession_match = serializers.BooleanField()
@@ -175,15 +188,13 @@ class PublicOffering(serializers.Serializer):
     service_id = serializers.UUIDField()
     name = serializers.CharField()
     description = serializers.CharField(allow_blank=True)
-    price_amount = serializers.CharField()
-    currency = serializers.CharField()
+    price_tomans = serializers.RegexField(r"\A(?:0|[1-9][0-9]{0,8})\Z")
+    price_unit = PriceUnit()
     duration_minutes = serializers.IntegerField()
     configuration_revision = serializers.RegexField(r"\A[1-9][0-9]*\Z")
 
 
 class PrivateOffering(PublicOffering):
-    price_amount = serializers.CharField(allow_null=True)
-    currency = serializers.CharField(allow_null=True)
     provider_id = serializers.UUIDField()
     provider_display_name = serializers.CharField(allow_blank=True)
     provider_membership_status = serializers.CharField()
@@ -191,7 +202,6 @@ class PrivateOffering(PublicOffering):
     template_slug = serializers.CharField(allow_null=True)
     base_text = DisplayFields()
     overrides = DisplayFields()
-    currency_minor_units = serializers.IntegerField(allow_null=True)
     buffer_before_minutes = serializers.IntegerField()
     buffer_after_minutes = serializers.IntegerField()
     is_active = serializers.BooleanField()

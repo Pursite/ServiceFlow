@@ -1,15 +1,25 @@
 """Scoped reads for private offering management and the public service menu."""
 
-from django.db.models import Case, Exists, IntegerField, OuterRef, Prefetch, Subquery, Value, When
+from django.db.models import (
+    Case,
+    Exists,
+    IntegerField,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
 from django.db.models.functions import Lower
 
 from apps.accounts.services.authentication import public_users
-from apps.tenants.models import MemberStatus, StaffProfile
+from apps.tenants import medical
+from apps.tenants.models import MemberStatus, StaffProfile, Tenant
 from apps.tenants.publication import publishable_tenants
 from apps.tenants.services import scoped_members
 
-from .currency import valid_config_filter
-from .models import Profession, ServiceKind, ServiceTemplate, StaffService
+from .models import MEDICAL_CATEGORY, Profession, ServiceKind, ServiceTemplate, StaffService
 from .selectors import active_entries
 
 
@@ -41,6 +51,15 @@ def templates(tenant, member, search, scope):
         profession_match=Exists(profession_links),
         existing_offering_id=Subquery(existing[:1]),
     )
+    if tenant.category_id and tenant.category.slug == MEDICAL_CATEGORY:
+        specialties = medical.matching_provider_specialties(tenant, member.pk)
+        rows = rows.filter(
+            category_match=True, is_medical_appointment=True, professions__in=specialties
+        ).distinct()
+    else:
+        rows = rows.exclude(is_medical_appointment=True).exclude(
+            business_categories__slug=MEDICAL_CATEGORY
+        )
     if scope == "recommended":
         rows = rows.exclude(category_match=False, profession_match=False)
     return rows.annotate(
@@ -55,11 +74,12 @@ def templates(tenant, member, search, scope):
 
 
 def eligible_providers(tenant_id):
-    active_offering = StaffService.objects.filter(
-        tenant_id=tenant_id, staff_profile_id=OuterRef("pk"), is_active=True
+    active_offering = medical.market_offerings(
+        StaffService.objects.filter(
+            tenant_id=tenant_id, staff_profile_id=OuterRef("pk"), is_active=True
+        )
     )
     return StaffProfile.objects.filter(
-        valid_config_filter("membership__tenant__"),
         membership__tenant_id=tenant_id,
         membership__tenant_id__in=publishable_tenants().values("pk"),
         membership__status=MemberStatus.ACTIVE,
@@ -68,13 +88,22 @@ def eligible_providers(tenant_id):
     ).filter(Exists(active_offering))
 
 
+def public_profession_rows(tenant_id):
+    medical_tenant = Tenant.objects.filter(pk=tenant_id, category__slug=MEDICAL_CATEGORY)
+    specialties = medical.specialty_rows().filter(tenantmedicalspecialty__tenant_id=tenant_id)
+    return Profession.objects.filter(is_active=True).filter(
+        Q(Exists(medical_tenant), pk__in=specialties.values("pk"))
+        | (~Q(Exists(medical_tenant)) & Q(medical_discipline__isnull=True))
+    )
+
+
 def public_provider_list(tenant_id):
     return (
         eligible_providers(tenant_id)
         .prefetch_related(
             Prefetch(
                 "professions",
-                queryset=Profession.objects.filter(is_active=True),
+                queryset=public_profession_rows(tenant_id),
                 to_attr="public_professions",
             )
         )
@@ -84,11 +113,13 @@ def public_provider_list(tenant_id):
 
 def public_offerings(tenant_id, provider_id):
     return (
-        StaffService.objects.filter(
-            tenant_id=tenant_id,
-            staff_profile_id=provider_id,
-            is_active=True,
-            staff_profile_id__in=eligible_providers(tenant_id).values("pk"),
+        medical.market_offerings(
+            StaffService.objects.filter(
+                tenant_id=tenant_id,
+                staff_profile_id=provider_id,
+                is_active=True,
+                staff_profile_id__in=eligible_providers(tenant_id).values("pk"),
+            )
         )
         .select_related("tenant", "service")
         .order_by("pk")

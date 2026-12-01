@@ -1,6 +1,5 @@
 import { tr } from '../../i18n'
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min'
-import type { CountryCode } from 'libphonenumber-js/min'
 import type { FieldErrors } from './api/types'
 
 
@@ -21,9 +20,13 @@ export function checkPasswords(password: string, confirmation: string, field: 'p
   return errors
 }
 
-export function internationalPhone(value: string, country: CountryCode) {
-  const parsed = parsePhoneNumberFromString(value, { defaultCountry: country, extract: false })
-  return parsed?.isPossible() && !parsed.ext ? parsed.number : undefined
+export function iranianMobile(value: string) {
+  const clean = value.trim().replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15))
+  if (!/^[+0-9 ()-]+$/.test(clean)) return
+  const compact = clean.replace(/[ ()-]/g, '').replace(/^0098/, '+98')
+  if (!/^(?:0|\+98)9[0-9]{9}$/.test(compact)) return
+  const parsed = parsePhoneNumberFromString(compact, { defaultCountry: 'IR', extract: false })
+  return parsed?.country === 'IR' && parsed.isPossible() ? parsed.number : undefined
 }
 
 export function maskPhone(value: string) {

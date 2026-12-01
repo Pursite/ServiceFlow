@@ -70,10 +70,10 @@ def test_pending_account_persists_normalized_address_and_password(pending_user):
 
 def test_phone_only_account_persists_with_unusable_password():
     user = User.objects.create_user(
-        phone_number="+1 202 555 0123", phone_verified_at=timezone.now()
+        phone_number="+98 912 000 0123", phone_verified_at=timezone.now()
     )
     user.refresh_from_db()
-    assert user.phone_number == "+12025550123"
+    assert user.phone_number == "+989120000123"
     assert user.has_verified_phone
     assert user.email is None
     assert not user.has_usable_password()
@@ -99,13 +99,13 @@ def test_database_rejects_inconsistent_email_and_phone_trust():
     )
     assert_constraint(
         "accounts_user_phone_state_ck",
-        lambda: User.objects.create(username="state-phone", phone_number="+12025550123"),
+        lambda: User.objects.create(username="state-phone", phone_number="+989120000123"),
     )
 
 
 def test_verified_phone_cannot_belong_to_two_users():
     def insert():
-        User.objects.create_user(phone_number="+12025550123", phone_verified_at=timezone.now())
+        User.objects.create_user(phone_number="+989120000123", phone_verified_at=timezone.now())
 
     insert()
     assert_constraint("accounts_user_phone_uniq", insert)
@@ -244,7 +244,7 @@ def test_postgresql_serializes_concurrent_verified_phone_claims():
         "port": target["PORT"],
         "connect_timeout": 5,
     }
-    phone_number = "+12025550124"
+    phone_number = "+989120000124"
     sql = """
         INSERT INTO accounts_user (
             username, password, first_name, last_name, is_superuser, is_staff,

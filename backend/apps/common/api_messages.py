@@ -57,8 +57,16 @@ MESSAGES = {
     "location_unavailable": _("Locations are unavailable."),
     "tenant_unavailable": _("Business workspaces are temporarily unavailable."),
     "category_unavailable": _("Select an available business category."),
-    "currency_changed": _("The currency changed. Refresh it before submitting the price."),
-    "currency_locked": _("This business has offerings, so its currency cannot be changed."),
+    "invalid_price_unit": _("Supply a whole-toman price and the TOMAN unit together."),
+    "invalid_toman_price": _("Enter a whole-toman amount from zero to 999,999,999."),
+    "invalid_medical_classification": _("Choose specialties that match the medical business type."),
+    "medical_classification_conflict": _(
+        "Resolve incompatible staff specialties or active offerings before changing the classification."
+    ),
+    "medical_specialty_required": _(
+        "Assign a compatible medical specialty before enabling this provider or offering."
+    ),
+    "medical_publication_disabled": _("Medical publication is disabled in this environment."),
     "delivery_outcome_unknown": _(
         "SMS delivery could not be confirmed. Check its status before resending."
     ),
@@ -80,9 +88,6 @@ MESSAGES = {
     "operation_in_progress": _("This operation is still in progress. Try again shortly."),
     "profession_unavailable": _("Select an available profession."),
     "revision_required": _("Refresh the current version before submitting changes."),
-    "service_currency_required": _(
-        "The owner must set the business currency before an offering can be saved."
-    ),
     "template_unavailable": _("This template can no longer be selected."),
     "draft_rate_limited": _("Too many requests. Try again later."),
     "image_rate_limited": _("Too many requests. Try again later."),
@@ -110,7 +115,8 @@ FIELD_MESSAGES = {
     "invalid": _("Check this field."),
     "invalid_choice": _("Select an available option."),
     "invalid_email": _("Enter a valid email address."),
-    "invalid_phone": _("Enter a valid phone number."),
+    "invalid_phone": _("Enter a valid Iranian mobile number."),
+    "invalid_price_unit": _("Supply a whole-toman price and the TOMAN unit together."),
     "invalid_code": _("Enter a six-digit verification code."),
     "password_mismatch": _("The passwords do not match."),
     "unknown_field": _("Remove the unsupported field or parameter."),
@@ -132,14 +138,15 @@ FIELD_MESSAGES = {
     "blank_name": _("Enter a nonblank name."),
     "invalid_text": _("Remove unsupported characters."),
     "region_country_mismatch": _("Select a region in this country."),
-    "invalid_price": _("Enter a valid amount for this currency."),
     "code.invalid": _("Enter a six-digit verification code."),
     "phone_number.invalid": _("Enter a valid phone number."),
-    "phone.invalid": _("Enter a valid phone number."),
+    "phone.invalid": _("Enter a valid Iranian mobile number."),
+    "contact_phone.invalid": _("Enter a valid Iranian mobile or landline number."),
     "email.invalid": _("Enter a valid email address."),
     "idempotency_key.invalid": _("Supply an idempotency UUID."),
     "revision.invalid": _("Supply a quoted revision number."),
-    "price_amount.invalid": _("Enter the amount as an unsigned decimal string."),
+    "price_tomans.invalid": _("Enter a whole-toman amount from zero to 999,999,999."),
+    "price_unit.invalid_choice": _("Use TOMAN as the price unit."),
     "duration_minutes.min_value": _("Enter a duration of at least one minute."),
     "duration_minutes.max_value": _("Enter a duration of at most %(limit)s minutes."),
     "buffer_before_minutes.max_value": _("Enter at most %(limit)s minutes of preparation time."),
@@ -154,9 +161,6 @@ VARIANTS = {
     "location_not_found": _("The location or page was not found."),
     "multipart_length": _("A multipart body needs a content length."),
     "upload_too_large": _("The upload is too large."),
-    "price_format": _("Enter the amount as an unsigned decimal string."),
-    "price_precision": _("The amount has too many decimal places for this currency."),
-    "price_maximum": _("The amount exceeds the supported maximum."),
     "template_name_blank": _("Supply a name or null to inherit."),
     "custom_name_required": _("Supply a custom service name."),
 }

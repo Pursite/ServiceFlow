@@ -6,6 +6,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.security.redemption import lock_phone_ownership, phone_revision
 from apps.accounts.services.authentication import lock_public_session, public_user
+from apps.common.contacts import is_iran_mobile
 
 from .models import (
     DeliveryStatus,
@@ -122,6 +123,8 @@ def check_limits(tenant, actor, digests):
 
 @transaction.atomic
 def create_invitations(request, tenant_id, key, items):
+    if any(not is_iran_mobile(item["phone"]) for item in items):
+        fail("validation_error", 400)
     keys = lock_phone_ownership(*(item["phone"] for item in items))
     with authorized(request, tenant_id) as (tenant, member, actor):
         for item in items:

@@ -7,7 +7,7 @@ and carry `Cache-Control: no-store`.
 | Method and path | Optional query parameters | `200` response |
 | --- | --- | --- |
 | `GET /api/v1/catalog/business-categories/` | `lang`, `search` | Active category items |
-| `GET /api/v1/catalog/professions/` | `lang`, `search`, `business_category` | Active profession items |
+| `GET /api/v1/catalog/professions/` | `lang`, `search`, `business_category`, `medical_discipline` | Active profession items with nullable discipline |
 | `GET /api/v1/catalog/service-templates/` | `lang`, `search`, `business_category`, `profession` | Active template items including `suggested_duration_minutes` |
 
 All three routes return unpaginated arrays ordered by configured sort order,
@@ -73,16 +73,13 @@ are supported. Write methods return `405 method_not_allowed`. An unsupported
 ## Tenant service catalog
 
 The management prefix is `/api/v1/tenants/{tenant_id}/catalog/`. All
-identifiers in these routes are UUIDs except template slugs and currency
-codes. Use an eligible full Accounts session, JSON for writes, and
+identifiers in these routes are UUIDs except template slugs. Use an eligible full Accounts session, JSON for writes, and
 `X-CSRFToken` for unsafe methods. Bodies and query strings reject unknown
 and duplicate fields. Responses follow the existing structured
 `{"error":{"code":"…","message":"…","fields":{}}}` envelope.
 
 | Method and relative route | Payload or query | Result |
 | --- | --- | --- |
-| GET `currency/` | None | Currency code and exponent or null, lock state, tenant revision, and owner-only currency choices in `supported_currencies`. |
-| PUT `currency/` | `{"code":"EUR"}` and tenant `If-Match` | Owner configuration with updated tenant ETag. |
 | GET `me/templates/` | `scope=recommended\|all`, `search`, `lang=en\|fa`, `page` | Active templates with match flags and an existing offering ID or null. |
 | GET `me/offerings/` | `cursor`, `is_active=true\|false` | Personal offerings. |
 | POST `me/offerings/from-template/` | Creation terms, `template_slug`, optional personal override fields, and UUID `Idempotency-Key` | New offering, 201, or existing offering, 200. |
@@ -91,12 +88,11 @@ and duplicate fields. Responses follow the existing structured
 | PATCH `me/offerings/{offering_id}/` | Nonempty price, duration, buffers, or text fields and offering `If-Match` | Updated personal offering with ETag. |
 | PUT `me/offerings/{offering_id}/activation/` | `{"is_active":true}` or false and offering `If-Match` | Updated personal offering with ETag. |
 | GET `providers/offerings/` | `provider_id`, `is_active`, `cursor` | Owner's tenant or manager's own and employee offerings. |
-| PATCH `providers/{provider_id}/offerings/{offering_id}/commercial-terms/` | Nonempty subset of `price_amount` and `duration_minutes`, and offering `If-Match` | Owner override of another eligible active member in this tenant. Overall provider eligibility is independent. |
+| PATCH `providers/{provider_id}/offerings/{offering_id}/commercial-terms/` | Nonempty subset of price and duration, and offering `If-Match` | Owner override of another eligible active member in this tenant. Overall provider eligibility is independent. |
 
-Creation requires currency, price and duration. For example
-`{"template_slug":"mens-haircut","currency":"EUR","price_amount":"20.00","duration_minutes":30,"buffer_after_minutes":5,"is_active":true}`.
-Amounts are decimal strings with currency-specific precision. Zero prices
-are valid. Duration is 1–720 minutes. Both buffers default to zero and take
+Creation requires a whole-toman price, its fixed unit, and duration. For example
+`{"template_slug":"mens-haircut","price_tomans":"75000","price_unit":"TOMAN","duration_minutes":30,"buffer_after_minutes":5,"is_active":true}`.
+Amounts are canonical integer strings from `"0"` to `"999999999"`. Persian and Arabic digit input normalizes to ASCII. Every price write includes both `price_tomans` and `price_unit`. Duration-only updates omit both. Duration is 1–720 minutes. Both buffers default to zero and take
 whole values from 0–180. Activation defaults to false. Template creation
 overrides are `name_override`, `name_fa_override`, `description_override`,
 and `description_fa_override`. PATCH uses the four unsuffixed field names.
@@ -107,19 +103,18 @@ their own definition, so their primary name cannot be blank or null.
 The private offering carries `id`, `service_id`, `provider_id`,
 `provider_display_name`, `provider_membership_status`, `definition_kind`,
 `template_slug`, `base_text`, `overrides`, effective
-`name` and `description`, `price_amount`, `currency`, `currency_minor_units`,
+`name` and `description`, `price_tomans`, `price_unit`,
 `duration_minutes`, both buffers, `is_active`, `revision`,
 `configuration_revision`, `created_at`, and `updated_at`.
 Offering revisions are decimal strings. Use them quoted in `If-Match`.
 Listings use 25 results and `next`, `previous`, `results`. Template lists
 also include `count`.
 
-Decimal-string spelling is part of the normalized request fingerprint.
+Prices normalize before fingerprinting. An exact authorized replay of an already-completed legacy IRR request returns the current offering in TOMAN. Legacy price fields cannot mutate records.
 An identical authorized creation retry returns the current offering even
 after edits or retirement of the global template. A different request for the
 same key returns `409 idempotency_conflict`. Other conflicts are
-`offering_exists`, `template_unavailable`, `service_currency_required`,
-`currency_changed`, `currency_locked`, and `invalid_transition`.
+`offering_exists`, `template_unavailable`, `medical_specialty_required`, and `invalid_transition`. Medical template selection and activation require a matching assigned specialty.
 Missing `If-Match` returns `428 revision_required`. Stale ETags return
 `412 stale_revision`. Invalid input returns `400 validation_error`.
 Out-of-scope objects return `404 not_found`. Authentication, CSRF and role

@@ -149,20 +149,20 @@ def test_otp_codes_are_strings_and_recovery_requires_exactly_one_contact():
     assert not serializers.VerifyInput(data={"challenge_id": uuid4(), "code": 123456}).is_valid()
     assert serializers.VerifyInput(data={"challenge_id": uuid4(), "code": "012345"}).is_valid()
     assert not serializers.RecoveryStartInput(
-        data={"channel": "email", "email": "a@example.com", "phone_number": "+12025550123"}
+        data={"channel": "email", "email": "a@example.com", "phone_number": "+989120000123"}
     ).is_valid()
     assert not serializers.ProfileUpdateInput(data={"security_version": 5}).is_valid()
 
 
 def test_phone_otp_request_contracts_and_receipts_do_not_expose_codes():
     challenge_id, flow_id = uuid4(), uuid4()
-    start = serializers.PhoneStartInput(data={"phone_number": "+1 (202) 555-0123", "locale": "fa"})
+    start = serializers.PhoneStartInput(data={"phone_number": "۰۹۱۲ (۰۰۰) ۰۱۲۳", "locale": "fa"})
     assert start.is_valid(), start.errors
-    assert start.validated_data == {"phone_number": "+12025550123", "locale": "fa"}
+    assert start.validated_data == {"phone_number": "+989120000123", "locale": "fa"}
 
     verify = serializers.PhoneFlowVerifyInput(
         data={
-            "phone_number": "+12025550123",
+            "phone_number": "+989120000123",
             "flow_id": str(flow_id),
             "challenge_id": str(challenge_id),
             "code": "012345",
@@ -172,7 +172,7 @@ def test_phone_otp_request_contracts_and_receipts_do_not_expose_codes():
     assert verify.validated_data["code"] == "012345"
     assert not serializers.PhoneFlowVerifyInput(
         data={
-            "phone_number": "+12025550123",
+            "phone_number": "+989120000123",
             "flow_id": str(flow_id),
             "challenge_id": str(challenge_id),
             "code": 12345,
@@ -181,7 +181,7 @@ def test_phone_otp_request_contracts_and_receipts_do_not_expose_codes():
 
     resend = serializers.PhoneFlowResendInput(
         data={
-            "phone_number": "+12025550123",
+            "phone_number": "+989120000123",
             "flow_id": str(flow_id),
             "challenge_id": str(challenge_id),
         }

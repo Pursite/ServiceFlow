@@ -135,8 +135,8 @@ def test_catalog_replacement_withdraws_affected_business_until_new_review(
     data, _ = setup_business(owner, (city.region.country, city.region, city, None, category))
     tenant = Tenant.objects.get(pk=data["id"])
     Tenant.objects.filter(pk=tenant.pk).update(status=status)
-    recipient = public_session(account("+12025550112"))
-    created = invite(owner, tenant.pk, "+12025550112", "EMPLOYEE")
+    recipient = public_session(account("+989120000112"))
+    created = invite(owner, tenant.pk, "+989120000112", "EMPLOYEE")
     assert created.status_code == 201
     invitation_id = created.json()[0]["id"]
     portal = f"/api/v1/tenants/public/{tenant.pk}/"

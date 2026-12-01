@@ -13,34 +13,31 @@ class InvalidSelection(ValueError):
         self.code = code
 
 
-def lock_city_hierarchy(*, city_id, country_id, region_id, active=True):
+def lock_city_hierarchy(*, city_id, country_id, region_id):
     if country_id != IRAN or region_id is None:
         raise InvalidSelection("city_id", "invalid_location")
-    enabled = {"is_active": True} if active else {}
     # Publication and selection both lock the country before its children.
     locked_country = (
-        Country.objects.select_for_update(no_key=True).filter(pk=country_id, **enabled).first()
+        Country.objects.select_for_update(no_key=True).filter(pk=IRAN, is_active=True).first()
     )
     if locked_country is None:
         raise InvalidSelection("city_id", "invalid_location")
-    region = None
-    if region_id is not None:
-        region = (
-            Region.objects.select_for_update(no_key=True)
-            .filter(pk=region_id, country_id=country_id, iran_source_id__isnull=False, **enabled)
-            .first()
-        )
-        if region is None:
-            raise InvalidSelection("city_id", "invalid_location")
-        region.country = locked_country
+    region = (
+        Region.objects.select_for_update(no_key=True)
+        .filter(pk=region_id, country_id=IRAN, iran_source_id__isnull=False, is_active=True)
+        .first()
+    )
+    if region is None:
+        raise InvalidSelection("city_id", "invalid_location")
+    region.country = locked_country
     city = (
         City.objects.select_for_update(no_key=True)
         .filter(
             pk=city_id,
             iran_source_id__isnull=False,
-            **enabled,
+            is_active=True,
             region_id=region_id,
-            fallback_country_id=country_id if region_id is None else None,
+            fallback_country_id=None,
         )
         .first()
     )
@@ -60,17 +57,14 @@ def set_preference(actor, *, city_id, country=None, region_id=None):
     country_id = candidate.country.pk
     if country is not None and country != country_id:
         raise InvalidSelection("country", "country_mismatch")
-    locked_country, region, city = lock_city_hierarchy(
+    _, region, city = lock_city_hierarchy(
         city_id=city_id,
         country_id=country_id,
         region_id=candidate.region_id,
     )
     preference, _ = UserLocationPreference.objects.get_or_create(user=user, defaults={"city": city})
     changed = preference.city_id != city.id
-    if region is not None:
-        city.region = region
-    else:
-        city.fallback_country = locked_country
+    city.region = region
     preference.city = city
     if changed:
         preference.save(update_fields=("city", "updated_at"))
