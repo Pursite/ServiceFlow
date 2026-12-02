@@ -515,3 +515,97 @@ class TenantLegalDetails(models.Model):
                 name="tenant_legal_details_type_ck",
             )
         ]
+
+
+class PayoutStatus(models.TextChoices):
+    PENDING = "PENDING"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class TenantPayoutAccount(models.Model):
+    tenant = models.OneToOneField(Tenant, primary_key=True, on_delete=PROTECT)
+    membership = models.ForeignKey(Membership, on_delete=PROTECT)
+    owner = models.ForeignKey(USER, on_delete=PROTECT, related_name="+")
+    identity_revision = models.PositiveBigIntegerField()
+    revision = models.PositiveBigIntegerField()
+    submission_revision = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=8, choices=PayoutStatus)
+    key_id = models.CharField(max_length=32)
+    envelope_version = models.PositiveSmallIntegerField(default=1)
+    nonce = models.BinaryField(max_length=12)
+    ciphertext = models.BinaryField(max_length=42)
+    created_at = models.DateTimeField()
+    submitted_at = models.DateTimeField()
+    reviewer = models.ForeignKey(USER, null=True, on_delete=PROTECT, related_name="+")
+    reviewed_at = models.DateTimeField(null=True)
+    decision_reason = models.CharField(max_length=24, blank=True, default="")
+
+    class Meta:
+        default_permissions = ()
+        permissions = [("review_payout_account", "Can review tenant payout accounts")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    reviewer__isnull=True,
+                    reviewed_at__isnull=True,
+                    decision_reason="",
+                    status=PayoutStatus.PENDING,
+                )
+                | Q(
+                    reviewer__isnull=False,
+                    reviewed_at__isnull=False,
+                    reviewed_at__gte=F("submitted_at"),
+                    decision_reason="",
+                    status=PayoutStatus.VERIFIED,
+                )
+                | Q(
+                    reviewer__isnull=False,
+                    reviewed_at__isnull=False,
+                    reviewed_at__gte=F("submitted_at"),
+                    decision_reason__in=("insufficient_evidence", "account_mismatch", "resubmit"),
+                    status=PayoutStatus.REJECTED,
+                ),
+                name="tenant_payout_decision_ck",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    envelope_version=1,
+                    identity_revision__gt=0,
+                    submission_revision__gt=0,
+                    revision__gte=F("submission_revision"),
+                    submitted_at__gte=F("created_at"),
+                ),
+                name="tenant_payout_revision_ck",
+            ),
+        ]
+
+
+class TenantPayoutReviewAudit(models.Model):
+    account = models.ForeignKey(TenantPayoutAccount, on_delete=PROTECT)
+    reviewer = models.ForeignKey(USER, on_delete=PROTECT)
+    submission_revision = models.PositiveBigIntegerField()
+    recorded_at = models.DateTimeField()
+    decision = models.CharField(
+        max_length=8, choices=[("VERIFIED", "Verified"), ("REJECTED", "Rejected")]
+    )
+    reason = models.CharField(max_length=24, blank=True, default="")
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "submission_revision"], name="tenant_payout_review_once_uq"
+            ),
+            models.CheckConstraint(
+                condition=Q(submission_revision__gt=0)
+                & (
+                    Q(decision="VERIFIED", reason="")
+                    | Q(
+                        decision="REJECTED",
+                        reason__in=("insufficient_evidence", "account_mismatch", "resubmit"),
+                    )
+                ),
+                name="tenant_payout_review_shape_ck",
+            ),
+        ]

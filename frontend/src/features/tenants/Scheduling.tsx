@@ -334,7 +334,12 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
         { starts_at: selected, offerings })
       if (id === operation.current) void navigate(appointmentPath + '/' + appointment.id)
     } catch (failure) {
-      if (id === operation.current) setError(scheduleError(failure))
+      if (id === operation.current) {
+        if (failure instanceof AuthApiError && failure.code === 'booking_admission_unavailable') {
+          setResult(undefined); setSelected('')
+        }
+        setError(scheduleError(failure))
+      }
     } finally {
       operation.writing = false
       if (id === operation.current) { setReserving(false); setBusy(false) }

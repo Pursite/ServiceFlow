@@ -158,8 +158,9 @@ export class AuthClient {
       'i',
     )
     const booking = appointmentRoute.test(url.pathname)
+    const wallet = !options.method && /^\/api\/v1\/wallets\/me\/(?:transactions\/|compensations\/|notices\/)?$/.test(url.pathname)
     const accountSettings = ['/api/v1/account/me/owner-identity/', '/api/v1/locations/me/'].includes(url.pathname)
-    if (url.origin !== window.location.origin || (!tenant && !booking && !accountSettings && (
+    if (url.origin !== window.location.origin || (!tenant && !booking && !wallet && !accountSettings && (
       options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
     ))) throw new AuthApiError('invalid_request')
 

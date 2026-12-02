@@ -18,6 +18,7 @@ from .adapters.fake import FakeSMSProvider
 from .adapters.twilio import TwilioSMSProvider, supports_destination
 from .contracts import (
     BOOKING_TEMPLATE,
+    FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
     EmailTemplate,
     ProviderUnavailable,
@@ -39,7 +40,7 @@ type ChannelName = Literal["sms", "email"]
 
 LOGICAL_TEMPLATES = {
     "sms": {*SMSTemplate, *INVITATION_TEMPLATES, BOOKING_TEMPLATE},
-    "email": {*EmailTemplate, BOOKING_TEMPLATE},
+    "email": {*EmailTemplate, BOOKING_TEMPLATE, FINANCIAL_TEMPLATE},
 }
 
 

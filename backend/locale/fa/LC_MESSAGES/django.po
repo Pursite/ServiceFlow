@@ -786,3 +786,96 @@ msgstr "این شناسهٔ بیعانه با نوبت مطابقت ندارد."
 
 msgid "Choose an appointment date range of up to 90 days."
 msgstr "بازهٔ تاریخ نوبت‌ها را حداکثر تا ۹۰ روز انتخاب کنید."
+
+msgid "New booking is currently unavailable for this business."
+msgstr "رزرو جدید برای این کسب‌وکار در حال حاضر امکان‌پذیر نیست."
+
+msgid "Verified funding is unavailable."
+msgstr "تأمین وجه تأییدشده در دسترس نیست."
+
+msgid "There are insufficient eligible funds for this operation."
+msgstr "موجودی قابل استفاده برای این عملیات کافی نیست."
+
+msgid "This financial operation does not match the recorded source."
+msgstr "این عملیات مالی با منبع ثبت‌شده مطابقت ندارد."
+
+msgid "This financial operation is unavailable in the current state."
+msgstr "این عملیات مالی در وضعیت فعلی امکان‌پذیر نیست."
+
+msgid "The financial operation is not due yet."
+msgstr "هنوز زمان انجام این عملیات مالی نرسیده است."
+
+msgid "The wallet is temporarily unavailable. Try again shortly."
+msgstr "کیف پول موقتاً در دسترس نیست. کمی بعد دوباره تلاش کنید."
+
+msgid "Payout account management is currently unavailable."
+msgstr "مدیریت حساب بانکی تسویه در حال حاضر در دسترس نیست."
+
+msgid "Approved owner details are required."
+msgstr "اطلاعات تأییدشدهٔ مالک لازم است."
+
+msgid "Enter a valid Iranian Sheba number."
+msgstr "شماره شبای معتبر ایران را وارد کنید."
+
+msgid "The submitted account does not match the independent evidence."
+msgstr "حساب ثبت‌شده با مدرک مستقل مطابقت ندارد."
+
+msgid "Your appointment deposit was returned to your ServiceFlow wallet."
+msgstr "بیعانهٔ نوبت به کیف پول سرویس‌فلو بازگردانده شد."
+
+msgid "Your appointment deposit was returned. The business must settle the additional compensation within 48 hours of cancellation."
+msgstr "بیعانهٔ نوبت بازگردانده شد. کسب‌وکار موظف است حداکثر تا ۴۸ ساعت پس از لغو، مبلغ جبران خسارت را تسویه کند."
+
+msgid "Settle the appointment compensation within 48 hours of cancellation."
+msgstr "مبلغ جبران خسارت نوبت را حداکثر تا ۴۸ ساعت پس از لغو تسویه کنید."
+
+msgid "Settle the appointment compensation within 48 hours of cancellation. Your business wallet has a negative net balance."
+msgstr "مبلغ جبران خسارت نوبت را حداکثر تا ۴۸ ساعت پس از لغو تسویه کنید. خالص موجودی کیف پول کسب‌وکار شما منفی است."
+
+msgid "An unpaid compensation obligation is within six hours of its deadline."
+msgstr "کمتر از شش ساعت تا پایان مهلت پرداخت جبران خسارت باقی مانده است."
+
+msgid "Compensation is overdue. New bookings are unavailable until all overdue compensation is settled."
+msgstr "مهلت پرداخت جبران خسارت گذشته است. تا تسویهٔ تمام موارد سررسیدشده، رزرو جدید امکان‌پذیر نیست."
+
+msgid "Compensation was credited to your ServiceFlow wallet."
+msgstr "مبلغ جبران خسارت به کیف پول سرویس‌فلو واریز شد."
+
+msgid "All overdue compensation has been settled. The financial restriction on new bookings has been removed."
+msgstr "تمام موارد سررسیدشدهٔ جبران خسارت تسویه شده‌اند و محدودیت مالی رزرو جدید برداشته شد."
+
+msgid "Wallet update"
+msgstr "به‌روزرسانی کیف پول"
+
+msgid "Open ServiceFlow"
+msgstr "باز کردن سرویس‌فلو"
+
+msgid "Review tenant payout account"
+msgstr "بررسی حساب بانکی کسب‌وکار"
+
+msgid "Submitted account"
+msgstr "حساب ثبت‌شده"
+
+msgid "Review independent bank evidence before approving. Enter the Sheba from that evidence."
+msgstr "پیش از تأیید، مدرک مستقل بانکی را بررسی کنید و شماره شبا را از روی همان مدرک وارد کنید."
+
+msgid "Sheba from verified evidence"
+msgstr "شماره شبا از مدرک بررسی‌شده"
+
+msgid "Verify"
+msgstr "تأیید"
+
+msgid "Rejection reason"
+msgstr "دلیل رد"
+
+msgid "Select a reason"
+msgstr "یک دلیل انتخاب کنید"
+
+msgid "Insufficient evidence"
+msgstr "مدارک کافی نیست"
+
+msgid "Account mismatch"
+msgstr "حساب مطابقت ندارد"
+
+msgid "Resubmit details"
+msgstr "ارسال دوبارهٔ اطلاعات"

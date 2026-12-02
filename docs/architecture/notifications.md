@@ -49,3 +49,11 @@ their channel. Preserve earlier HMAC keys for their existing retention policy.
 Coordinate deployment and rollback across producers and workers. See the
 [adapter and switching guide](../engineering/notification-provider-adapters.md)
 and [delivery settings](../engineering/authentication-delivery.md).
+
+## Financial notices
+
+Wallets persists typed, localized intents for refunds, compensation, reminders,
+overdue restrictions, settlement, and removal of the restriction. External
+Wallets notices use verified email and the encrypted outbox. The final Wallets
+guard rechecks ownership, recipient verification, and the reminder window
+before submission. See [wallet operations](../engineering/wallet-operations.md).

@@ -12,6 +12,7 @@ import { useSession } from '../auth/hooks/session-context'
 import { LocationPicker } from '../locations/LocationPicker'
 import type { LocationSelection } from '../locations/LocationPicker'
 import { OwnerDetails } from './OwnerDetails'
+import { WalletPanel } from '../wallets/Wallet'
 import { AppointmentList } from '../bookings/Appointments'
 import { MySchedule } from './Scheduling'
 import { MyServices, ProviderServices } from './services'
@@ -462,7 +463,7 @@ function WorkspacePage({ id }: { id: string }) {
   const [invites, setInvites] = useState<Page<Invitation>>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState<'details' | 'team' | 'gallery' | 'my-services' | 'provider-services' | 'schedule' | 'bookings'>('details')
+  const [tab, setTab] = useState<'details' | 'team' | 'gallery' | 'my-services' | 'provider-services' | 'schedule' | 'bookings' | 'wallet'>('details')
   const path = prefix + id + '/'
 
   const load = useCallback(async () => {
@@ -532,12 +533,14 @@ function WorkspacePage({ id }: { id: string }) {
         <button aria-pressed={tab === 'details'} onClick={() => setTab('details')}>{tr('tenants:business_details')}</button>
         <button aria-pressed={tab === 'team'} onClick={() => setTab('team')}>{tr('tenants:team_and_invitations')}</button>
         {workspace.capabilities?.includes('configure_services') && <button aria-pressed={tab === 'my-services'} onClick={() => setTab('my-services')}>{tr('tenants:my_services')}</button>}
+        {owns && <button aria-pressed={tab === 'wallet'} onClick={() => setTab('wallet')}>{tr('wallets:wallet')}</button>}
         {workspace.capabilities?.includes('view_booking_summaries') && <button aria-pressed={tab === 'bookings'} onClick={() => setTab('bookings')}>{tr('bookings:business')}</button>}
         {workspace.capabilities?.includes('configure_schedule') && <button aria-pressed={tab === 'schedule'} onClick={() => setTab('schedule')}>{tr('scheduling:my_schedule')}</button>}
         {workspace.capabilities?.includes('view_provider_offerings') && <button aria-pressed={tab === 'provider-services'} onClick={() => setTab('provider-services')}>{tr('tenants:provider_services')}</button>}
         {canEdit && <button aria-pressed={tab === 'gallery'} onClick={() => setTab('gallery')}>{tr('tenants:images')}</button>}
       </nav>
       {tab === 'my-services' && workspace.capabilities?.includes('configure_services') && <MyServices tenantId={id} providerEnabled={Boolean(ownMember?.is_provider_enabled)} />}
+      {tab === 'wallet' && owns && <WalletPanel tenantId={id} />}
       {tab === 'bookings' && workspace.capabilities?.includes('view_booking_summaries') && <AppointmentList tenantId={id} />}
       {tab === 'schedule' && workspace.capabilities?.includes('configure_schedule') && <MySchedule tenantId={id} enabled={Boolean(ownMember?.is_provider_enabled)} />}
       {tab === 'provider-services' && workspace.capabilities?.includes('view_provider_offerings') && <ProviderServices

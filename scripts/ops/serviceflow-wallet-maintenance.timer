@@ -1,0 +1,10 @@
+[Unit]
+Description=Run ServiceFlow Wallet maintenance every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

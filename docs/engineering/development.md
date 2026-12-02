@@ -152,3 +152,7 @@ fonts in development, run `npm --prefix frontend run package:fonts` after
 [internationalization guide](../architecture/internationalization.md).
 
 Development uses file email and fake SMS. Use the [provider adapter guide](notification-provider-adapters.md) for test-only transport integration and pinned route checks.
+
+For Wallets isolation, migrations, maintenance and reconciliation, use the
+[Wallet operations runbook](wallet-operations.md). Keep synthetic evidence and
+isolated test database credentials separate from the development database.

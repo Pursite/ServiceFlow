@@ -219,3 +219,9 @@ validation at product SMS boundaries and Asia/Tehran for business-local
 time. Medical onboarding uses Catalog specialties and the existing owner
 and moderator roles. Production medical publication requires separate
 approval. See [ADR 0015](docs/adr/0015-iran-market-and-medical-appointments.md).
+
+Wallets owns internal financial accounting and booking eligibility for overdue
+compensation. Tenants owns encrypted, manually reviewed payout accounts.
+Changes to Wallets must preserve sealed ledger history, PostgreSQL authority,
+and provider-independent boundaries. See the
+[Wallets operations guide](docs/engineering/wallet-operations.md).

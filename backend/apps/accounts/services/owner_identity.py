@@ -207,3 +207,11 @@ def review(reviewer, user_id, revision, decision, reason=""):
     row.save(update_fields=("reviewer", "reviewed_at", "decision_reason", "revision", "status"))
     audit_review(reviewer, row, decision)
     return row
+
+
+def approved_revision(user_id, *, locked=False):
+    """Expose the current approved revision without releasing national identity data."""
+    rows = OwnerIdentity.objects.filter(user_id=user_id, status=OwnerIdentity.Status.APPROVED)
+    if locked:
+        rows = rows.select_for_update()
+    return rows.values_list("revision", flat=True).first()

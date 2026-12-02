@@ -9,10 +9,12 @@ from django.utils import timezone
 
 from .contracts import (
     BOOKING_TEMPLATE,
+    FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
     BookingMessageContext,
     DeliveryKeyUnavailable,
     EmailTemplate,
+    FinancialNoticeContext,
     InvitationMessageContext,
     NoticeMessageContext,
     OtpMessageContext,
@@ -29,6 +31,7 @@ from .registry import CapabilityRequest, current_registry
 from .rendering import (
     render_booking_message,
     render_email,
+    render_financial_message,
     render_invitation_sms,
     render_sms,
 )
@@ -58,6 +61,8 @@ def _build_message(delivery, recipient, context):
         return render_booking_message(
             **common, appointments_url=context.appointments_url, channel=delivery.channel
         )
+    if isinstance(context, FinancialNoticeContext):
+        return render_financial_message(**common, context=context)
     if isinstance(context, InvitationMessageContext):
         return render_invitation_sms(**common, landing_url=context.landing_url)
     if delivery.channel == Channel.EMAIL and delivery.template == EmailTemplate.SECURITY_NOTICE:
@@ -143,6 +148,11 @@ def enqueue_notification(
         and (guard_ref is None or dedupe_key is None)
     ):
         raise ValueError("Booking delivery requires its typed context, guard and dedupe key.")
+    financial = isinstance(context, FinancialNoticeContext)
+    if financial != (template == FINANCIAL_TEMPLATE) or (
+        financial and (channel != Channel.EMAIL or guard_ref is None or dedupe_key is None)
+    ):
+        raise ValueError("Financial notices require a typed email, guard and dedupe key.")
     invitation = isinstance(context, InvitationMessageContext)
     if invitation != (template in INVITATION_TEMPLATES):
         raise ValueError("Invitation template requires its typed context.")
@@ -150,7 +160,13 @@ def enqueue_notification(
         raise ValueError("Invitation delivery requires SMS, a guard and a dedupe key.")
     if not isinstance(
         context,
-        (OtpMessageContext, NoticeMessageContext, InvitationMessageContext, BookingMessageContext),
+        (
+            OtpMessageContext,
+            NoticeMessageContext,
+            InvitationMessageContext,
+            BookingMessageContext,
+            FinancialNoticeContext,
+        ),
     ):
         raise ValueError("A typed notification context is required.")
     if isinstance(context, OtpMessageContext) and guard_ref is None:
@@ -162,7 +178,7 @@ def enqueue_notification(
         raise ValueError("Notification expiry must include a timezone.")
     maximum = (
         timedelta(minutes=5)
-        if guard_ref is not None and not (invitation or booking)
+        if guard_ref is not None and not (invitation or booking or financial)
         else timedelta(hours=1)
     )
     if expires_at > now + maximum:

@@ -14,6 +14,7 @@ from apps.scheduling.models import SchedulingPolicy
 from apps.tenants import medical
 from apps.tenants.models import Membership, MemberStatus, Role, StaffProfile, Tenant
 from apps.tenants.services import TenantError, check_revision, fail
+from apps.wallets.eligibility import require_new_booking
 
 from . import calendar, events, occupancy
 from .models import (
@@ -271,6 +272,7 @@ def _admit(scope, offerings, rows, data, key, command, locale, correlation):
     occupancy.assert_free(scope.provider.pk, scope.customer.pk, bundle, start, now=now)
     now = now_db()
     calendar.assert_start_time(scope.policy, bundle, start, now=now)
+    require_new_booking(scope.tenant.pk, now=now)
     expiry = min(now + HOLD_LIFETIME, start - bundle.preparation)
     if expiry <= now:
         fail("booking_time_unavailable")

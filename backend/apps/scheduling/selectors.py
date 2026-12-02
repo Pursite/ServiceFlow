@@ -9,6 +9,7 @@ from psycopg.types.range import Range
 from apps.catalog.tenant_selectors import public_offerings
 from apps.tenants.models import StaffProfile, TenantStatus
 from apps.tenants.services import fail, workspace
+from apps.wallets.eligibility import require_new_booking
 
 from . import booking_boundary, engine
 from .models import DateOverrideInterval, SchedulingPolicy, TimeBlock, WeeklyInterval
@@ -109,6 +110,7 @@ def availability(tenant_id, profile_id, data, now, *, customer_id=None):
         fail("not_found", 404)
     if any(str(rows[item["id"]].revision) != item["configuration_revision"] for item in selected):
         fail("offering_terms_changed")
+    require_new_booking(tenant_id)
     offerings = [rows[item["id"]] for item in selected]
     provider_user_id = offerings[0].staff_profile.membership.user_id
     first, stop = data["from"], data["to"]

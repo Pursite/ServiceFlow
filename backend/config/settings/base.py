@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.tenants.apps.TenantsConfig",
     "apps.scheduling.apps.SchedulingConfig",
     "apps.bookings.apps.BookingsConfig",
+    "apps.wallets.apps.WalletsConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -331,6 +332,11 @@ def _security_keys(env, *, mandatory):
             "OWNER_IDENTITY_ACTIVE_KEY_ID",
             env.bool("OWNER_IDENTITY_COLLECTION_ENABLED", default=False),
         ),
+        (
+            "TENANT_PAYOUT_KEYS",
+            "TENANT_PAYOUT_ACTIVE_KEY_ID",
+            env.bool("TENANT_PAYOUT_COLLECTION_ENABLED", default=False),
+        ),
     ):
         ring, active = _keyring(env, name, active_name, mandatory=required_ring)
         if assigned.intersection(ring.values()):
@@ -477,6 +483,9 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
         and env.bool("LANDING_DEMO_ENABLED", default=False),
         "IRAN_CATALOG_PUBLICATION_ENABLED": env.bool(
             "IRAN_CATALOG_PUBLICATION_ENABLED", default=False
+        ),
+        "TENANT_PAYOUT_COLLECTION_ENABLED": env.bool(
+            "TENANT_PAYOUT_COLLECTION_ENABLED", default=False
         ),
         "OWNER_IDENTITY_COLLECTION_ENABLED": env.bool(
             "OWNER_IDENTITY_COLLECTION_ENABLED", default=False

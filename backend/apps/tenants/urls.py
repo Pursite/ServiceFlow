@@ -3,12 +3,16 @@ from django.urls import include, path
 from apps.bookings import api as booking_api
 from apps.catalog.api.offering_urls import public_patterns
 from apps.scheduling.api import AvailabilityView
+from apps.wallets.api import PayoutAccount
+from apps.wallets.urls import tenant_patterns as wallet_patterns
 
 from . import api
 
 app_name = "tenants"
 urlpatterns = [
     *public_patterns,
+    path("<uuid:tenant_id>/wallet/", include((wallet_patterns, "tenant-wallet"))),
+    path("<uuid:tenant_id>/payout-account/", PayoutAccount.as_view(), name="payout_account"),
     path(
         "<uuid:tenant_id>/providers/<uuid:provider_id>/holds/",
         booking_api.HoldView.as_view(),

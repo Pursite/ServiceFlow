@@ -3,16 +3,20 @@ from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 from django.template.loader import render_to_string
+from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
 from django.utils.translation import override
 
 from apps.common.contacts import normalize_email_address, normalize_phone_number
 
 from .contracts import (
     BOOKING_TEMPLATE,
+    FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
     ApprovedSMSTemplate,
     EmailMessage,
     EmailTemplate,
+    FinancialNoticePurpose,
     SMSMessage,
     SMSTemplate,
 )
@@ -179,4 +183,72 @@ def render_booking_message(
         subject,
         text,
         render_localized(f"{path}.html", context),
+    )
+
+
+FINANCIAL_COPY = {
+    FinancialNoticePurpose.REFUND: _(
+        "Your appointment deposit was returned to your ServiceFlow wallet."
+    ),
+    FinancialNoticePurpose.CUSTOMER_ASSESSMENT: _(
+        "Your appointment deposit was returned. The business must settle the additional compensation within 48 hours of cancellation."
+    ),
+    FinancialNoticePurpose.OWNER_ASSESSMENT: _(
+        "Settle the appointment compensation within 48 hours of cancellation."
+    ),
+    FinancialNoticePurpose.OWNER_NEGATIVE: _(
+        "Settle the appointment compensation within 48 hours of cancellation. Your business wallet has a negative net balance."
+    ),
+    FinancialNoticePurpose.REMINDER: _(
+        "An unpaid compensation obligation is within six hours of its deadline."
+    ),
+    FinancialNoticePurpose.OVERDUE: _(
+        "Compensation is overdue. New bookings are unavailable until all overdue compensation is settled."
+    ),
+    FinancialNoticePurpose.CREDITED: _("Compensation was credited to your ServiceFlow wallet."),
+    FinancialNoticePurpose.REOPENED: _(
+        "All overdue compensation has been settled. The financial restriction on new bookings has been removed."
+    ),
+}
+
+
+def render_financial_message(*, delivery_id, destination, template, locale, app_name, context):
+    url = urlsplit(context.wallet_url)
+    if (
+        template != FINANCIAL_TEMPLATE
+        or url.scheme not in {"https", "http"}
+        or not url.hostname
+        or url.username
+        or url.password
+        or url.query
+        or url.fragment
+        or any(char.isspace() for char in context.wallet_url)
+        or (
+            url.path != "/app/wallet"
+            and not re.fullmatch(r"/app/businesses/[0-9a-f-]{36}", url.path)
+        )
+    ):
+        raise ValueError("Invalid financial notification.")
+    _branding(locale, app_name)
+    with override(locale):
+        subject = str(_("Wallet update"))
+        label = str(_("Open ServiceFlow"))
+        message = str(FINANCIAL_COPY[context.purpose])
+    return EmailMessage(
+        delivery_id,
+        normalize_email_address(destination),
+        template,
+        locale,
+        f"{app_name} | {subject}",
+        f"{message}\n\n{label}: {context.wallet_url}",
+        str(
+            format_html(
+                '<div lang="{}" dir="{}"><p>{}</p><p><a href="{}">{}</a></p></div>',
+                locale,
+                "rtl" if locale == "fa" else "ltr",
+                message,
+                context.wallet_url,
+                label,
+            )
+        ),
     )

@@ -133,3 +133,24 @@ BOOKING_TEMPLATE = "booking_activity"
 class BookingMessageContext:
     appointments_url: str = field(repr=False)
     app_name: str = "ServiceFlow"
+
+
+FINANCIAL_TEMPLATE = "wallet_activity"
+
+
+class FinancialNoticePurpose(StrEnum):
+    REFUND = "REFUND"
+    CUSTOMER_ASSESSMENT = "CUSTOMER_ASSESSMENT"
+    OWNER_ASSESSMENT = "OWNER_ASSESSMENT"
+    OWNER_NEGATIVE = "OWNER_NEGATIVE"
+    REMINDER = "REMINDER"
+    OVERDUE = "OVERDUE"
+    CREDITED = "CREDITED"
+    REOPENED = "REOPENED"
+
+
+@dataclass(frozen=True)
+class FinancialNoticeContext:
+    purpose: FinancialNoticePurpose
+    wallet_url: str = field(repr=False)
+    app_name: str = "ServiceFlow"

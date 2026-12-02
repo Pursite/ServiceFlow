@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if payout %}
+    <p>{% trans "Submitted account" %} <bdi>{{ payout.masked_sheba }}</bdi></p>
+    <p>{{ payout.status }}</p>
+    {% if payout.status == 'PENDING' %}
+      <p>{% trans "Review independent bank evidence before approving. Enter the Sheba from that evidence." %}</p>
+      <form method="post" autocomplete="off">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ revision }}">
+        <p><label for="evidence">{% trans "Sheba from verified evidence" %}</label>
+        <input id="evidence" name="evidence_sheba" dir="ltr" maxlength="64" required></p>
+        <button type="submit" name="decision" value="VERIFIED">{% trans "Verify" %}</button>
+      </form>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ revision }}">
+        <p><label for="reason">{% trans "Rejection reason" %}</label>
+        <select id="reason" name="reason" required>
+          <option value="">{% trans "Select a reason" %}</option>
+          <option value="insufficient_evidence">{% trans "Insufficient evidence" %}</option>
+          <option value="account_mismatch">{% trans "Account mismatch" %}</option>
+          <option value="resubmit">{% trans "Resubmit details" %}</option>
+        </select></p>
+        <button type="submit" name="decision" value="REJECTED">{% trans "Reject" %}</button>
+      </form>
+    {% endif %}
+  {% endif %}
+{% endblock %}
