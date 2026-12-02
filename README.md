@@ -111,6 +111,10 @@ appointment changes, and participant history. Production booking admission
 requires a verified Payments integration. See the [Booking operations guide](docs/engineering/booking-operations.md)
 for migrations and maintenance.
 
+The [Notifications architecture](docs/architecture/notifications.md) describes the
+encrypted outbox and pinned delivery profiles. See the [provider developer
+guide](docs/engineering/notification-provider-adapters.md) for adapter changes.
+
 ## Native development on Ubuntu
 
 Use the [native service guide](docs/engineering/native-services.md) to

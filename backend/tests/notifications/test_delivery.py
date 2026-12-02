@@ -1,9 +1,11 @@
 import socket
+from pathlib import Path
 from smtplib import SMTPDataError
 from uuid import UUID
 
 import pytest
-from apps.notifications.adapters import DjangoEmailProvider, FakeSMSProvider
+from apps.notifications.adapters.email import DjangoEmailProvider
+from apps.notifications.adapters.fake import FakeSMSProvider
 from apps.notifications.contracts import DeliveryOutcome, SMSMessage
 from apps.notifications.provider_settings import FILE_EMAIL_BACKEND, LOCMEM_EMAIL_BACKEND
 from apps.notifications.rendering import EmailTemplate, SMSTemplate, render_email, render_sms
@@ -146,11 +148,24 @@ def test_email_notice_forbids_otp_and_renders_persian(email_context):
     assert OTP not in message.text
 
 
+def _email_adapter(settings):
+    from apps.notifications.provider_settings import EmailSettings
+
+    return DjangoEmailProvider(
+        EmailSettings(
+            enabled=settings.EMAIL_ENABLED,
+            backend=settings.EMAIL_BACKEND,
+            file_path=Path(settings.EMAIL_FILE_PATH),
+            from_address=settings.DEFAULT_FROM_EMAIL,
+        )
+    )
+
+
 def test_locmem_email_has_both_message_parts(settings, email_context):
     settings.EMAIL_BACKEND = LOCMEM_EMAIL_BACKEND
     settings.EMAIL_ENABLED = True
     message = render_email(**email_context, template=EmailTemplate.CONFIRM_EMAIL, locale="en")
-    assert DjangoEmailProvider().send(message) == DeliveryOutcome.ACCEPTED
+    assert _email_adapter(settings).send(message) == DeliveryOutcome.ACCEPTED
     sent = mail.outbox[-1]
     assert sent.subject == message.subject
     assert sent.body == message.text
@@ -162,7 +177,7 @@ def test_file_email_is_visible_outside_worker_memory(settings, email_context, tm
     settings.EMAIL_FILE_PATH = tmp_path
     settings.EMAIL_ENABLED = True
     message = render_email(**email_context, template=EmailTemplate.CONFIRM_EMAIL, locale="en")
-    assert DjangoEmailProvider().send(message) == DeliveryOutcome.ACCEPTED
+    assert _email_adapter(settings).send(message) == DeliveryOutcome.ACCEPTED
     (capture,) = tmp_path.iterdir()
     contents = capture.read_text()
     assert message.subject in contents
@@ -183,9 +198,11 @@ def test_email_timeout_classification(settings, email_context, monkeypatch, stag
 
     method = "open" if stage == "open" else "send_messages"
     monkeypatch.setattr(connection, method, provider_timeout)
-    monkeypatch.setattr("apps.notifications.adapters.get_connection", lambda **kwargs: connection)
+    monkeypatch.setattr(
+        "apps.notifications.adapters.email.get_connection", lambda **kwargs: connection
+    )
     message = render_email(**email_context, template=EmailTemplate.CONFIRM_EMAIL, locale="en")
-    assert DjangoEmailProvider().send(message) == expected
+    assert _email_adapter(settings).send(message) == expected
 
 
 @pytest.mark.parametrize(
@@ -203,9 +220,11 @@ def test_explicit_smtp_rejection_is_classified(
         raise SMTPDataError(status, b"synthetic provider response")
 
     monkeypatch.setattr(connection, "send_messages", reject_message)
-    monkeypatch.setattr("apps.notifications.adapters.get_connection", lambda **kwargs: connection)
+    monkeypatch.setattr(
+        "apps.notifications.adapters.email.get_connection", lambda **kwargs: connection
+    )
     message = render_email(**email_context, template=EmailTemplate.CONFIRM_EMAIL, locale="en")
-    assert DjangoEmailProvider().send(message) == expected
+    assert _email_adapter(settings).send(message) == expected
 
 
 def test_disabled_email_never_opens_connection(settings, email_context, monkeypatch):
@@ -214,9 +233,9 @@ def test_disabled_email_never_opens_connection(settings, email_context, monkeypa
     def unexpected_connection(**kwargs):
         pytest.fail("A disabled email adapter must not open a connection.")
 
-    monkeypatch.setattr("apps.notifications.adapters.get_connection", unexpected_connection)
+    monkeypatch.setattr("apps.notifications.adapters.email.get_connection", unexpected_connection)
     message = render_email(**email_context, template=EmailTemplate.CONFIRM_EMAIL, locale="en")
-    assert DjangoEmailProvider().send(message) == DeliveryOutcome.PERMANENT_REJECTION
+    assert _email_adapter(settings).send(message) == DeliveryOutcome.PERMANENT_REJECTION
 
 
 @pytest.mark.parametrize(
@@ -244,7 +263,7 @@ def test_twilio_submits_only_to_pinned_origin_and_classifies_outcomes(
     from unittest.mock import Mock
     from urllib.parse import parse_qs
 
-    from apps.notifications.adapters import TwilioSMSProvider
+    from apps.notifications.adapters.twilio import TwilioSMSProvider
 
     settings.SMS = replace(
         settings.SMS,
@@ -261,9 +280,9 @@ def test_twilio_submits_only_to_pinned_origin_and_classifies_outcomes(
     else:
         connection.getresponse.return_value.status = status
         connection.getresponse.return_value.read.return_value = body
-    monkeypatch.setattr("apps.notifications.adapters.HTTPSConnection", transport)
+    monkeypatch.setattr("apps.notifications.adapters.twilio.HTTPSConnection", transport)
     message = render_sms(**sms_context, template=SMSTemplate.PHONE_LOGIN, locale="fa")
-    assert TwilioSMSProvider().send(message) == expected
+    assert TwilioSMSProvider(settings.SMS).send(message) == expected
     transport.assert_called_once_with("api.twilio.com", timeout=settings.SMS.timeout)
     method, path, content, headers = connection.request.call_args.args
     assert method == "POST"
@@ -280,8 +299,8 @@ def test_twilio_submits_only_to_pinned_origin_and_classifies_outcomes(
 def test_twilio_does_not_submit_unsupported_destinations(sms_context, settings):
     from dataclasses import replace
 
-    from apps.notifications.adapters import TwilioSMSProvider
+    from apps.notifications.adapters.twilio import TwilioSMSProvider
 
     settings.SMS = replace(settings.SMS, twilio_allowed_regions=frozenset({"DE"}))
     message = render_sms(**sms_context, template=SMSTemplate.PHONE_LOGIN, locale="en")
-    assert TwilioSMSProvider().send(message) == DeliveryOutcome.PERMANENT_REJECTION
+    assert TwilioSMSProvider(settings.SMS).send(message) == DeliveryOutcome.PERMANENT_REJECTION

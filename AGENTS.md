@@ -167,6 +167,10 @@ foundation. Catalog owns business categories, professions, and global service
 templates. Publish its starter data explicitly after applying the reviewed
 schema. See the [Catalog architecture](docs/architecture/catalog.md).
 
+Notifications owns provider configuration, adapters, and delivery. Business
+apps use its public services, contracts, and selectors. Keep guards in their
+owning domains. See the [Notifications architecture](docs/architecture/notifications.md).
+
 Tenants owns onboarding, memberships, staff eligibility, invitations, and business publication. See the [Tenant architecture](docs/architecture/tenants.md) for role and Booking safeguards.
 
 Tenant-owned Catalog services extend the existing Catalog app. Providers own their

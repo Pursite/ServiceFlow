@@ -10,8 +10,12 @@ from apps.accounts.services.authentication import ASSURANCE, NONCE
 from apps.catalog.models import BusinessCategory
 from apps.locations.models import City, Region
 from apps.notifications import worker
-from apps.notifications.adapters import ProviderUnavailable
-from apps.notifications.contracts import DeliveryGuardRequest, DeliveryOutcome, GuardDecision
+from apps.notifications.contracts import (
+    DeliveryGuardRequest,
+    DeliveryOutcome,
+    GuardDecision,
+    ProviderUnavailable,
+)
 from apps.notifications.models import NotificationDelivery, State
 from apps.tenants import services
 from apps.tenants.delivery import advance_intent, check_delivery_guard

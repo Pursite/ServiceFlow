@@ -96,3 +96,5 @@ Booking cancellation events record obligations for later processing. Wallet
 credits, allocation, refunds, settlement, compensation funding, and
 rescheduling deposit policy require future Payments design. Elapsed bookings
 remain in history without an attendance or fulfillment result.
+
+Resolve queued SMS through its recorded provider profile. See the [provider switching guide](notification-provider-adapters.md) for retained routes and legacy pins. A default provider change does not replace an existing delivery.

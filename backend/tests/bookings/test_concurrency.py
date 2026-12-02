@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier, Event
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -436,7 +437,7 @@ def test_concurrent_relay_creates_only_one_alternative_channel(
     committed_bookings, monkeypatch, settings
 ):
     from apps.notifications import worker
-    from apps.notifications.adapters import ProviderUnavailable
+    from apps.notifications.contracts import ProviderUnavailable
 
     _, studios, browsers = committed_bookings
     row = hold(browsers[0], studios[0][-1], offering(studios[0]))
@@ -453,10 +454,10 @@ def test_concurrent_relay_creates_only_one_alternative_channel(
     intent.refresh_from_db()
     sms_id = intent.delivery_id
 
-    def unavailable(_):
+    def unavailable(_, **kwargs):
         raise ProviderUnavailable()
 
-    monkeypatch.setattr(worker, "provider_for_route", unavailable)
+    monkeypatch.setattr(worker, "current_registry", lambda: SimpleNamespace(resolve=unavailable))
     process_delivery(sms_id, check_guard=None, resolve_provider=unavailable)
     results = race(lambda: delivery.relay(intent.pk), lambda: delivery.relay(intent.pk))
 

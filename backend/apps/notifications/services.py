@@ -7,30 +7,38 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .adapters import delivery_route
 from .contracts import (
     BOOKING_TEMPLATE,
     INVITATION_TEMPLATES,
     BookingMessageContext,
+    DeliveryKeyUnavailable,
+    EmailTemplate,
     InvitationMessageContext,
     NoticeMessageContext,
     OtpMessageContext,
 )
 from .crypto import (
+    FINGERPRINT_VERSION,
     FORMAT_VERSION,
-    DeliveryKeyUnavailable,
     encrypt_payload,
     request_fingerprint,
     transport_payload,
 )
 from .models import Channel, Locale, NotificationDedupe, NotificationDelivery
+from .registry import CapabilityRequest, current_registry
 from .rendering import (
-    EmailTemplate,
     render_booking_message,
     render_email,
     render_invitation_sms,
     render_sms,
 )
+from .worker import retire_unsubmitted_booking_sms as retire_unsubmitted_booking_sms
+
+# These were the only route identities emitted by the original fingerprint writer.
+LEGACY_ROUTES = {
+    Channel.SMS: ("fake-sms", "twilio-sms"),
+    Channel.EMAIL: ("file-email", "test-email", "smtp-email"),
+}
 
 
 class NotificationDedupeConflict(Exception):
@@ -65,29 +73,43 @@ def _build_message(delivery, recipient, context):
 
 
 def _verify_dedupe(existing, delivery, payload, explicit_id):
+    if explicit_id and delivery.id != existing.delivery_id:
+        raise NotificationDedupeConflict()
+    original_route = delivery.provider_route
+    candidates = (
+        LEGACY_ROUTES[delivery.channel]
+        if existing.fingerprint_version == FORMAT_VERSION
+        else (original_route,)
+    )
     try:
-        digest = request_fingerprint(
-            delivery,
-            payload,
-            keys=settings.NOTIFICATIONS_DEDUPE_KEYS,
-            key_id=existing.key_id,
-            version=existing.fingerprint_version,
-        )
+        matched = False
+        for route in candidates:
+            delivery.provider_route = route
+            digest = request_fingerprint(
+                delivery,
+                payload,
+                keys=settings.NOTIFICATIONS_DEDUPE_KEYS,
+                key_id=existing.key_id,
+                version=existing.fingerprint_version,
+            )
+            matched |= hmac.compare_digest(digest, existing.digest)
     except DeliveryKeyUnavailable:
         logging.getLogger("serviceflow.notifications.dedupe_key_unavailable").warning(
             "A notification fingerprint key is unavailable."
         )
         raise
-    if (explicit_id and delivery.id != existing.delivery_id) or not hmac.compare_digest(
-        digest, existing.digest
-    ):
+    finally:
+        delivery.provider_route = original_route
+    if not matched:
         raise NotificationDedupeConflict()
     return existing.delivery_id
 
 
-def check_delivery_configuration(channel, *, recipient=None):
+def check_delivery_configuration(
+    channel, *, recipient=None, region=None, template=None, locale=None
+):
     """Check configured delivery prerequisites without contacting a provider."""
-    delivery_route(channel, recipient=recipient)
+    current_registry().default(channel, CapabilityRequest(recipient, region, template, locale))
     key = settings.AUTH_DELIVERY_KEYS.get(settings.AUTH_DELIVERY_ACTIVE_KEY_ID)
     if not isinstance(key, bytes) or len(key) != 32:
         raise DeliveryKeyUnavailable()
@@ -153,33 +175,41 @@ def enqueue_notification(
         locale=locale,
         correlation_id=correlation_id,
         guard_ref=guard_ref,
-        provider_route=delivery_route(channel, recipient=recipient),
         created_at=now,
         expires_at=expires_at,
         next_attempt_at=now,
     )
-    payload = transport_payload(_build_message(delivery, recipient, context))
+    logical_message = _build_message(delivery, recipient, context)
+    logical_payload = transport_payload(logical_message)
     with transaction.atomic():
         if dedupe_key is not None:
             existing = NotificationDedupe.objects.filter(pk=dedupe_key).first()
             if existing is not None:
-                return _verify_dedupe(existing, delivery, payload, delivery_id is not None)
+                return _verify_dedupe(existing, delivery, logical_payload, delivery_id is not None)
         if expires_at <= now:
             raise ValueError("Notification has already expired.")
+        profile = current_registry().default(
+            channel,
+            CapabilityRequest(logical_message.destination, template=template, locale=locale),
+        )
+        delivery.provider_route = profile.route
+        prepared = profile.prepare_message(logical_message, context)
+        payload = transport_payload(prepared)
         if dedupe_key is not None:
             key_id = settings.NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID
             digest = request_fingerprint(
                 delivery,
-                payload,
+                logical_payload,
                 keys=settings.NOTIFICATIONS_DEDUPE_KEYS,
                 key_id=key_id,
+                version=FINGERPRINT_VERSION,
             )
             try:
                 with transaction.atomic():
                     NotificationDedupe.objects.create(
                         key=dedupe_key,
                         delivery_id=delivery.id,
-                        fingerprint_version=FORMAT_VERSION,
+                        fingerprint_version=FINGERPRINT_VERSION,
                         key_id=key_id,
                         digest=digest,
                     )
@@ -187,7 +217,7 @@ def enqueue_notification(
                 existing = NotificationDedupe.objects.filter(pk=dedupe_key).first()
                 if existing is None:
                     raise
-                return _verify_dedupe(existing, delivery, payload, delivery_id is not None)
+                return _verify_dedupe(existing, delivery, logical_payload, delivery_id is not None)
         envelope = encrypt_payload(
             delivery,
             payload,

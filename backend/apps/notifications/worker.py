@@ -12,15 +12,17 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .adapters import ProviderUnavailable, provider_for_route
 from .contracts import (
     BOOKING_TEMPLATE,
     INVITATION_TEMPLATES,
     DeliveryGuardRequest,
+    DeliveryKeyUnavailable,
     DeliveryOutcome,
     GuardDecision,
+    ProviderUnavailable,
+    SMSMessage,
 )
-from .crypto import DeliveryKeyUnavailable, InvalidPayload, decrypt_message
+from .crypto import InvalidPayload, decrypt_message
 from .models import (
     CLAIMED_STATES,
     LIVE_STATES,
@@ -30,6 +32,7 @@ from .models import (
     NotificationDelivery,
     State,
 )
+from .registry import CapabilityRequest, current_registry, provider_for_route
 
 LEASE = timedelta(seconds=30)
 MIN_GUARD_TIME = timedelta(seconds=30)
@@ -86,6 +89,15 @@ def _finish(row, state, code, now):
     )
 
 
+def _delivery_capabilities(row, message):
+    return CapabilityRequest(
+        message.destination,
+        template=row.template,
+        locale=row.locale,
+        approved_sms=isinstance(message, SMSMessage) and message.approved_template is not None,
+    )
+
+
 def retire_unsubmitted_booking_sms(delivery_id, guard_ref, now):
     """Reserve a single replacement under the Booking transaction's domain locks."""
     row = (
@@ -104,7 +116,13 @@ def retire_unsubmitted_booking_sms(delivery_id, guard_ref, now):
     if row is None or row.attempts.exists():
         return False
     try:
-        provider_for_route(row.provider_route)
+        message = decrypt_message(row, keys=settings.AUTH_DELIVERY_KEYS)
+    except DeliveryKeyUnavailable, InvalidPayload:
+        return False
+    try:
+        current_registry().resolve(
+            row.provider_route, channel=Channel.SMS, request=_delivery_capabilities(row, message)
+        )
     except ProviderUnavailable:
         _finish(row, State.CANCELLED, "booking_sms_replaced", now)
         return True
@@ -199,7 +217,7 @@ def _idempotency_for(row, provider, now):
     first = row.attempts.order_by("number").first()
     if first is None:
         return row.id, now + window
-    if first.idempotency_key != row.id:
+    if first.provider_route != row.provider_route or first.idempotency_key != row.id:
         return None, None
     # A smaller advertised guarantee may shorten the original deadline.
     until = min(first.idempotency_until, first.started_at + window)
@@ -277,7 +295,7 @@ def process_delivery(
     delivery_id,
     *,
     check_guard,
-    resolve_provider=provider_for_route,
+    resolve_provider=None,
     check_invitation=None,
     check_booking=None,
 ):
@@ -296,7 +314,14 @@ def process_delivery(
         return
 
     try:
-        provider = resolve_provider(row.provider_route)
+        if resolve_provider is None:
+            provider = provider_for_route(
+                row.provider_route,
+                channel=row.channel,
+                request=_delivery_capabilities(row, message),
+            )
+        else:
+            provider = resolve_provider(row.provider_route)
     except ProviderUnavailable:
         _resolve_claim(row, code="provider_unavailable", alert=True)
         return

@@ -9,8 +9,12 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from apps.notifications.contracts import DeliveryGuardRequest, OtpMessageContext
-from apps.notifications.rendering import EmailTemplate, SMSTemplate
+from apps.notifications.contracts import (
+    DeliveryGuardRequest,
+    EmailTemplate,
+    OtpMessageContext,
+    SMSTemplate,
+)
 from apps.notifications.services import enqueue_notification
 
 from ..models import VERIFY_EMAIL_OWNER, ChallengePurpose, ProofPurpose, RecoveryPurpose

@@ -5,9 +5,9 @@ from ssl import PROTOCOL_TLS_SERVER, SSLContext
 from threading import Thread
 from uuid import uuid4
 
-from apps.notifications.adapters import provider_for_route
 from apps.notifications.contracts import DeliveryOutcome
-from apps.notifications.provider_settings import SMTP_EMAIL_BACKEND
+from apps.notifications.provider_settings import SMTP_EMAIL_BACKEND, EmailSettings, SMSSettings
+from apps.notifications.registry import build_registry, provider_for_route
 from apps.notifications.rendering import EmailTemplate, render_email
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -80,17 +80,27 @@ def test_production_smtp_route_submits_over_authenticated_verified_tls(
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            settings.PRODUCTION = True
             settings.EMAIL_ENABLED = True
-            settings.EMAIL_BACKEND = SMTP_EMAIL_BACKEND
-            settings.EMAIL_HOST = "127.0.0.1"
-            settings.EMAIL_PORT = server.server_address[1]
-            settings.EMAIL_HOST_USER = "smtp-test"
-            settings.EMAIL_HOST_PASSWORD = "synthetic-credential"
-            settings.EMAIL_USE_TLS = False
-            settings.EMAIL_USE_SSL = True
-            settings.EMAIL_TIMEOUT = 2
-            settings.DEFAULT_FROM_EMAIL = "sender@example.invalid"
+            settings.NOTIFICATION_PROVIDERS = build_registry(
+                mode="production",
+                project_root=tmp_path,
+                sms=SMSSettings(False, ""),
+                email=EmailSettings(
+                    True,
+                    SMTP_EMAIL_BACKEND,
+                    tmp_path,
+                    host="127.0.0.1",
+                    port=server.server_address[1],
+                    username="smtp-test",
+                    password="synthetic-credential",
+                    use_ssl=True,
+                    timeout=2,
+                    from_address="sender@example.org",
+                ),
+                retained=[],
+                legacy_pins={},
+            )
+            route = settings.NOTIFICATION_PROVIDERS.defaults["email"].route
             message = render_email(
                 delivery_id=uuid4(),
                 destination="recipient@example.invalid",
@@ -100,7 +110,7 @@ def test_production_smtp_route_submits_over_authenticated_verified_tls(
                 code="012345",
                 expiration_minutes=5,
             )
-            assert provider_for_route("smtp-email").send(message) == DeliveryOutcome.ACCEPTED
+            assert provider_for_route(route).send(message) == DeliveryOutcome.ACCEPTED
         finally:
             server.shutdown()
             thread.join(timeout=3)

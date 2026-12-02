@@ -156,3 +156,26 @@ def test_fingerprint_differs_for_recipient_rendered_content_and_approved_variabl
     assert fingerprint(payload, "new") != original
     with pytest.raises(DeliveryKeyUnavailable):
         request_fingerprint(delivery, payload, keys={}, key_id="old")
+
+
+def test_v1_fingerprint_remains_byte_compatible(delivery):
+    import hmac
+    import json
+
+    from apps.notifications.crypto import delivery_metadata
+
+    payload = {"recipient": "synthetic@example.invalid", "text": "نمونه"}
+    canonical = json.dumps(
+        [delivery_metadata(delivery), payload],
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    secret = b"v" * 32
+    expected = hmac.digest(
+        secret, b"serviceflow.notification.request.v1\0" + canonical, "sha256"
+    ).hex()
+    assert (
+        request_fingerprint(delivery, payload, keys={"legacy": secret}, key_id="legacy", version=1)
+        == expected
+    )

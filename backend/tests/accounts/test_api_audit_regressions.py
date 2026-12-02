@@ -8,7 +8,7 @@ from apps.accounts.security.repository import OtpContext
 from apps.accounts.services import challenges, registration
 from apps.accounts.services.authentication import FLOWS
 from apps.accounts.services.errors import AccountError
-from apps.notifications.adapters import ProviderUnavailable
+from apps.notifications.contracts import ProviderUnavailable
 
 
 def test_pending_flow_update_merges_latest_disjoint_flow(monkeypatch):

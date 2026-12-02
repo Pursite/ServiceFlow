@@ -3,11 +3,9 @@ from time import monotonic
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import DatabaseError
-from django.db.models import Count
 
 from apps.bookings import delivery, maintenance, services
-from apps.notifications.contracts import BOOKING_TEMPLATE
-from apps.notifications.models import NotificationDelivery, State
+from apps.notifications.selectors import booking_delivery_failure_counts
 
 
 def _oldest_age(now, rows, timestamp):
@@ -35,15 +33,7 @@ class Command(BaseCommand):
                 _oldest_age(now, maintenance.due_requests(now), "deadline"),
                 _oldest_age(now, delivery.due_notices(now), "next_attempt_at"),
             )
-            outcomes = dict(
-                NotificationDelivery.objects.filter(
-                    template=BOOKING_TEMPLATE,
-                    state__in=(State.UNKNOWN, State.FAILED),
-                )
-                .order_by()
-                .values_list("state")
-                .annotate(count=Count("pk"))
-            )
+            outcomes = booking_delivery_failure_counts()
         except DatabaseError:
             raise CommandError(
                 "Booking maintenance could not complete its database work."

@@ -8,10 +8,12 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from apps.notifications.adapters import ProviderUnavailable
-from apps.notifications.contracts import NoticeMessageContext
-from apps.notifications.crypto import DeliveryKeyUnavailable
-from apps.notifications.rendering import EmailTemplate
+from apps.notifications.contracts import (
+    DeliveryKeyUnavailable,
+    EmailTemplate,
+    NoticeMessageContext,
+    ProviderUnavailable,
+)
 from apps.notifications.services import check_delivery_configuration, enqueue_notification
 
 from ..models import VERIFY_EMAIL_OWNER, ChallengePurpose, ProofPurpose, User

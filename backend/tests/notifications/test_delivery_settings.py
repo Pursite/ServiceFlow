@@ -11,6 +11,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 EMAIL_ENV = (
     "EMAIL_ENABLED",
+    "EMAIL_PROVIDER",
     "EMAIL_BACKEND",
     "EMAIL_FILE_PATH",
     "EMAIL_HOST",
@@ -31,6 +32,7 @@ SMS_ENV = (
     "SMS_API_BASE_URL",
     "SMS_TIMEOUT_SECONDS",
     "SMS_TWILIO_ACCOUNT_SID",
+    "SMS_TWILIO_PRINCIPAL_ID",
     "SMS_TWILIO_ALLOWED_REGIONS",
 )
 
@@ -108,7 +110,12 @@ def test_production_sms_rejects_fake_provider(delivery_env, monkeypatch):
 
 @pytest.mark.parametrize(
     "overrides",
-    ({}, {"SMS_API_BASE_URL": "https://other.example"}, {"SMS_TWILIO_ALLOWED_REGIONS": "IR,US"}),
+    (
+        {},
+        {"SMS_API_BASE_URL": "https://other.example"},
+        {"SMS_TWILIO_ALLOWED_REGIONS": "IR,US"},
+        {"SMS_TWILIO_PRINCIPAL_ID": "UNSAFE principal identifier"},
+    ),
 )
 def test_production_twilio_environment_validates_credentials_origin_and_market(
     delivery_env, monkeypatch, overrides
@@ -118,6 +125,7 @@ def test_production_twilio_environment_validates_credentials_origin_and_market(
         "SMS_ENABLED": "true",
         "SMS_PROVIDER": "twilio",
         "SMS_TWILIO_ACCOUNT_SID": "AC" + "1" * 32,
+        "SMS_TWILIO_PRINCIPAL_ID": "verified-messaging-principal",
         "SMS_TWILIO_ALLOWED_REGIONS": "US,DE",
         "SMS_API_KEY": "SK" + "2" * 32,
         "SMS_API_SECRET": secret,
@@ -126,11 +134,13 @@ def test_production_twilio_environment_validates_credentials_origin_and_market(
     }.items():
         monkeypatch.setenv(name, value)
     if overrides:
-        with pytest.raises(ImproperlyConfigured, match="Production Twilio settings"):
+        with pytest.raises(ImproperlyConfigured, match="Production Twilio settings") as error:
             load_sms_settings(delivery_env, mode="production")
+        assert all(value not in str(error.value) for value in overrides.values())
     else:
         sms = load_sms_settings(delivery_env, mode="production")
         assert sms.api_base_url == "https://api.twilio.com"
         assert sms.twilio_allowed_regions == {"US", "DE"}
+        assert sms.twilio_principal_id == "verified-messaging-principal"
         assert sms.enabled
         assert secret not in repr(sms)

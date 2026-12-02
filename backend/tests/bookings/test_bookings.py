@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -740,7 +741,7 @@ def test_booking_email_fallback_needs_proof_of_no_sms_submission(
     setup_booking, monkeypatch, settings, started
 ):
     from apps.notifications import worker
-    from apps.notifications.adapters import ProviderUnavailable
+    from apps.notifications.contracts import ProviderUnavailable
     from apps.notifications.models import DeliveryAttempt
     from django.utils import timezone
 
@@ -761,10 +762,6 @@ def test_booking_email_fallback_needs_proof_of_no_sms_submission(
     sms = NotificationDelivery.objects.get(pk=intent.delivery_id)
     assert sms.channel == "sms"
 
-    def unavailable(_):
-        raise ProviderUnavailable()
-
-    monkeypatch.setattr(worker, "provider_for_route", unavailable)
     sms.outcome_code = "provider_unavailable"
     if started:
         DeliveryAttempt.objects.create(
@@ -772,6 +769,19 @@ def test_booking_email_fallback_needs_proof_of_no_sms_submission(
         )
         sms.attempt_count = 1
     sms.save(update_fields=["outcome_code", "attempt_count"])
+
+    # Leave the SMS in place when its pinned configuration can serve the original request.
+    assert delivery.relay(intent.pk) == "deferred"
+    intent.refresh_from_db()
+    monkeypatch.setattr(delivery, "now_db", lambda: intent.next_attempt_at)
+
+    def unavailable(route, *, channel, request):
+        assert route == sms.provider_route and channel == "sms"
+        assert request.template == sms.template and request.locale == sms.locale
+        assert request.recipient == row.customer.phone_number
+        raise ProviderUnavailable()
+
+    monkeypatch.setattr(worker, "current_registry", lambda: SimpleNamespace(resolve=unavailable))
     assert delivery.relay(intent.pk) == ("deferred" if started else "replaced")
     assert delivery.relay(intent.pk) != "replaced"
     sms.refresh_from_db()

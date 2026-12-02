@@ -5,6 +5,34 @@ from typing import Protocol
 from uuid import UUID
 
 
+class ProviderUnavailable(Exception):
+    def __init__(self):
+        super().__init__("The pinned delivery route is unavailable.")
+
+
+class DeliveryKeyUnavailable(Exception):
+    def __init__(self):
+        super().__init__("A required notification key is unavailable.")
+
+
+class SMSTemplate(StrEnum):
+    PHONE_LOGIN = "phone_login"
+    VERIFY_PHONE = "verify_phone"
+    CHANGE_PHONE = "change_phone"
+    SET_PASSWORD = "set_password"
+    REAUTH_PHONE = "reauth_phone"
+    PASSWORD_RESET = "password_reset"
+
+
+class EmailTemplate(StrEnum):
+    CONFIRM_EMAIL = "confirm_email"
+    RECLAIM_EMAIL = "reclaim_email"
+    CHANGE_EMAIL = "change_email"
+    VERIFY_EMAIL_OWNER = "verify_email_owner"
+    SECURITY_NOTICE = "security_notice"
+    PASSWORD_RESET = "password_reset"
+
+
 class DeliveryOutcome(StrEnum):
     ACCEPTED = "accepted"
     RETRYABLE_REJECTION = "retryable_rejection"
