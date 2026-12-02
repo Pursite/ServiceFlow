@@ -37,17 +37,13 @@ def test_envelope_failure_stops_before_guard_or_provider(monkeypatch, error, cod
 
 
 def test_local_route_refuses_real_providers(settings):
-    from apps.notifications.adapters import ProviderUnavailable, provider_for_route
-    from apps.notifications.provider_settings import SMTP_EMAIL_BACKEND
+    from apps.notifications.contracts import ProviderUnavailable
+    from apps.notifications.registry import provider_for_route
 
-    settings.EMAIL_BACKEND = SMTP_EMAIL_BACKEND
-    settings.EMAIL_ENABLED = True
-    with pytest.raises(ProviderUnavailable):
-        provider_for_route("test-email")
-    settings.SMS_PROVIDER = "real-sms"
-    settings.SMS_ENABLED = True
-    with pytest.raises(ProviderUnavailable):
-        provider_for_route("fake-sms")
+    for route in ("smtp-email", "twilio-sms", "test-email", "fake-sms"):
+        with pytest.raises(ProviderUnavailable):
+            provider_for_route(route)
+    assert provider_for_route(settings.NOTIFICATION_PROVIDERS.defaults["sms"].route)
 
 
 def test_celery_task_checks_flag_and_accepts_only_uuid(settings, monkeypatch):
@@ -356,3 +352,101 @@ def test_registered_task_crosses_disposable_broker_without_database(
                         sleep(0.025)
                     assert broker_state.hlen("unacked") == 0
     guard.assert_not_called()
+
+
+@pytest.mark.postgresql
+@pytest.mark.parametrize("authorized", [True, False])
+def test_restored_historical_route_rechecks_guard_outside_provider_io(
+    notifications_commit_db, notification_keys, settings, monkeypatch, authorized
+):
+    from tests.notifications.test_outbox import otp_request, synthetic_registry
+
+    initial = settings.NOTIFICATION_PROVIDERS
+    settings.NOTIFICATION_PROVIDERS, old = synthetic_registry(initial, "fixture-one")
+    identifier = enqueue_notification(**otp_request())
+    settings.NOTIFICATION_PROVIDERS, _ = synthetic_registry(initial, "fixture-two")
+    guard = Mock(return_value=GuardDecision.SEND if authorized else GuardDecision.CANCEL)
+    worker.process_delivery(identifier, check_guard=guard)
+    row = NotificationDelivery.objects.get(pk=identifier)
+    assert row.state == State.QUEUED and row.outcome_code == "provider_unavailable"
+    assert row.provider_route == old.route and not row.attempts.exists()
+    guard.assert_not_called()
+    settings.NOTIFICATION_PROVIDERS, _ = synthetic_registry(initial, "fixture-two", keep=[old])
+    credentials_seen = []
+
+    def submit(self, message):
+        assert not transaction.get_connection().in_atomic_block
+        credentials_seen.append(message.approved_template.provider_template_id)
+        return DeliveryOutcome.ACCEPTED
+
+    monkeypatch.setattr("apps.notifications.adapters.fake.FakeSMSProvider.send", submit)
+    NotificationDelivery.objects.filter(pk=identifier).update(next_attempt_at=timezone.now())
+    worker.process_delivery(identifier, check_guard=guard)
+    row.refresh_from_db()
+    guard.assert_called_once()
+    assert row.provider_route == old.route
+    if authorized:
+        assert row.state == State.ACCEPTED and credentials_seen == ["fixture-one"]
+        assert row.attempts.get().provider_route == old.route
+    else:
+        assert row.state == State.CANCELLED and credentials_seen == []
+        assert not row.attempts.exists()
+
+
+@pytest.mark.postgresql
+@pytest.mark.parametrize("expired", [False, True])
+def test_legacy_envelope_requires_explicit_pin_and_preserves_attempt_route(
+    notifications_commit_db, notification_keys, settings, monkeypatch, expired
+):
+    from dataclasses import replace
+
+    from apps.notifications.crypto import encrypt_payload, transport_payload
+    from apps.notifications.rendering import render_email
+
+    now = timezone.now()
+    row = NotificationDelivery(
+        channel="email",
+        template="security_notice",
+        locale="en",
+        provider_route="test-email",
+        expires_at=now + timedelta(minutes=5),
+        next_attempt_at=now,
+    )
+    message = render_email(
+        delivery_id=row.id,
+        destination="synthetic@example.invalid",
+        template=row.template,
+        locale=row.locale,
+        app_name="ServiceFlow",
+    )
+    envelope = encrypt_payload(
+        row,
+        transport_payload(message),
+        keys=settings.AUTH_DELIVERY_KEYS,
+        key_id=settings.AUTH_DELIVERY_ACTIVE_KEY_ID,
+    )
+    row.envelope_version, row.key_id, row.nonce, row.ciphertext = (
+        envelope.version,
+        envelope.key_id,
+        envelope.nonce,
+        envelope.ciphertext,
+    )
+    row.save()
+    worker.process_delivery(row.id, check_guard=None)
+    row.refresh_from_db()
+    assert row.outcome_code == "provider_unavailable" and not row.attempts.exists()
+    assert bytes(row.ciphertext) == envelope.ciphertext
+    registry = settings.NOTIFICATION_PROVIDERS
+    settings.NOTIFICATION_PROVIDERS = replace(
+        registry, legacy_pins={"test-email": registry.defaults["email"].route}
+    )
+    if expired:
+        monkeypatch.setattr(worker.timezone, "now", lambda: row.expires_at)
+    NotificationDelivery.objects.filter(pk=row.pk).update(next_attempt_at=now)
+    worker.process_delivery(row.id, check_guard=None)
+    row.refresh_from_db()
+    assert row.provider_route == "test-email" and row.ciphertext is None
+    if expired:
+        assert row.state == State.EXPIRED and not row.attempts.exists()
+    else:
+        assert row.state == State.ACCEPTED and row.attempts.get().provider_route == "test-email"

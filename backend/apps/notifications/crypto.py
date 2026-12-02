@@ -11,15 +11,11 @@ from django.core.exceptions import ValidationError
 
 from apps.common.contacts import normalize_email_address, normalize_phone_number
 
-from .contracts import ApprovedSMSTemplate, EmailMessage, SMSMessage
+from .contracts import ApprovedSMSTemplate, DeliveryKeyUnavailable, EmailMessage, SMSMessage
 
 FORMAT_VERSION = 1
+FINGERPRINT_VERSION = 2
 MAX_PAYLOAD_BYTES = 32768
-
-
-class DeliveryKeyUnavailable(Exception):
-    def __init__(self):
-        super().__init__("A required notification key is unavailable.")
 
 
 class InvalidPayload(Exception):
@@ -82,11 +78,15 @@ def _key(keys, key_id):
 
 
 def request_fingerprint(delivery, payload, *, keys, key_id, version=FORMAT_VERSION):
-    if version != FORMAT_VERSION:
+    if version not in (FORMAT_VERSION, FINGERPRINT_VERSION):
         raise DeliveryKeyUnavailable()
     key = _key(keys, key_id)
-    encoded = _canonical_json([delivery_metadata(delivery), payload])
-    return hmac.digest(key, b"serviceflow.notification.request.v1\0" + encoded, "sha256").hex()
+    metadata = delivery_metadata(delivery)
+    if version == FINGERPRINT_VERSION:
+        del metadata["provider_route"]
+    encoded = _canonical_json([metadata, payload])
+    prefix = f"serviceflow.notification.request.v{version}\0".encode("ascii")
+    return hmac.digest(key, prefix + encoded, "sha256").hex()
 
 
 def _associated_data(delivery, version, key_id):

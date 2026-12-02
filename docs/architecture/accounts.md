@@ -164,7 +164,9 @@ provider-attempt start before I/O. PostgreSQL rows and leases remain the
 durability mechanism during worker or broker outages.
 
 Optional UUID dedupe keys are bound to a versioned HMAC of the canonical
-recipient, exact rendered message, route, locale, references and deadline.
+recipient, logical rendered content, locale, references, and deadline. Legacy
+v1 records also bind their historical route. See the
+[Notifications architecture](notifications.md) for v1 and v2 compatibility.
 `NotificationDedupe` survives delivery cleanup. A mismatch raises a safe
 conflict. The fingerprint keyring is separate from the AES-GCM envelope keyring.
 During rotation, keep old keys referenced by dedupe records available for

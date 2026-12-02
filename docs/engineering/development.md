@@ -150,3 +150,5 @@ testing translation changes. Run `make localization-check` and
 fonts in development, run `npm --prefix frontend run package:fonts` after
 `npm --prefix frontend ci`. See the
 [internationalization guide](../architecture/internationalization.md).
+
+Development uses file email and fake SMS. Use the [provider adapter guide](notification-provider-adapters.md) for test-only transport integration and pinned route checks.

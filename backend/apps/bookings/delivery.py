@@ -4,17 +4,24 @@ from uuid import NAMESPACE_URL, uuid5
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, connection, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import OuterRef, Q
 
 from apps.accounts.services.authentication import public_user
 from apps.common.contacts import is_iran_mobile
-from apps.notifications.adapters import ProviderUnavailable
-from apps.notifications.contracts import BOOKING_TEMPLATE, BookingMessageContext, GuardDecision
-from apps.notifications.crypto import DeliveryKeyUnavailable
-from apps.notifications.models import Channel, NotificationDelivery
-from apps.notifications.models import State as DeliveryState
-from apps.notifications.services import check_delivery_configuration, enqueue_notification
-from apps.notifications.worker import retire_unsubmitted_booking_sms
+from apps.notifications.contracts import (
+    BOOKING_TEMPLATE,
+    BookingMessageContext,
+    DeliveryKeyUnavailable,
+    GuardDecision,
+    ProviderUnavailable,
+)
+from apps.notifications.selectors import booking_sms_replacement_candidate
+from apps.notifications.services import (
+    Channel,
+    check_delivery_configuration,
+    enqueue_notification,
+    retire_unsubmitted_booking_sms,
+)
 
 from .maintenance import run_batch
 from .models import Booking, BookingEvent, BookingNoticeIntent, ChangeState, NoticeState, State
@@ -88,12 +95,14 @@ def _contact(recipient, channel):
     return recipient.email if recipient.has_verified_email else None
 
 
-def _route(recipient):
+def _route(recipient, locale):
     for channel in (Channel.SMS, Channel.EMAIL):
         destination = _contact(recipient, channel)
         if destination:
             try:
-                check_delivery_configuration(channel, recipient=destination)
+                check_delivery_configuration(
+                    channel, recipient=destination, template=BOOKING_TEMPLATE, locale=locale
+                )
             except ProviderUnavailable, DeliveryKeyUnavailable:
                 continue
             return channel, destination
@@ -121,17 +130,10 @@ def check_delivery_guard(request):
 
 
 def due_notices(now):
-    unavailable_sms = NotificationDelivery.objects.filter(
-        pk=OuterRef("delivery_id"),
-        channel=Channel.SMS,
-        template=BOOKING_TEMPLATE,
-        state=DeliveryState.QUEUED,
-        attempt_count=0,
-        outcome_code="provider_unavailable",
-    )
+    unavailable_sms = booking_sms_replacement_candidate(OuterRef("delivery_id"))
     return BookingNoticeIntent.objects.filter(next_attempt_at__lte=now).filter(
         Q(state=NoticeState.PENDING)
-        | (Q(state=NoticeState.QUEUED, deadline__gt=now) & Exists(unavailable_sms))
+        | (Q(state=NoticeState.QUEUED, deadline__gt=now) & unavailable_sms)
     )
 
 
@@ -163,7 +165,9 @@ def _fallback(intent, recipient, now):
         return False
     # Roll back retirement if construction of the replacement fails.
     with transaction.atomic():
-        check_delivery_configuration(Channel.EMAIL, recipient=destination)
+        check_delivery_configuration(
+            Channel.EMAIL, recipient=destination, template=BOOKING_TEMPLATE, locale=intent.locale
+        )
         if not retire_unsubmitted_booking_sms(intent.delivery_id, intent.pk, now):
             return False
         delivery_id = uuid5(NAMESPACE_URL, f"serviceflow:booking-email:{intent.pk}")
@@ -195,7 +199,7 @@ def relay(identifier):
             if intent.state == NoticeState.QUEUED:
                 if _fallback(intent, recipient, now):
                     return "replaced"
-            elif route := _route(recipient):
+            elif route := _route(recipient, intent.locale):
                 intent.delivery_id = _enqueue(intent, now, *route, intent.pk)
                 intent.state = NoticeState.QUEUED
                 intent.save(update_fields=["state", "delivery_id"])

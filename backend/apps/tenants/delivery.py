@@ -11,15 +11,15 @@ from apps.accounts.models import User
 from apps.accounts.security.redemption import lock_phone_ownership, phone_revision
 from apps.accounts.security.repository import SecurityUnavailable
 from apps.common.contacts import is_iran_mobile
-from apps.notifications.adapters import ProviderUnavailable
 from apps.notifications.contracts import (
     DeliveryGuardRequest,
+    DeliveryKeyUnavailable,
     GuardDecision,
     InvitationMessageContext,
+    ProviderUnavailable,
 )
-from apps.notifications.crypto import DeliveryKeyUnavailable
-from apps.notifications.models import Channel, NotificationDelivery, State
-from apps.notifications.services import enqueue_notification
+from apps.notifications.selectors import DeliveryState, delivery_status
+from apps.notifications.services import Channel, enqueue_notification
 
 from .invitations import (
     LIVE,
@@ -40,11 +40,11 @@ from .models import (
 LOG = logging.getLogger("serviceflow.tenants.delivery")
 PAUSE = timedelta(minutes=2)
 FINAL = {
-    State.ACCEPTED: DeliveryStatus.ACCEPTED,
-    State.FAILED: DeliveryStatus.FAILED,
-    State.UNKNOWN: DeliveryStatus.UNKNOWN,
-    State.CANCELLED: DeliveryStatus.CANCELLED,
-    State.EXPIRED: DeliveryStatus.EXPIRED,
+    DeliveryState.ACCEPTED: DeliveryStatus.ACCEPTED,
+    DeliveryState.FAILED: DeliveryStatus.FAILED,
+    DeliveryState.UNKNOWN: DeliveryStatus.UNKNOWN,
+    DeliveryState.CANCELLED: DeliveryStatus.CANCELLED,
+    DeliveryState.EXPIRED: DeliveryStatus.EXPIRED,
 }
 
 
@@ -175,15 +175,15 @@ def advance_intent(identifier):
     if intent.status not in LIVE or intent.next_check_at > now:
         return
     if intent.notification_id:
-        delivery = NotificationDelivery.objects.filter(pk=intent.notification_id).first()
+        delivery = delivery_status(intent.notification_id)
         if not delivery:
             finish(intent, DeliveryStatus.UNKNOWN)
             return
         if delivery.state not in FINAL:
             wait(intent)
             return
-        can_requeue = delivery.state == State.EXPIRED or (
-            delivery.state == State.CANCELLED
+        can_requeue = delivery.state == DeliveryState.EXPIRED or (
+            delivery.state == DeliveryState.CANCELLED
             and delivery.outcome_code == GuardDecision.AWAITING_APPROVAL
         )
         if (

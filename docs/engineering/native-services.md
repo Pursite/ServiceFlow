@@ -190,3 +190,5 @@ passes through the outbox and worker to the local test provider. A responding
 database and broker establish connectivity only.
 
 For Booking maintenance templates, safe local runs, and the independent notification worker, see [Booking operations](booking-operations.md).
+
+Use the [Notifications provider guide](notification-provider-adapters.md) to review default and retained route settings across the API, worker, dispatcher, and maintenance processes.

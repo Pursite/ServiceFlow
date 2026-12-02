@@ -6,8 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
 from apps.common.api_messages import error_body, field_message
-from apps.notifications.adapters import ProviderUnavailable
-from apps.notifications.crypto import DeliveryKeyUnavailable
+from apps.notifications.contracts import DeliveryKeyUnavailable, ProviderUnavailable
 
 from ..security.redemption import InvalidOtp
 from ..security.repository import RateLimited, SecurityUnavailable

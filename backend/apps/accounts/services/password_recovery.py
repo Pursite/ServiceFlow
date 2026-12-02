@@ -1,9 +1,14 @@
 from django.conf import settings
 from django.db import transaction
+from django.utils.translation import get_language
 from django.views.decorators.debug import sensitive_variables
 
-from apps.notifications.adapters import ProviderUnavailable
-from apps.notifications.crypto import DeliveryKeyUnavailable
+from apps.notifications.contracts import (
+    DeliveryKeyUnavailable,
+    EmailTemplate,
+    ProviderUnavailable,
+    SMSTemplate,
+)
 from apps.notifications.services import check_delivery_configuration
 
 from ..models import RecoveryPurpose, User
@@ -30,7 +35,13 @@ def check_recovery_delivery(channel, recipient=None):
         or (channel == "sms" and not settings.ACCOUNTS_PHONE_RECOVERY_ENABLED)
     ):
         raise ProviderUnavailable()
-    check_delivery_configuration(channel, recipient=recipient)
+    check_delivery_configuration(
+        channel,
+        recipient=recipient,
+        region="IR" if channel == "sms" else None,
+        template=SMSTemplate.PASSWORD_RESET if channel == "sms" else EmailTemplate.PASSWORD_RESET,
+        locale="fa" if get_language() == "fa" else "en",
+    )
 
 
 def options():

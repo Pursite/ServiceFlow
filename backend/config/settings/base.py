@@ -10,7 +10,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import environ
-from apps.notifications.provider_settings import load_email_settings, load_sms_settings
+from apps.notifications.provider_settings import (
+    load_email_settings,
+    load_provider_registry,
+    load_sms_settings,
+)
 from apps.notifications.tasks import QUEUE as NOTIFICATION_QUEUE
 from apps.notifications.tasks import TASK_NAME as NOTIFICATION_TASK
 from django.core.exceptions import ImproperlyConfigured
@@ -348,6 +352,9 @@ def _email_and_sms_settings(env, *, mode):
     email = load_email_settings(env, mode=mode, project_root=PROJECT_ROOT)
     sms = load_sms_settings(env, mode=mode)
     return {
+        "NOTIFICATION_PROVIDERS": load_provider_registry(
+            env, mode=mode, project_root=PROJECT_ROOT, sms=sms, email=email
+        ),
         "EMAIL_ENABLED": email.enabled,
         "EMAIL_BACKEND": email.backend,
         "EMAIL_FILE_PATH": email.file_path,
