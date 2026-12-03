@@ -21,3 +21,5 @@ owner must settle it before the customer receives spendable credit.
 Customer funds cannot be withdrawn. A future tenant withdrawal requires
 eligible funds and a verified payout account. See the
 [Wallets architecture](../architecture/wallets.md).
+
+See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.

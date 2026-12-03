@@ -3,7 +3,6 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from apps.accounts.models import User
 from apps.scheduling import rate_limits
 from apps.scheduling.models import SchedulingPolicy, WeeklyInterval
 from apps.tenants.models import Membership, Role, StaffProfile, Tenant, TenantAuditEvent
@@ -22,9 +21,10 @@ def test_first_writer_serializes_with_edit_and_eligibility(
     with django_db_blocker.unblock():
         assert connection.settings_dict["NAME"] == "serviceflow_test"
         owner = account()
-        tenant = Tenant.objects.create(name=f"Scheduling race {uuid4().hex}")
-        member = Membership.objects.create(tenant=tenant, user=owner, role=Role.OWNER)
-        profile = StaffProfile.objects.create(membership=member, is_provider_enabled=True)
+        with transaction.atomic():
+            tenant = Tenant.objects.create(name=f"Scheduling race {uuid4().hex}")
+            member = Membership.objects.create(tenant=tenant, user=owner, role=Role.OWNER)
+            profile = StaffProfile.objects.create(membership=member, is_provider_enabled=True)
         clients = [public_session(owner), public_session(owner)]
         sessions = [browser.session.session_key for browser in clients]
 
@@ -74,6 +74,4 @@ def test_first_writer_serializes_with_edit_and_eligibility(
                 WeeklyInterval.objects.filter(policy_id=profile.pk).delete()
                 SchedulingPolicy.objects.filter(pk=profile.pk).delete()
                 StaffProfile.objects.filter(pk=profile.pk).delete()
-                Membership.objects.filter(pk=member.pk).delete()
-                Tenant.objects.filter(pk=tenant.pk).delete()
-                User.objects.filter(pk=owner.pk).delete()
+                # The isolated database retains established ownership until disposal.

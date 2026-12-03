@@ -179,9 +179,9 @@ See the [Catalog architecture](docs/architecture/catalog.md#tenant-service-catal
 
 Scheduling owns calendars and advisory availability. Bookings owns occupancy,
 preview holds, appointment changes, and history. Production booking admission
-requires the future verified Payments integration. See the [Booking operations guide](docs/engineering/booking-operations.md).
+requires enabled, verified Payments deployment. See the [Booking operations guide](docs/engineering/booking-operations.md).
 
-Future work includes Payments, Reporting, Billing, and Reviews. Implement each only when explicitly requested.
+Future work includes bank settlement, Reporting, Billing, and Reviews. Implement each only when explicitly requested.
 External mapping is outside the active roadmap.
 
 ## Manual schema ownership

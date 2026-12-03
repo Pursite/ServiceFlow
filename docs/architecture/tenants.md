@@ -145,3 +145,5 @@ account and permissioned manual review. Approval remains effective only for the
 submitted Sheba, authorized owner, and current approved owner identity.
 Financial restriction and existing publication state are independent. See
 [Wallets architecture](wallets.md).
+
+An established owner Membership cannot be replaced or removed. See [ADR 0021](../adr/0021-permanent-tenant-ownership.md).

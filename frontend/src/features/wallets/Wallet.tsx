@@ -1,3 +1,4 @@
+import { WalletPayments } from '../payments/Payments'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -157,6 +158,7 @@ export function WalletPanel({ tenantId }: { tenantId?: string }) {
     }}>{tr('common:try_again')}</button></p>}
     {status && <p role="status">{status}</p>}
     {summary ? <Funds summary={summary} /> : !error && <p role="status">{tr('landing:loading')}</p>}
+    <WalletPayments key={tenantId ?? 'personal'} tenantId={tenantId} />
     <h2>{label('obligations')}</h2>
     {obligations && !obligations.results.length && <p>{label('empty')}</p>}
     <ul className="tenant-list">{obligations?.results.map((row) => <li key={row.id}>

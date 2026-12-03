@@ -149,18 +149,22 @@ export class AuthClient {
     body?: object
     revision?: number | string
     idempotencyKey?: string
+    signal?: AbortSignal
   } = {}): Promise<T> {
     const url = new URL(path, window.location.origin)
     const tenant = url.pathname.startsWith('/api/v1/tenants/')
     const bookingId = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
     const appointmentRoute = new RegExp(
-      `^/api/v1/bookings/(?:me/(?:customer|provider)/|${bookingId}/(?:(?:release|cancel)/|change-requests/(?:${bookingId}/(?:decision|withdraw)/)?)?)$`,
+      `^/api/v1/bookings/(?:me/(?:customer|provider)/|${bookingId}/(?:(?:release|cancel|checkout)/|change-requests/(?:${bookingId}/(?:decision|withdraw)/)?)?)$`,
       'i',
     )
     const booking = appointmentRoute.test(url.pathname)
+    const payments = new RegExp(
+      `^/api/v1/payments/(?:me/(?:top-ups/)?|${bookingId}/(?:retry/)?)$`, 'i',
+    ).test(url.pathname)
     const wallet = !options.method && /^\/api\/v1\/wallets\/me\/(?:transactions\/|compensations\/|notices\/)?$/.test(url.pathname)
     const accountSettings = ['/api/v1/account/me/owner-identity/', '/api/v1/locations/me/'].includes(url.pathname)
-    if (url.origin !== window.location.origin || (!tenant && !booking && !wallet && !accountSettings && (
+    if (url.origin !== window.location.origin || (!tenant && !booking && !payments && !wallet && !accountSettings && (
       options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
     ))) throw new AuthApiError('invalid_request')
 
@@ -175,7 +179,7 @@ export class AuthClient {
       let response: Response
       try {
         response = await fetch(url.pathname + url.search, {
-          credentials: 'include', cache: 'no-store', redirect: 'error', headers,
+          credentials: 'include', cache: 'no-store', redirect: 'error', headers, signal: options.signal,
           method: options.method ?? 'GET',
           body: multipart ? options.body as FormData : options.body === undefined ? undefined : JSON.stringify(options.body),
         })

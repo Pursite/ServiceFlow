@@ -243,12 +243,15 @@ def test_availability_eligibility_budget_scoping_and_bounded_reads(workspace, mo
     )
     monkeypatch.setattr(
         booking_boundary,
-        "occupied_ranges",
-        lambda *_args, **_kwargs: [
-            (
-                engine.midnight(TODAY) + timedelta(hours=9),
-                engine.midnight(TODAY) + timedelta(hours=9, minutes=15),
-            )
+        "classify_starts",
+        lambda *args, **_kwargs: [
+            {
+                "starts_at": start,
+                "state": "HELD"
+                if start == engine.midnight(TODAY) + timedelta(hours=9)
+                else "AVAILABLE",
+            }
+            for start in args[4]
         ],
     )
     assert write(customer, "post", endpoint, request).json()["starts_at"] == [f"{TODAY}T05:45:00Z"]

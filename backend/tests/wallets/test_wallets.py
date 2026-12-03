@@ -119,6 +119,9 @@ def settlement(studio, obligation, *, key=None, revision=1):
 def test_owner_creation_backed_by_postgres_and_no_artificial_money():
     person = account()
     tenants = Tenant.objects.bulk_create([Tenant(), Tenant()])
+    Membership.objects.bulk_create(
+        [Membership(tenant=tenant, user=person, role=Role.OWNER) for tenant in tenants]
+    )
     assert Wallet.objects.filter(user=person).count() == 1
     assert Wallet.objects.filter(tenant__in=tenants).count() == 2
     assert not WalletOperation.objects.exists()
@@ -501,7 +504,9 @@ def test_private_wallet_projections_use_integer_strings_and_scoped_access(
 
 
 @pytest.mark.usefixtures("serviceflow_db")
-def test_financial_notice_guard_denies_former_owner(monkeypatch, wallet_clock, settings):
+def test_financial_notice_guard_preserves_owner_and_denies_disabled_recipient(
+    monkeypatch, wallet_clock, settings
+):
     from apps.notifications.contracts import DeliveryGuardRequest, GuardDecision
     from apps.notifications.crypto import decrypt_message
     from apps.notifications.models import NotificationDelivery
@@ -529,8 +534,12 @@ def test_financial_notice_guard_denies_former_owner(monkeypatch, wallet_clock, s
         sealed.pk, intent.pk, "email", sealed.expires_at, message.destination
     )
     assert delivery.check_delivery_guard(guard) == GuardDecision.SEND
-    Membership.objects.filter(pk=studio[1].membership_id).update(role=Role.MANAGER)
-    Membership.objects.create(tenant=studio[0], user=account(), role=Role.OWNER)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Membership.objects.filter(pk=studio[1].membership_id).update(role=Role.MANAGER)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Membership.objects.create(tenant=studio[0], user=account(), role=Role.OWNER)
+    assert delivery.check_delivery_guard(guard) == GuardDecision.SEND
+    User.objects.filter(pk=studio[1].membership.user_id).update(is_active=False)
     assert delivery.check_delivery_guard(guard) == GuardDecision.CANCEL
 
 

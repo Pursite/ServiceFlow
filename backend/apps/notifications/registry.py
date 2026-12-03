@@ -20,6 +20,7 @@ from .contracts import (
     BOOKING_TEMPLATE,
     FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
+    PAYMENT_TEMPLATE,
     EmailTemplate,
     ProviderUnavailable,
     SMSTemplate,
@@ -40,7 +41,7 @@ type ChannelName = Literal["sms", "email"]
 
 LOGICAL_TEMPLATES = {
     "sms": {*SMSTemplate, *INVITATION_TEMPLATES, BOOKING_TEMPLATE},
-    "email": {*EmailTemplate, BOOKING_TEMPLATE, FINANCIAL_TEMPLATE},
+    "email": {*EmailTemplate, BOOKING_TEMPLATE, FINANCIAL_TEMPLATE, PAYMENT_TEMPLATE},
 }
 
 

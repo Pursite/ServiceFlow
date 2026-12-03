@@ -67,6 +67,7 @@ class LedgerAccount(models.Model):
 class FundingPurpose(models.TextChoices):
     TOP_UP = "TOP_UP"
     BOOKING = "BOOKING"
+    BOOKING_RETURN = "BOOKING_RETURN"
 
 
 class FundingMethod(models.TextChoices):
@@ -76,7 +77,7 @@ class FundingMethod(models.TextChoices):
 
 class FundingEvidence(models.Model):
     reference = models.UUIDField(primary_key=True, editable=False)
-    purpose = models.CharField(max_length=8, choices=FundingPurpose)
+    purpose = models.CharField(max_length=14, choices=FundingPurpose)
     method = models.CharField(max_length=7, choices=FundingMethod)
     wallet = models.ForeignKey(Wallet, null=True, on_delete=models.PROTECT)
     booking = models.ForeignKey("bookings.Booking", null=True, on_delete=models.PROTECT)
@@ -101,6 +102,16 @@ class FundingEvidence(models.Model):
                         total_tomans__isnull=True,
                         deposit_policy="",
                     )
+                    | Q(
+                        purpose=FundingPurpose.BOOKING_RETURN,
+                        method=FundingMethod.GATEWAY,
+                        wallet__isnull=False,
+                        booking__isnull=False,
+                        total_tomans__isnull=False,
+                        total_tomans__range=(10, 4_999_999_995),
+                        deposit_policy="TEN_PERCENT_V1",
+                        amount_tomans__range=(10, 500_000_000),
+                    )
                     | (
                         Q(
                             purpose=FundingPurpose.BOOKING,
@@ -122,6 +133,7 @@ class FundingEvidence(models.Model):
 
 class OperationKind(models.TextChoices):
     TOP_UP = "TOP_UP"
+    BOOKING_RETURN = "BOOKING_RETURN"
     RESERVE = "RESERVE"
     RESCHEDULE = "RESCHEDULE"
     CUSTOMER_CANCEL = "CUSTOMER_CANCEL"

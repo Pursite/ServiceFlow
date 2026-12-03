@@ -28,7 +28,7 @@ from apps.tenants import services as tenants
 from apps.tenants.models import MemberStatus, Role
 
 from . import services
-from .models import Booking, BookingChangeRequest, ChangeState, ChangeType, State
+from .models import AdmissionMode, Booking, BookingChangeRequest, ChangeState, ChangeType, State
 
 
 class HoldInput(StrictSerializer):
@@ -109,6 +109,7 @@ class BookingOutput(SummaryOutput):
     customer_name = s.CharField(required=False)
     original_starts_at = s.DateTimeField()
     hold_expires_at = s.DateTimeField(allow_null=True)
+    checkout_supported = s.BooleanField()
     has_request_history = s.BooleanField()
     total_tomans = s.CharField()
     price_unit = s.CharField()
@@ -193,6 +194,8 @@ def detail(row, actor, now):
         "original_starts_at": row.original_starts_at,
         "hold_expires_at": row.hold_expires_at if result["state"] == State.HELD else None,
         "has_request_history": row.confirmed_at is not None,
+        "checkout_supported": row.admission_mode == AdmissionMode.CHECKOUT
+        and row.customer_id == actor.pk,
         "total_tomans": row.total_tomans,
         "price_unit": row.price_unit,
         "deposit_policy": row.deposit_policy,

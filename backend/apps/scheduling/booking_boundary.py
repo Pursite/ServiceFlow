@@ -18,21 +18,14 @@ def availability_time():
         fail("schedule_booking_check_unavailable", 503)
 
 
-def occupied_ranges(provider_user_id, span, *, as_of):
+def classify_starts(
+    provider_id, tenant_id, profile_id, customer_id, starts, bundle, *, span, as_of
+):
     if not apps.is_installed("apps.bookings"):
-        return ()
-    from apps.bookings.occupancy import occupied_ranges as booked
+        return [{"starts_at": start, "state": "AVAILABLE"} for start in starts]
+    from apps.bookings.occupancy import classify_starts as classify
 
-    return booked(provider_user_id, span, as_of=as_of)
-
-
-def customer_starts(customer_id, starts, bundle, *, as_of):
-    if not customer_id or not starts or not apps.is_installed("apps.bookings"):
-        return starts
-    from apps.bookings.occupancy import SEPARATION, available_customer_starts, busy
-
-    rows = busy(customer_id, (starts[0], starts[-1] + bundle.duration + SEPARATION), as_of=as_of)
-    return available_customer_starts(rows, starts, bundle.duration)
+    return classify(provider_id, tenant_id, profile_id, customer_id, starts, bundle, span, as_of)
 
 
 def protect_capacity(tenant_id, profile_id, *, before, after, as_of):

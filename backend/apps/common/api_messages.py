@@ -3,6 +3,11 @@
 from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
+    "payment_unavailable": _("Payment is temporarily unavailable."),
+    "payment_in_progress": _("Another payment attempt is still in progress."),
+    "checkout_window_unavailable": _(
+        "There is not enough time to start online payment for this reservation."
+    ),
     "booking_hold_unavailable": _("Reservations are unavailable until checkout is ready."),
     "booking_profile_required": _(
         "Complete your name and verify your phone before reserving a time."

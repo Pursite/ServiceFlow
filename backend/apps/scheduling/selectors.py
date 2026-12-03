@@ -121,27 +121,32 @@ def availability(tenant_id, profile_id, data, now, *, customer_id=None):
             fail("validation_error", 400, fields={"offerings": [{"code": "bundle_too_long"}]})
         span_start = max(now, engine.midnight(first) - bundle.preparation)
         span_end = engine.midnight(stop) + bundle.duration + bundle.trailing
-        occupied = booking_boundary.occupied_ranges(
-            provider_user_id,
-            (span_start, span_end),
-            as_of=now,
-        )
-        free = []
+        work = []
         if policy.revision:
             work = read_calendar(
                 profile_id, engine.local_date(span_start), engine.local_date(span_end)
             )
-            free = engine.subtract(work, engine.merge(occupied))
         starts = (
             []
             if provider_user_id == customer_id
-            else engine.starts_for(policy, bundle, now, first, stop, free)
+            else engine.starts_for(policy, bundle, now, first, stop, work)
+        )
+        slots = booking_boundary.classify_starts(
+            provider_user_id,
+            tenant_id,
+            profile_id,
+            customer_id,
+            starts,
+            bundle,
+            span=(span_start, span_end),
+            as_of=now,
         )
         return {
             "timezone": engine.TEHRAN.key,
             "evaluated_at": now,
             "customer_duration_minutes": bundle.duration // engine.MINUTE,
-            "starts_at": booking_boundary.customer_starts(customer_id, starts, bundle, as_of=now),
+            "starts_at": [slot["starts_at"] for slot in slots if slot["state"] == "AVAILABLE"],
+            "slots": slots,
         }
 
     _, result = stable_read(

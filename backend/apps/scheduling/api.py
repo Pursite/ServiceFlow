@@ -244,7 +244,8 @@ class AvailabilityView(SchedulingView):
         data = selectors.availability(
             tenant_id, provider_id, data, now, customer_id=request.user.pk
         )
-        from apps.bookings.services import preview_enabled
+        from apps.bookings.services import checkout_enabled, hold_creation_enabled
 
-        data["hold_creation_enabled"] = preview_enabled()
+        data["hold_creation_enabled"] = hold_creation_enabled()
+        data["checkout_enabled"] = checkout_enabled()
         return Response(s.AvailabilityOutput(data).data)

@@ -398,6 +398,7 @@ def test_postgresql_constraints_defend_direct_writes(workspace, template):
     row = StaffService.objects.get(pk=first.json()["id"])
     own_employee = provision(tenant, account(), Role.EMPLOYEE)
     other_tenant = Tenant.objects.create()
+    provision(other_tenant, account(), Role.OWNER)
     foreign = provision(other_tenant, account(), Role.EMPLOYEE)
     another_service = Service.objects.create(
         tenant=other_tenant, kind=ServiceKind.CUSTOM, name="Other"

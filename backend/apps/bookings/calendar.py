@@ -51,10 +51,16 @@ def select_offerings(tenant, profile, submitted):
     return [rows[identifier] for identifier in ids]
 
 
-def assert_compatible(booking):
+def compatible(booking, *, active_only=False):
     ids = [item.offering_id for item in booking.items.all()]
     rows = medical.market_offerings(StaffService.objects.filter(pk__in=ids))
-    if rows.count() != len(ids):
+    if active_only:
+        rows = rows.filter(is_active=True)
+    return rows.count() == len(ids)
+
+
+def assert_compatible(booking):
+    if not compatible(booking):
         fail("booking_time_unavailable")
 
 

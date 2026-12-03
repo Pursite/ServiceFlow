@@ -58,3 +58,5 @@ exits nonzero on discrepancies. Preserve logs, evidence, and related ledger
 records for investigation without exposing payout values or appointment
 details. Payments must separately authorize external verification and funding,
 and Tickets must separately integrate dispute release holds.
+
+See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.

@@ -879,3 +879,18 @@ msgstr "حساب مطابقت ندارد"
 
 msgid "Resubmit details"
 msgstr "ارسال دوبارهٔ اطلاعات"
+
+msgid "Your verified top-up was credited to your ServiceFlow wallet."
+msgstr "مبلغ افزایش موجودی تأییدشده به کیف پول سرویس‌فلو شما واریز شد."
+
+msgid "Your payment was verified, but the reservation could not be completed. The funds were credited to your personal ServiceFlow wallet."
+msgstr "پرداخت شما تأیید شد، اما رزرو کامل نشد. مبلغ به کیف پول شخصی شما در سرویس‌فلو واریز شد."
+
+msgid "Payment is temporarily unavailable."
+msgstr "پرداخت موقتاً در دسترس نیست."
+
+msgid "Another payment attempt is still in progress."
+msgstr "تلاش دیگری برای پرداخت همچنان در جریان است."
+
+msgid "There is not enough time to start online payment for this reservation."
+msgstr "برای آغاز پرداخت آنلاین این رزرو زمان کافی باقی نمانده است."

@@ -19,6 +19,12 @@ class State(models.TextChoices):
     CANCELLED = "CANCELLED"
 
 
+class AdmissionMode(models.TextChoices):
+    LEGACY = "LEGACY"
+    PREVIEW = "PREVIEW"
+    CHECKOUT = "CHECKOUT"
+
+
 class Party(models.TextChoices):
     CUSTOMER = "CUSTOMER"
     PROVIDER = "PROVIDER"
@@ -60,6 +66,9 @@ class Booking(models.Model):
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     hold_expires_at = models.DateTimeField()
+    admission_mode = models.CharField(
+        max_length=8, choices=AdmissionMode, default=AdmissionMode.PREVIEW
+    )
     confirmed_at = models.DateTimeField(null=True)
     terminated_at = models.DateTimeField(null=True)
     revision = models.PositiveBigIntegerField(default=1)

@@ -18,17 +18,16 @@ from apps.catalog.api.offering_serializers import CreateCustom
 from apps.catalog.models import BusinessCategory, Service, ServiceKind, StaffService
 from apps.locations.selectors import active_cities
 
-from . import serializers, services
+from . import medical, serializers, services
 from .demo_ids import DEMO_IDS, demo_id, demos_enabled
 from .models import (
-    BusinessLocation,
     Membership,
     Mode,
     Role,
     StaffProfile,
     Tenant,
     TenantAuditEvent,
-    TenantLegalDetails,
+    TenantStatus,
 )
 
 MANIFEST = Path(__file__).parent / "data" / "demo_tenants.json"
@@ -163,7 +162,9 @@ def prepare_existing(owner, existing, issued):
         tenant = existing[demo_id(row["key"])]
         _, _, offering = verified_records(owner, tenant)
         audit = (
-            tenant.audit_events.filter(event_type__in=("demo_provisioned", "demo_market_refreshed"))
+            tenant.audit_events.filter(
+                event_type__in=("demo_provisioned", "demo_market_refreshed", "demo_archived")
+            )
             .order_by("-created_at", "-pk")
             .first()
         )
@@ -210,19 +211,24 @@ def create_demo(owner, reviewer, row, profile_data, address, offering_data):
     )
 
 
-def cleanup(owner, existing):
-    for tenant in existing.values():
-        member, profile, offering = verified_records(owner, tenant)
-        definition = offering.service
-        offering.delete()
-        definition.delete()
-        profile.delete()
-        member.delete()
-        BusinessLocation.objects.filter(tenant=tenant).delete()
-        TenantLegalDetails.objects.filter(tenant=tenant).delete()
-        tenant.audit_events.all().delete()
-        tenant.delete()
-    # Retain the reserved actor and review history to prevent account cascades.
+def archive_demos(owner, existing, issued):
+    changed = 0
+    for row, *_ in issued:
+        tenant = existing.get(demo_id(row["key"]))
+        if tenant is None or tenant.status == TenantStatus.ARCHIVED:
+            continue
+        _, _, offering = verified_records(owner, tenant)
+        services.archive(tenant, owner)
+        services.audit(
+            tenant,
+            owner,
+            "demo_archived",
+            manifest=fingerprint(row),
+            revision=tenant.revision,
+            offering_revision=offering.revision,
+        )
+        changed += 1
+    return changed
 
 
 def execute(options):
@@ -233,6 +239,7 @@ def execute(options):
 @transaction.atomic
 def apply_plan(options):
     if options["apply"]:
+        medical.lock_catalog_policy()
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [5298402201927])
     rows = manifest()
@@ -249,12 +256,10 @@ def apply_plan(options):
     existing = tenants.in_bulk(DEMO_IDS)
     prepare_existing(owner, existing, issued)
     if not options["apply"]:
-        action = "remove" if options["cleanup"] else "verify" if existing else "create"
+        action = "archive" if options["cleanup"] else "verify" if existing else "create"
         return f"Dry run: would {action} {len(existing) if options['cleanup'] else len(issued)} demo tenants."
     if options["cleanup"]:
-        if existing:
-            cleanup(owner, existing)
-        return f"Removed {len(existing)} demo tenants and their fixture records."
+        return f"Archived {archive_demos(owner, existing, issued)} demo tenants."
     if existing:
         return f"Verified {len(existing)} existing demo tenants. No writes needed."
     if owner is None:

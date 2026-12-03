@@ -60,6 +60,7 @@ export type Appointment = Summary & {
   price_unit: 'TOMAN'
   deposit_policy: string
   hold_expires_at: string | null
+  checkout_supported?: boolean
   has_request_history: boolean
   allowed_actions: string[]
   items: {name: string; description: string; duration_minutes: number; price_tomans: string}[]

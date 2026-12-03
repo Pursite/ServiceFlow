@@ -48,5 +48,6 @@
   "REQUIRES_REVERIFICATION": "Submit for verification again",
   "insufficient_evidence": "Insufficient evidence",
   "account_mismatch": "Account did not match the evidence",
-  "resubmit": "Resubmit details"
+  "resubmit": "Resubmit details",
+  "BOOKING_RETURN": "Verified appointment payment credited to wallet"
 }

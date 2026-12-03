@@ -57,3 +57,5 @@ overdue restrictions, settlement, and removal of the restriction. External
 Wallets notices use verified email and the encrypted outbox. The final Wallets
 guard rechecks ownership, recipient verification, and the reminder window
 before submission. See [wallet operations](../engineering/wallet-operations.md).
+
+See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.

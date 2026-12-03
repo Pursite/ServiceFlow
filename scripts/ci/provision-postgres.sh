@@ -9,6 +9,7 @@ fi
 case "${1:-}" in
   postgresql) database=serviceflow_test ;;
   bookings) database=serviceflow_test_bookings ;;
+  payments) database=serviceflow_test_payments ;;
   wallets) database=serviceflow_test_wallets ;;
   security) database=serviceflow_test_security ;;
   notifications) database=serviceflow_test_notifications ;;
@@ -101,6 +102,21 @@ SQL
   PGPASSWORD="$test_password" docker exec -i --env PGPASSWORD "$container" \
     psql -X -q -h 127.0.0.1 -U "$database" -d "$database" -v ON_ERROR_STOP=1 \
     < scripts/ci/wallet-runtime-grants.sql
+fi
+
+if [[ "$database" == serviceflow_test_payments ]]; then
+  PGPASSWORD="$admin_password" docker exec -i --env PGPASSWORD "$container" \
+    psql -X -q -h 127.0.0.1 -U ci_admin -d "$database" -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE serviceflow_payment_web NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE serviceflow_payment_callback NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE serviceflow_payment_verifier NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE serviceflow_payment_application NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT serviceflow_payment_web, serviceflow_payment_callback, serviceflow_payment_verifier,
+      serviceflow_payment_application TO serviceflow_test_payments;
+SQL
+  PGPASSWORD="$test_password" docker exec -i --env PGPASSWORD "$container" \
+    psql -X -q -h 127.0.0.1 -U "$database" -d "$database" -v ON_ERROR_STOP=1 \
+    < scripts/ci/payment-runtime-grants.sql
 fi
 
 {

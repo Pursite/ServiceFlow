@@ -1,3 +1,4 @@
+import { BookingPayment } from '../payments/Payments'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -297,7 +298,9 @@ function AppointmentDetail({ id }: {id: string}) {
       <span><bdi>{formatCount(item.duration_minutes)}</bdi> {t('minutes')} · <bdi>{formatCount(BigInt(item.price_tomans))}</bdi> {tr('catalog:toman')}</span>
     </li>)}</ol>
     <p>{t('total')} <bdi>{formatCount(BigInt(appointment.total_tomans))}</bdi> {tr('catalog:toman')}</p>
-    {appointment.hold_expires_at && <><HoldCountdown expires={appointment.hold_expires_at} refresh={refresh} /><p>{t('preview_hold')}</p></>}
+    {appointment.hold_expires_at && (appointment.checkout_supported
+      ? <BookingPayment key={appointment.id} bookingId={appointment.id} refresh={refresh} />
+      : <><HoldCountdown expires={appointment.hold_expires_at} refresh={refresh} /><p>{t('preview_hold')}</p></>)}
     <div className="tenant-actions">
       {appointment.allowed_actions.includes('release') && <button type="button" disabled={busy} onClick={() => void mutate('release/')}>{t('release')}</button>}
       {appointment.allowed_actions.includes('cancel') && <button type="button" disabled={busy} onClick={() => {

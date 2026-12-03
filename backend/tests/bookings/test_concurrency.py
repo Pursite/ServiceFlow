@@ -331,11 +331,12 @@ def test_provider_quota_race_uses_global_live_hold_count(committed_bookings):
 def test_postgresql_clock_observes_deadline_after_lock(committed_bookings, monkeypatch):
     _, studios, browsers = committed_bookings
     now = DATABASE_CLOCK()
-    # Use a future slot anchored to the database clock and a short synthetic hold lifetime.
+    # Admit a valid twelve-minute hold whose creation instant leaves one second on the database clock.
     start = (now + timedelta(hours=2)).replace(minute=0, second=0, microsecond=0)
-    monkeypatch.setattr(services, "now_db", DATABASE_CLOCK)
-    monkeypatch.setattr(services, "HOLD_LIFETIME", timedelta(seconds=1))
+    created_at = now - services.HOLD_LIFETIME + timedelta(seconds=1.5)
+    monkeypatch.setattr(services, "now_db", lambda: created_at)
     row = hold(browsers[0], studios[0][-1], offering(studios[0]), start)
+    monkeypatch.setattr(services, "now_db", DATABASE_CLOCK)
     receipt = payments_boundary.VerifiedDeposit(
         uuid4(), row.pk, 2, "TOMAN", row.total_tomans, row.deposit_policy
     )

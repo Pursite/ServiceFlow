@@ -17,6 +17,7 @@ from apps.notifications.provider_settings import (
 )
 from apps.notifications.tasks import QUEUE as NOTIFICATION_QUEUE
 from apps.notifications.tasks import TASK_NAME as NOTIFICATION_TASK
+from apps.payments.configuration import load as load_payments
 from django.core.exceptions import ImproperlyConfigured
 
 from config.local_env import read_local_env
@@ -53,6 +54,7 @@ INSTALLED_APPS = [
     "apps.scheduling.apps.SchedulingConfig",
     "apps.bookings.apps.BookingsConfig",
     "apps.wallets.apps.WalletsConfig",
+    "apps.payments",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -138,6 +140,7 @@ SPECTACULAR_SETTINGS = {
             "EXPIRED",
             "SUPERSEDED",
         ],
+        "PaymentMethod": ["WALLET", "GATEWAY"],
         "SchedulingWindowMode": ["ROLLING", "FIXED"],
     },
 }
@@ -473,6 +476,7 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
     if production and origin and urlsplit(origin).hostname not in env.list("ALLOWED_HOSTS"):
         raise ImproperlyConfigured("Public site origin must match an explicit allowed host.")
     return {
+        "PAYMENTS": load_payments(env, mode=mode),
         "BOOKINGS_PREVIEW_HOLDS": not production
         and env.bool("BOOKINGS_PREVIEW_HOLDS", default=False),
         "PUBLIC_SITE_ORIGIN": origin,

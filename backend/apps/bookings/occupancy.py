@@ -169,3 +169,56 @@ def ensure_provider_can_stop(tenant_id, profile_id, *, as_of):
         fail("provider_booking_check_unavailable", 503)
     if active:
         fail("provider_has_active_bookings")
+
+
+def classify_starts(provider_id, tenant_id, profile_id, customer_id, starts, bundle, span, as_of):
+    if not starts:
+        return []
+    customer_free = set(starts)
+    if customer_id is not None:
+        rows = busy(
+            customer_id, (starts[0], starts[-1] + bundle.duration + SEPARATION), as_of=as_of
+        )
+        customer_free = set(available_customer_starts(rows, starts, bundle.duration))
+    groups = {"UNAVAILABLE": [], "BOOKED": [], "HELD": []}
+    try:
+        rows = list(
+            BookingOccupancy.objects.filter(
+                live(as_of, "booking__"),
+                user_id=provider_id,
+                blocking=True,
+                physical__overlap=Range(*span),
+            ).values_list(
+                "physical",
+                "role",
+                "booking__tenant_id",
+                "booking__staff_profile_id",
+                "booking__state",
+            )
+        )
+    except DatabaseError:
+        fail("schedule_booking_check_unavailable", 503)
+    for physical, role, tenant, profile, state in rows:
+        classification = "UNAVAILABLE"
+        if role == Party.PROVIDER and tenant == tenant_id and profile == profile_id:
+            classification = "BOOKED" if state == State.CONFIRMED else "HELD"
+        groups[classification].append(as_tuple(physical))
+    spans = {key: iter(engine.merge(values)) for key, values in groups.items()}
+    active = {key: next(iterator, None) for key, iterator in spans.items()}
+    result = []
+    for start in starts:
+        if start not in customer_free:
+            result.append({"starts_at": start, "state": "UNAVAILABLE"})
+            continue
+        left, right = bundle.occupied_at(start)
+        selected = "AVAILABLE"
+        for state, iterator in spans.items():
+            current = active[state]
+            while current and current[1] <= left:
+                current = next(iterator, None)
+            active[state] = current
+            if current and current[0] < right:
+                selected = state
+                break
+        result.append({"starts_at": start, "state": selected})
+    return result
