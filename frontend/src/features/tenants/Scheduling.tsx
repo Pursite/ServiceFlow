@@ -282,7 +282,11 @@ function CalendarExceptions({ path, today, refreshKey }: { path: string; today: 
 }
 
 export type SelectedOffering = { id: string; configuration_revision: string }
-type AvailabilityResult = { customer_duration_minutes: number; starts_at: string[]; hold_creation_enabled?: boolean }
+type Slot = { starts_at: string; state: 'AVAILABLE' | 'BOOKED' | 'HELD' | 'UNAVAILABLE' }
+type AvailabilityResult = {
+  customer_duration_minutes: number; starts_at: string[]; slots?: Slot[];
+  hold_creation_enabled?: boolean; checkout_enabled?: boolean;
+}
 
 export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
   tenantId: string; providerId: string; offerings: SelectedOffering[]; refresh: () => void;
@@ -293,39 +297,71 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
   const hold = useBookingCommand()
   const today = tehranToday()
   const [date, setDate] = useState(today)
+  const [query, setQuery] = useState<{ date: string; selection: string; version: number }>()
   const [result, setResult] = useState<AvailabilityResult>()
   const [selected, setSelected] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reserving, setReserving] = useState(false)
   const generation = useRef({ current: 0, writing: false })
+  const selection = JSON.stringify(offerings)
+  const authenticated = session?.state === 'authenticated'
+  const active = query?.selection === selection && query.date === date
+  const offered = active ? result : undefined
   useEffect(() => {
-    const counter = generation.current
-    return () => { counter.current++ }
+    const operation = generation.current
+    return () => { operation.current++ }
   }, [])
 
-  async function calculate(event: FormEvent) {
+  useEffect(() => {
+    if (!active || !authenticated || !query) return
+    const controller = new AbortController()
+    const operation = generation.current
+    function load(initial = false) {
+      if (reading || operation.writing || Date.now() < retryAt || (!initial && document.hidden)) return
+      reading = true
+      const version = operation.current
+      void client.tenantRequest<AvailabilityResult>(
+        prefix(tenantId) + `providers/${providerId}/availability/`,
+        { method: 'POST', signal: controller.signal,
+          body: { from: date, to: addDays(date, 1), offerings: JSON.parse(selection) as SelectedOffering[] } },
+      ).then(response => {
+        if (controller.signal.aborted || version !== operation.current) return
+        setResult(response); setError('')
+        setSelected(value => response.starts_at.includes(value) ? value : '')
+      }, failure => {
+        if (controller.signal.aborted || version !== operation.current) return
+        if (failure instanceof AuthApiError) retryAt = Date.now() + (failure.retryAfter ?? 0) * 1000
+        setResult(undefined); setSelected(''); setError(scheduleError(failure))
+      }).finally(() => {
+        reading = false
+        if (!controller.signal.aborted && version === operation.current) setBusy(false)
+      })
+    }
+    let retryAt = 0
+    let reading = false
+    load(true)
+    const interval = window.setInterval(() => load(), 15_000)
+    const onFocus = () => load()
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      controller.abort(); window.clearInterval(interval)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+  }, [active, authenticated, date, providerId, query, selection, tenantId])
+
+  function calculate(event: FormEvent) {
     event.preventDefault()
     if (generation.current.writing) return
-    const id = ++generation.current.current
     setBusy(true); setResult(undefined); setSelected(''); setError('')
-    try {
-      const response = await client.tenantRequest<AvailabilityResult>(
-        prefix(tenantId) + `providers/${providerId}/availability/`,
-        { method: 'POST', body: { from: date, to: addDays(date, 1), offerings } },
-      )
-      if (id === generation.current.current) setResult(response)
-    } catch (failure) {
-      if (id !== generation.current.current) return
-      setError(scheduleError(failure))
-    } finally {
-      if (id === generation.current.current) setBusy(false)
-    }
+    setQuery({ date, selection, version: (query?.version ?? 0) + 1 })
   }
 
   async function reserve() {
     const operation = generation.current
-    if (operation.writing || !selected || !result?.starts_at.includes(selected)) return
+    if (operation.writing || !selected || !offered?.starts_at.includes(selected)) return
     operation.writing = true
     const id = ++operation.current
     setReserving(true); setBusy(true); setError('')
@@ -335,10 +371,9 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
       if (id === operation.current) void navigate(appointmentPath + '/' + appointment.id)
     } catch (failure) {
       if (id === operation.current) {
-        if (failure instanceof AuthApiError && failure.code === 'booking_admission_unavailable') {
-          setResult(undefined); setSelected('')
-        }
+        setResult(undefined); setSelected('')
         setError(scheduleError(failure))
+        setQuery({ date, selection, version: (query?.version ?? 0) + 1 })
       }
     } finally {
       operation.writing = false
@@ -346,6 +381,7 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
     }
   }
 
+  const slots = offered?.slots ?? offered?.starts_at.map(starts_at => ({ starts_at, state: 'AVAILABLE' as const }))
   return <section className="tenant-panel">
     <h3>{label('appointment_times')}</h3>
     <p>{label('advisory')}</p>
@@ -358,15 +394,21 @@ export function AdvisoryTimes({ tenantId, providerId, offerings, refresh }: {
     </form>
     {error && <p role="alert">{error} <button type="button" onClick={refresh}>{label('refresh_services')}</button></p>}
     {busy && <p role="status">{label('loading')}</p>}
-    {result && (result.starts_at.length ? <>
-      <p>{label('duration', { minutes: formatCount(result.customer_duration_minutes) })}</p>
-      <ul className="schedule-starts">{result.starts_at.map((start) => <li key={start}>
-        <button type="button" aria-pressed={selected === start} disabled={reserving} onClick={() => setSelected(start)}><bdi>{formatTehran(start)}</bdi></button>
+    {offered && (slots?.length ? <>
+      <p>{label('duration', { minutes: formatCount(offered.customer_duration_minutes) })}</p>
+      <ul className="schedule-starts">{slots.map(slot => <li key={slot.starts_at}>
+        <button type="button" aria-pressed={selected === slot.starts_at && slot.state === 'AVAILABLE'}
+          disabled={reserving || slot.state !== 'AVAILABLE'} onClick={() => setSelected(slot.starts_at)}>
+          <bdi>{formatTehran(slot.starts_at)}</bdi>
+          {offered.slots && <> · {tr('payments:slot_' + slot.state.toLowerCase())}</>}
+        </button>
       </li>)}</ul>
     </> : <p role="status">{label('no_times')}</p>)}
-    {selected && <p role="status">{label('time_selected')} <bdi>{formatTehran(selected)}</bdi></p>}
-    {selected && (result?.hold_creation_enabled ? session?.profile_complete
-      ? <button type="button" disabled={busy} onClick={() => void reserve()}>{tr('bookings:reserve_preview')}</button>
+    {selected && offered && <p role="status">{label('time_selected')} <bdi>{formatTehran(selected)}</bdi></p>}
+    {selected && offered && (offered.hold_creation_enabled ? session?.profile_complete
+      ? <button type="button" disabled={busy} onClick={() => void reserve()}>
+        {tr(offered.checkout_enabled ? 'payments:reserve' : 'bookings:reserve_preview')}
+      </button>
       : <Link to="/app">{tr('bookings:complete_profile')}</Link>
       : <p>{tr('bookings:preview_disabled')}</p>)}
   </section>

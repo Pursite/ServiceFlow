@@ -48,5 +48,6 @@
   "REQUIRES_REVERIFICATION": "ارسال دوباره برای تأیید",
   "insufficient_evidence": "مدارک کافی نیست",
   "account_mismatch": "حساب با مدارک مطابقت ندارد",
-  "resubmit": "اطلاعات را دوباره ارسال کنید"
+  "resubmit": "اطلاعات را دوباره ارسال کنید",
+  "BOOKING_RETURN": "پرداخت تأییدشده نوبت به کیف پول واریز شد"
 }

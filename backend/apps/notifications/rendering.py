@@ -13,6 +13,7 @@ from .contracts import (
     BOOKING_TEMPLATE,
     FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
+    PAYMENT_TEMPLATE,
     ApprovedSMSTemplate,
     EmailMessage,
     EmailTemplate,
@@ -187,6 +188,12 @@ def render_booking_message(
 
 
 FINANCIAL_COPY = {
+    FinancialNoticePurpose.TOP_UP: _(
+        "Your verified top-up was credited to your ServiceFlow wallet."
+    ),
+    FinancialNoticePurpose.BOOKING_RETURN: _(
+        "Your payment was verified, but the reservation could not be completed. The funds were credited to your personal ServiceFlow wallet."
+    ),
     FinancialNoticePurpose.REFUND: _(
         "Your appointment deposit was returned to your ServiceFlow wallet."
     ),
@@ -215,7 +222,7 @@ FINANCIAL_COPY = {
 def render_financial_message(*, delivery_id, destination, template, locale, app_name, context):
     url = urlsplit(context.wallet_url)
     if (
-        template != FINANCIAL_TEMPLATE
+        template not in (FINANCIAL_TEMPLATE, PAYMENT_TEMPLATE)
         or url.scheme not in {"https", "http"}
         or not url.hostname
         or url.username
@@ -226,6 +233,10 @@ def render_financial_message(*, delivery_id, destination, template, locale, app_
         or (
             url.path != "/app/wallet"
             and not re.fullmatch(r"/app/businesses/[0-9a-f-]{36}", url.path)
+            and not (
+                template == PAYMENT_TEMPLATE
+                and re.fullmatch(r"/app/payments/[0-9a-f-]{36}", url.path)
+            )
         )
     ):
         raise ValueError("Invalid financial notification.")

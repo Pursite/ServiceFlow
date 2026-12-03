@@ -63,11 +63,10 @@ export SERVICEFLOW_ENV=development
 ```
 
 A repeat apply verifies the existing fixtures without modifying them. To
-remove the six synthetic tenants, add `--cleanup` to a dry run, review the
+archive the six synthetic tenants, add `--cleanup` to a dry run, review the
 scope, then run the authorized cleanup with `--cleanup --apply`. The command
-checks ownership and relations, then deletes only the provisioned tenant
-graph in one transaction. It retains the reserved account and its synthetic
-review history to avoid unrelated account cascades. The public query
+checks ownership and relations, then archives the provisioned tenants in one
+transaction while preserving their ownership and audit history. The public query
 excludes demo UUIDs outside development demo mode, including copied records.
 The demo owner qualifies through the existing permanent-email and password
 rule using a reserved address and a generated password that is discarded.

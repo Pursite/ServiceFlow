@@ -63,11 +63,12 @@ def mature_user():
 
 def workspace(provider=None):
     provider = provider or mature_user()
-    tenant = Tenant.objects.create(name="Synthetic Booking Studio")
-    category = BusinessCategory.objects.create(
-        slug=f"booking-{uuid4().hex}", name="Synthetic category"
-    )
-    profile = provision(tenant, provider, Role.OWNER)
+    with transaction.atomic():
+        tenant = Tenant.objects.create(name="Synthetic Booking Studio")
+        category = BusinessCategory.objects.create(
+            slug=f"booking-{uuid4().hex}", name="Synthetic category"
+        )
+        profile = provision(tenant, provider, Role.OWNER)
     add_publishable_address(tenant, category)
     profile.is_provider_enabled = True
     profile.save(update_fields=["is_provider_enabled"])
@@ -141,7 +142,7 @@ def test_hold_profile_preview_and_replay(setup_booking, settings, monkeypatch):
     settings.BOOKINGS_PREVIEW_HOLDS = True
     key = uuid4()
     row = hold(customer, endpoint, ordered, key=key)
-    assert row.hold_expires_at == NOW + timedelta(minutes=10)
+    assert row.hold_expires_at == NOW + timedelta(minutes=12)
     assert row.occupancy.count() == 2
     assert post(customer, endpoint, payload, key=key).status_code == 200
     error(post(customer, endpoint, payload), 409, "booking_customer_hold_limit")
@@ -622,7 +623,7 @@ def test_provider_hold_quota_counts_only_live_global_holds(setup_booking, monkey
     fifth = public_session(mature_user())
     payload = {"starts_at": at(FIRST + timedelta(hours=5)), "offerings": alternative}
     error(post(fifth, second_endpoint, payload), 409, "booking_provider_hold_limit")
-    monkeypatch.setattr(services, "now_db", lambda: NOW + timedelta(minutes=10))
+    monkeypatch.setattr(services, "now_db", lambda: NOW + timedelta(minutes=12))
     assert post(fifth, second_endpoint, payload).status_code == 201
     assert (
         Booking.objects.filter(provider_id=profile.membership.user_id, state=State.EXPIRED).count()

@@ -41,6 +41,6 @@ interval. Booking-window, grid, and gap edits govern new admissions. See the
 ### Appointment changes
 
 Bookings owns live occupancy and its protection during cancellation and
-rescheduling. It records deposit-related obligations for future Payments.
+rescheduling. It records deposit-related obligations for Payments and Wallets.
 Elapsed appointments provide no attendance or fulfillment outcome. See the
 [Bookings architecture](bookings.md) and [Booking operations guide](../engineering/booking-operations.md).

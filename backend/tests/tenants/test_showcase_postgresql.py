@@ -77,14 +77,14 @@ def test_guarded_demo_and_its_public_projections(settings, monkeypatch):
             "seed_demo_tenants", **(expected | {"expect_database": "wrong-target", "apply": True})
         )
     call_command("seed_demo_tenants", **expected, dry_run=True)
-    assert not Tenant.objects.exists()
+    assert not Tenant.objects.filter(pk__in=DEMO_IDS).exists()
     call_command("seed_demo_tenants", **expected, apply=True)
-    revisions = dict(Tenant.objects.values_list("pk", "revision"))
+    revisions = dict(Tenant.objects.filter(pk__in=DEMO_IDS).values_list("pk", "revision"))
     assert set(revisions) == set(DEMO_IDS)
     assert OwnerIdentity.objects.get(user__email=DEMO_OWNER).status == OwnerIdentity.Status.APPROVED
     assert not NotificationDelivery.objects.exists()
     call_command("seed_demo_tenants", **expected, apply=True)
-    assert dict(Tenant.objects.values_list("pk", "revision")) == revisions
+    assert dict(Tenant.objects.filter(pk__in=DEMO_IDS).values_list("pk", "revision")) == revisions
     with CaptureQueriesContext(connection) as queries:
         response = Client().get("/fa/")
     assert response.content.count(b"<article") == 6
@@ -102,8 +102,10 @@ def test_guarded_demo_and_its_public_projections(settings, monkeypatch):
     assert customer.get(detail).status_code == 404
     settings.PRODUCTION = False
     call_command("seed_demo_tenants", **expected, cleanup=True, dry_run=True)
-    assert Tenant.objects.count() == 6
+    assert Tenant.objects.filter(pk__in=DEMO_IDS).count() == 6
     call_command("seed_demo_tenants", **expected, cleanup=True, apply=True)
-    assert not Tenant.objects.exists()
+    assert Tenant.objects.filter(pk__in=DEMO_IDS, status="ARCHIVED").count() == 6
+    assert not customer.get(directory).json()["results"]
+    call_command("seed_demo_tenants", **expected, cleanup=True, apply=True)
     assert City.objects.count() == 6
     assert User.objects.filter(pk=reviewer.pk).exists()

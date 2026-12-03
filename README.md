@@ -231,10 +231,12 @@ and [owner-details operations](docs/engineering/owner-identity.md).
 
 The [Bookings API](docs/api/bookings.md) adds preview holds, appointment history,
 and bilateral appointment changes. Live reservation admission remains gated
-until verified Payments can complete checkout.
+until the verified Payments deployment is explicitly enabled.
 
 Wallets provides the PostgreSQL ledger, tenant financial eligibility,
 compensation settlement foundation and masked payout review. See
 [Wallets architecture](docs/architecture/wallets.md) and
-[Wallet operations](docs/engineering/wallet-operations.md). Live funding and
-checkout remain future Payments work.
+[Wallet operations](docs/engineering/wallet-operations.md).
+
+Payments supports verified wallet funding and Booking payment application. Production
+activation requires separate approval. See [Payment operations](docs/engineering/payment-operations.md).

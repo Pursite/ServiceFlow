@@ -119,3 +119,5 @@ financial replay or payment gateway.
 
 See the [Wallets API](../api/wallets.md), [operations runbook](../engineering/wallet-operations.md),
 and [ADR 0019](../adr/0019-wallets-financial-ledger.md).
+
+See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.

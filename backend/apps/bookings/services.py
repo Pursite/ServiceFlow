@@ -19,6 +19,7 @@ from apps.wallets.eligibility import require_new_booking
 from . import calendar, events, occupancy
 from .models import (
     MIN_TOTAL,
+    AdmissionMode,
     Booking,
     BookingChangeRequest,
     BookingItem,
@@ -29,7 +30,7 @@ from .models import (
 )
 
 User = get_user_model()
-HOLD_LIFETIME = timedelta(minutes=10)
+HOLD_LIFETIME = timedelta(minutes=12)
 REQUEST_LIFETIME = timedelta(hours=24)
 
 
@@ -41,6 +42,16 @@ def now_db():
 
 def preview_enabled():
     return getattr(settings, "BOOKINGS_PREVIEW_HOLDS", False) and not settings.PRODUCTION
+
+
+def checkout_enabled():
+    from apps.payments.configuration import checkout_enabled as enabled
+
+    return enabled()
+
+
+def hold_creation_enabled():
+    return preview_enabled() or checkout_enabled()
 
 
 def _owner(tenant_id):
@@ -228,7 +239,7 @@ def create_hold(request, tenant_id, profile_id, data, key, *, locale):
             booking = Booking.objects.select_for_update().get(pk=response.booking_id)
             expire_hold(booking, now_db())
             return booking, True
-        if not preview_enabled():
+        if not hold_creation_enabled():
             fail("booking_hold_unavailable", 503)
         if not scope.customer.is_profile_complete:
             fail("booking_profile_required")
@@ -289,6 +300,7 @@ def _admit(scope, offerings, rows, data, key, command, locale, correlation):
         starts_at=start,
         ends_at=start + bundle.duration,
         hold_expires_at=expiry,
+        admission_mode=AdmissionMode.CHECKOUT if checkout_enabled() else AdmissionMode.PREVIEW,
         preparation_minutes=bundle.preparation // engine.MINUTE,
         duration_minutes=bundle.duration // engine.MINUTE,
         trailing_minutes=bundle.trailing // engine.MINUTE,
@@ -578,7 +590,7 @@ def _apply(scope, booking, pending, change, action, data, key, command, locale, 
         if kind in ("change_rejected", "change_withdrawn"):
             booking.revision += 1
             booking.save(update_fields=["revision"])
-    return events.emit(
+    event = events.emit(
         booking,
         kind,
         now,
@@ -592,3 +604,15 @@ def _apply(scope, booking, pending, change, action, data, key, command, locale, 
         recipients=recipients,
         actor_locale=locale,
     )
+
+    if booking.admission_mode == AdmissionMode.CHECKOUT and kind in {
+        "rescheduled",
+        "customer_cancelled",
+        "provider_cancelled",
+        "recovery_cancelled",
+        "mutually_cancelled",
+    }:
+        from apps.wallets.services import apply_booking_event
+
+        apply_booking_event(event.pk)
+    return event

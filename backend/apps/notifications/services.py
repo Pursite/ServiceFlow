@@ -11,6 +11,7 @@ from .contracts import (
     BOOKING_TEMPLATE,
     FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
+    PAYMENT_TEMPLATE,
     BookingMessageContext,
     DeliveryKeyUnavailable,
     EmailTemplate,
@@ -149,7 +150,7 @@ def enqueue_notification(
     ):
         raise ValueError("Booking delivery requires its typed context, guard and dedupe key.")
     financial = isinstance(context, FinancialNoticeContext)
-    if financial != (template == FINANCIAL_TEMPLATE) or (
+    if financial != (template in (FINANCIAL_TEMPLATE, PAYMENT_TEMPLATE)) or (
         financial and (channel != Channel.EMAIL or guard_ref is None or dedupe_key is None)
     ):
         raise ValueError("Financial notices require a typed email, guard and dedupe key.")

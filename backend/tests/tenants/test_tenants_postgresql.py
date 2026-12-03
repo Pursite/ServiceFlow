@@ -667,6 +667,7 @@ def test_invitation_and_image_relationships_enforce_tenant_and_recipient_scope()
 
     tenant = Tenant.objects.create(name="Scope test")
     outside = Tenant.objects.create(name="Outside scope")
+    Membership.objects.create(tenant=outside, user=account(), role=Role.OWNER)
     inviter = Membership.objects.create(tenant=tenant, user=account(), role=Role.OWNER)
     foreign = Membership.objects.create(tenant=outside, user=account(), role=Role.EMPLOYEE)
     recipient = Membership.objects.create(tenant=tenant, user=account(), role=Role.EMPLOYEE)

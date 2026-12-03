@@ -16,6 +16,7 @@ from .contracts import (
     BOOKING_TEMPLATE,
     FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
+    PAYMENT_TEMPLATE,
     DeliveryGuardRequest,
     DeliveryKeyUnavailable,
     DeliveryOutcome,
@@ -300,6 +301,7 @@ def process_delivery(
     check_invitation=None,
     check_booking=None,
     check_financial=None,
+    check_payment=None,
 ):
     if transaction.get_connection().in_atomic_block:
         raise RuntimeError("Delivery must run outside a PostgreSQL transaction.")
@@ -330,7 +332,7 @@ def process_delivery(
 
     invitation = row.template in INVITATION_TEMPLATES
     booking = row.template == BOOKING_TEMPLATE
-    financial = row.template == FINANCIAL_TEMPLATE
+    financial = row.template in (FINANCIAL_TEMPLATE, PAYMENT_TEMPLATE)
     if row.guard_ref is not None and not (invitation or booking or financial):
         decision = check_guard(
             DeliveryGuardRequest(
@@ -349,9 +351,11 @@ def process_delivery(
             return
 
     if invitation or booking or financial:
-        domain_guard = {BOOKING_TEMPLATE: check_booking, FINANCIAL_TEMPLATE: check_financial}.get(
-            row.template, check_invitation
-        )
+        domain_guard = {
+            BOOKING_TEMPLATE: check_booking,
+            FINANCIAL_TEMPLATE: check_financial,
+            PAYMENT_TEMPLATE: check_payment,
+        }.get(row.template, check_invitation)
         if domain_guard is None or row.guard_ref is None:
             _resolve_claim(row, code="guard_unavailable", alert=True)
             return

@@ -50,6 +50,7 @@ OWNER = (Role.OWNER,)
 OPERATORS = (Role.OWNER, Role.MANAGER)
 ALL_ROLES = tuple(Role.values)
 AUDIT_FIELDS = {
+    "demo_archived": {"manifest", "revision", "offering_revision"},
     "geographic_publication_withdrawn": ("release",),
     "service_offering_created": ("service_id", "provider_id", "kind", "price_tomans", "price_unit"),
     "service_offering_updated": ("service_id", "provider_id", "fields", "changes"),
@@ -671,7 +672,7 @@ def remove_membership(tenant, member, target, profile):
 def change_role(tenant, member, target, role):
     if member.role != Role.OWNER:
         fail("forbidden", 403)
-    if target.role == Role.OWNER:
+    if Role.OWNER in (target.role, role):
         fail("final_owner_protected")
     if target.status != MemberStatus.ACTIVE:
         fail("invalid_transition")

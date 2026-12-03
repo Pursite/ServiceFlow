@@ -234,12 +234,19 @@ class AvailabilityInput(DateRange):
         return data
 
 
+class AvailabilitySlot(s.Serializer):
+    starts_at = s.DateTimeField(default_timezone=UTC)
+    state = s.ChoiceField(choices=("AVAILABLE", "HELD", "BOOKED", "UNAVAILABLE"))
+
+
 class AvailabilityOutput(s.Serializer):
     timezone = s.CharField()
     hold_creation_enabled = s.BooleanField()
+    checkout_enabled = s.BooleanField()
     evaluated_at = s.DateTimeField(default_timezone=UTC)
     customer_duration_minutes = s.IntegerField()
     starts_at = s.ListField(child=s.DateTimeField(default_timezone=UTC))
+    slots = AvailabilitySlot(many=True)
 
 
 def parsed_date(value):

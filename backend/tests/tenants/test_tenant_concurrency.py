@@ -7,6 +7,7 @@ import pytest
 from apps.accounts.models import User
 from apps.accounts.security.redemption import lock_phone_ownership
 from apps.catalog.models import BusinessCategory
+from apps.locations.models import Region
 from apps.tenants.models import (
     BusinessLocation,
     Invitation,
@@ -35,7 +36,9 @@ def test_acceptance_serializes_with_other_terminal_actions(
     settings, django_db_setup, django_db_blocker, competing_action
 ):
     settings.PHONE_OWNERSHIP_HMAC_KEY = b"T" * 32
-    phone = "+989120000177"
+    phone = {"accept": "+989120008171", "revoke": "+989120008172", "withdraw": "+989120008173"}[
+        competing_action
+    ]
     barrier = Barrier(2, timeout=8)
     with django_db_blocker.unblock():
         assert connection.settings_dict["NAME"] == "serviceflow_test"
@@ -129,9 +132,12 @@ def test_acceptance_serializes_with_other_terminal_actions(
                 TenantLegalDetails.objects.filter(tenant=tenant).delete()
                 city.delete()
                 region.delete()
-                country.delete()
+                if not Region.objects.filter(country=country).exists():
+                    country.delete()
                 StaffProfile.objects.filter(membership__tenant=tenant).delete()
-                Membership.objects.filter(tenant=tenant).delete()
-                Tenant.objects.filter(pk=tenant.pk).delete()
-                BusinessCategory.objects.filter(pk=category.pk).delete()
-                User.objects.filter(pk__in=[owner.pk, recipient.pk]).delete()
+                Membership.objects.filter(tenant=tenant).exclude(role=Role.OWNER).delete()
+                User.objects.filter(pk=recipient.pk).delete()
+                Tenant.objects.filter(pk=tenant.pk).update(
+                    status=TenantStatus.ARCHIVED, category=None, registration_completed_at=None
+                )
+                category.delete()

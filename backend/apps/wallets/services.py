@@ -87,3 +87,8 @@ def settle(request, tenant_id, obligation_id, revision, request_key):
         revision,
         request.correlation_id,
     )
+
+
+def return_booking_payment(reference: UUID):
+    """Credit a verified Booking payment with a definitive reconciliation disposition."""
+    return _apply("SELECT public.wallets_return_booking_payment(%s)", reference)

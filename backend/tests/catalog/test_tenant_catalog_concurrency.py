@@ -3,9 +3,8 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from apps.accounts.models import User
 from apps.catalog.models import Service, ServiceTemplate, StaffService
-from apps.tenants.models import Membership, Role, StaffProfile, Tenant, TenantAuditEvent
+from apps.tenants.models import Membership, Role, Tenant, TenantAuditEvent
 from django.contrib.sessions.models import Session
 from django.db import connection, connections, transaction
 from test_tenant_catalog_postgresql import add_offering, provision
@@ -35,12 +34,9 @@ def committed_workspace(django_db_setup, django_db_blocker):
                 StaffService.objects.filter(tenant=tenant).delete()
                 Service.objects.filter(tenant=tenant).delete()
                 TenantAuditEvent.objects.filter(tenant=tenant).delete()
-                StaffProfile.objects.filter(membership__tenant=tenant).delete()
-                Membership.objects.filter(tenant=tenant).delete()
-                tenant.delete()
+                # Established ownership survives until disposal of this isolated database.
                 template.delete()
                 Session.objects.filter(pk__in=sessions).delete()
-                User.objects.filter(pk__in=[person.pk for person in people]).delete()
 
 
 def race(*work):

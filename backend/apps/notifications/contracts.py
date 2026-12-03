@@ -136,9 +136,12 @@ class BookingMessageContext:
 
 
 FINANCIAL_TEMPLATE = "wallet_activity"
+PAYMENT_TEMPLATE = "payment_activity"
 
 
 class FinancialNoticePurpose(StrEnum):
+    TOP_UP = "TOP_UP"
+    BOOKING_RETURN = "BOOKING_RETURN"
     REFUND = "REFUND"
     CUSTOMER_ASSESSMENT = "CUSTOMER_ASSESSMENT"
     OWNER_ASSESSMENT = "OWNER_ASSESSMENT"

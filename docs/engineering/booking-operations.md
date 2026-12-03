@@ -1,7 +1,7 @@
 # Booking operations
 
 Bookings owns preview holds, occupancy, bilateral changes, and appointment
-history. Scheduling answers advisory availability. Payments and settlement
+history. Scheduling answers advisory availability. Bank settlement
 require a separately approved integration. Production rejects preview holds
 in both configuration and the Booking command.
 
@@ -16,7 +16,7 @@ responsibilities.
 Set `BOOKINGS_PREVIEW_HOLDS=true` only in development or an isolated test
 environment. A preview uses a full verified public account with a completed
 profile. It creates a hold, never charges money, and offers a release action.
-The hold lasts at most ten minutes and can end earlier at provider preparation.
+The hold lasts at most twelve minutes and can end earlier at provider preparation.
 Use test-only verified receipt fixtures for confirmed appointment testing.
 
 ## Migration and database roles
@@ -92,9 +92,10 @@ dedupe and submission semantics, and staging verification. See
 The internal receipt seam requires a verified matching booking, TOMAN amount,
 accepted total, and deposit policy. Unsafe or late receipts create at most one
 durable reconciliation result per reference without restoring occupancy.
-Booking cancellation events record obligations for processing by Wallets once
-the trusted Payments integration is available. Wallets defines internal
-reservation, refund, compensation, and settlement posting. Live Booking
-endpoints do not execute financial posting. Overdue compensation affects new
+Payments-backed cancellation and rescheduling events apply their associated
+Wallets operations atomically. Production admission remains gated until
+explicit deployment approval. Overdue compensation affects new
 booking admission only. Existing appointments remain serviceable and elapsing
 time produces no attendance result. See [Wallet operations](wallet-operations.md).
+
+See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.
