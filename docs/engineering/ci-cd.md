@@ -135,3 +135,7 @@ Backend CI compiles the Persian catalog with GNU gettext. The static job checks
 the source inventory, placeholders, and generated frontend API message
 registry. The frontend job checks locale keys and interpolation before
 building the SPA and packaging font assets.
+
+The PostgreSQL job runs committed Wallets races and restricted runtime-role
+checks on its own disposable `serviceflow_test_wallets` target. See the
+[Wallet operations runbook](wallet-operations.md).

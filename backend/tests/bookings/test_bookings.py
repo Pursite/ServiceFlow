@@ -684,8 +684,12 @@ def test_history_is_append_only_and_a_revision_requires_its_event(setup_booking,
         with pytest.raises(IntegrityError), transaction.atomic():
             mutation()
             flush_constraints()
-    with pytest.raises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
-        cursor.execute("TRUNCATE bookings_bookingnoticeintent, bookings_bookingevent")
+    with (
+        pytest.raises(IntegrityError, match="Booking history is protected"),
+        transaction.atomic(),
+        connection.cursor() as cursor,
+    ):
+        cursor.execute("TRUNCATE bookings_bookingnoticeintent, bookings_bookingevent CASCADE")
 
     assert row.events.count() == 2
     row.refresh_from_db()

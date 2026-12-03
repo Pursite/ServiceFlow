@@ -127,3 +127,9 @@ The response uses the standard 25-item cursor envelope and returns only
 `cover_width`, `cover_height`, and `is_demo`. The endpoint uses the same
 publication rules as public business detail and replies with `no-store`.
 The cover URL may be null. Actual media requests recheck publication.
+
+## Wallet and payout account
+
+See the [Wallets API](wallets.md) for private owner balance, settlement and
+masked payout routes. Public tenant detail remains independent of the financial
+restriction on new reservations.

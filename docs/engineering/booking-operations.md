@@ -92,9 +92,9 @@ dedupe and submission semantics, and staging verification. See
 The internal receipt seam requires a verified matching booking, TOMAN amount,
 accepted total, and deposit policy. Unsafe or late receipts create at most one
 durable reconciliation result per reference without restoring occupancy.
-Booking cancellation events record obligations for later processing. Wallet
-credits, allocation, refunds, settlement, compensation funding, and
-rescheduling deposit policy require future Payments design. Elapsed bookings
-remain in history without an attendance or fulfillment result.
-
-Resolve queued SMS through its recorded provider profile. See the [provider switching guide](notification-provider-adapters.md) for retained routes and legacy pins. A default provider change does not replace an existing delivery.
+Booking cancellation events record obligations for processing by Wallets once
+the trusted Payments integration is available. Wallets defines internal
+reservation, refund, compensation, and settlement posting. Live Booking
+endpoints do not execute financial posting. Overdue compensation affects new
+booking admission only. Existing appointments remain serviceable and elapsing
+time produces no attendance result. See [Wallet operations](wallet-operations.md).

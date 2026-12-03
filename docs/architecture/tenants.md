@@ -136,3 +136,12 @@ scope. Catalog retirement and profile classification edits withdraw affected
 publications through an audited revision. Restoring a specialty does not
 restore an approval. Production medical launch requires a separate credential,
 facility, tariff, and privacy review. [ADR 0015](../adr/0015-iran-market-and-medical-appointments.md)
+
+## Wallet and payout ownership
+
+A business wallet belongs to the Tenant. Only its current owner can read
+financial history or settle compensation. Tenants owns the encrypted payout
+account and permissioned manual review. Approval remains effective only for the
+submitted Sheba, authorized owner, and current approved owner identity.
+Financial restriction and existing publication state are independent. See
+[Wallets architecture](wallets.md).

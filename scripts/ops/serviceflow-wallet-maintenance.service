@@ -1,0 +1,18 @@
+[Unit]
+Description=ServiceFlow Wallet maintenance and notification relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=serviceflow
+Group=serviceflow
+WorkingDirectory=/opt/serviceflow/current
+EnvironmentFile=/etc/serviceflow/application.env
+ExecStart=/opt/serviceflow/current/.venv/bin/python backend/manage.py maintain_wallets --limit 100
+TimeoutStartSec=45s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

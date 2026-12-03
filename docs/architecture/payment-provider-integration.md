@@ -54,3 +54,13 @@ a released or expired booking.
 
 The implementation of payment models, callbacks, checkout, wallet, and
 settlement requires a separately approved Payments phase.
+
+## Wallet posting boundary
+
+Wallets supplies typed evidence consumption, posting, reservation, and
+reconciliation services. Payments must verify external receipts before
+providing evidence and orchestrate safe confirmation and its journal together.
+Check tenant financial eligibility under the Booking tenant lock. A verified
+receipt that cannot confirm remains a reconciliation case. Do not retry
+with a new gateway or create synthetic funds in production. See
+[Wallets architecture](wallets.md).

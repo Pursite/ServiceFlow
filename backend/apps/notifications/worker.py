@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from .contracts import (
     BOOKING_TEMPLATE,
+    FINANCIAL_TEMPLATE,
     INVITATION_TEMPLATES,
     DeliveryGuardRequest,
     DeliveryKeyUnavailable,
@@ -298,6 +299,7 @@ def process_delivery(
     resolve_provider=None,
     check_invitation=None,
     check_booking=None,
+    check_financial=None,
 ):
     if transaction.get_connection().in_atomic_block:
         raise RuntimeError("Delivery must run outside a PostgreSQL transaction.")
@@ -328,7 +330,8 @@ def process_delivery(
 
     invitation = row.template in INVITATION_TEMPLATES
     booking = row.template == BOOKING_TEMPLATE
-    if row.guard_ref is not None and not (invitation or booking):
+    financial = row.template == FINANCIAL_TEMPLATE
+    if row.guard_ref is not None and not (invitation or booking or financial):
         decision = check_guard(
             DeliveryGuardRequest(
                 delivery_id=row.id,
@@ -345,8 +348,10 @@ def process_delivery(
             _resolve_claim(row, code="guard_unavailable")
             return
 
-    if invitation or booking:
-        domain_guard = check_booking if booking else check_invitation
+    if invitation or booking or financial:
+        domain_guard = {BOOKING_TEMPLATE: check_booking, FINANCIAL_TEMPLATE: check_financial}.get(
+            row.template, check_invitation
+        )
         if domain_guard is None or row.guard_ref is None:
             _resolve_claim(row, code="guard_unavailable", alert=True)
             return

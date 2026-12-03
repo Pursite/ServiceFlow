@@ -1,3 +1,4 @@
+import { PersonalWallet } from '../features/wallets/Wallet'
 import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
 import { Appointments } from '../features/bookings/Appointments'
 import { tr } from '../i18n'
@@ -79,6 +80,7 @@ export function AppRouter() {
           </Route>
         </Route>
         <Route element={<PageTitle title={tr('tenants:your_businesses')} />}>
+          <Route path="/app/wallet" element={<ProtectedRoute><PersonalWallet /></ProtectedRoute>} />
           <Route path="/app/appointments/:bookingId?" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
           <Route path="/app/businesses" element={<ProtectedRoute><BusinessList /></ProtectedRoute>} />
         </Route>

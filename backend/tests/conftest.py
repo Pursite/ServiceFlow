@@ -150,6 +150,7 @@ def pytest_collection_modifyitems(items):
     """Classify database tests from their fixture requirements before lane deselection."""
     dedicated_fixtures = {
         "committed_bookings": pytest.mark.bookings_db,
+        "committed_wallets": pytest.mark.wallets_db,
         "disposable_security_sql": pytest.mark.security_db,
         "notifications_commit_db": pytest.mark.notifications_db,
     }

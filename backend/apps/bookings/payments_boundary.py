@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 
 from apps.accounts.services.authentication import public_user
 from apps.tenants.services import fail
+from apps.wallets.eligibility import is_restricted
 
 from . import calendar, events, services
 from .models import BookingEvent, State
@@ -60,7 +61,12 @@ def _process(booking_id, reference):
         ) and public_user(scope.customer)
         now = services.now_db()
         services.expire_hold(booking, now)
-        if booking.state != State.HELD or not safe or now >= services.prep_start(booking):
+        if (
+            booking.state != State.HELD
+            or not safe
+            or now >= services.prep_start(booking)
+            or is_restricted(scope.tenant.pk, now=now)
+        ):
             return events.emit(
                 booking, "confirmation_reconciliation_required", now, receipt=receipt
             )

@@ -9,6 +9,7 @@ fi
 case "${1:-}" in
   postgresql) database=serviceflow_test ;;
   bookings) database=serviceflow_test_bookings ;;
+  wallets) database=serviceflow_test_wallets ;;
   security) database=serviceflow_test_security ;;
   notifications) database=serviceflow_test_notifications ;;
   *) echo "Expected a PostgreSQL test lane." >&2; exit 2 ;;
@@ -90,6 +91,17 @@ executor.loader.check_consistent_history(connection)
 if executor.migration_plan(executor.loader.graph.leaf_nodes()):
     raise SystemExit("CI test schema did not reach all migration leaves.")
 PY
+
+if [[ "$database" == serviceflow_test_wallets ]]; then
+  PGPASSWORD="$admin_password" docker exec -i --env PGPASSWORD "$container" \
+    psql -X -q -h 127.0.0.1 -U ci_admin -d "$database" -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE serviceflow_wallet_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT serviceflow_wallet_runtime TO serviceflow_test_wallets;
+SQL
+  PGPASSWORD="$test_password" docker exec -i --env PGPASSWORD "$container" \
+    psql -X -q -h 127.0.0.1 -U "$database" -d "$database" -v ON_ERROR_STOP=1 \
+    < scripts/ci/wallet-runtime-grants.sql
+fi
 
 {
   printf '%s\n' "CI_POSTGRES_CONTAINER=$container" "TEST_DB_NAME=$database" "TEST_DB_USER=$database"

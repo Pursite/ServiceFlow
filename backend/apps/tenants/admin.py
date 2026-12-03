@@ -5,15 +5,17 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
+from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from apps.accounts.services.owner_identity import reviewer_allowed
 from apps.catalog.text import localized_name
 from apps.common.api_messages import api_message
 
-from . import media, services
+from . import media, payout, services
 from .models import (
     BusinessImage,
     BusinessLocation,
@@ -22,6 +24,7 @@ from .models import (
     StaffProfile,
     Tenant,
     TenantAuditEvent,
+    TenantPayoutAccount,
     TenantStatus,
 )
 
@@ -198,3 +201,55 @@ class ImageAdmin(InspectionAdmin):
 
 for model in (BusinessLocation, Membership, StaffProfile, TenantAuditEvent):
     admin.site.register(model, InspectionAdmin)
+
+
+@admin.register(TenantPayoutAccount)
+class TenantPayoutAdmin(InspectionAdmin):
+    list_display = ("tenant_id", "status", "submitted_at")
+    list_display_links = ("tenant_id",)
+    list_filter = ("status",)
+    actions = None
+
+    def has_view_permission(self, request, obj=None):
+        return payout.reviewer_allowed(request.user)
+
+    def history_view(self, request, object_id, extra_context=None):
+        raise PermissionDenied
+
+    @method_decorator(require_http_methods(["GET", "POST"]))
+    @method_decorator(sensitive_post_parameters("evidence_sheba"))
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        row = get_object_or_404(TenantPayoutAccount.objects.select_related("tenant"), pk=object_id)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Review tenant payout account"),
+            "revision": row.revision,
+        }
+        status = 200
+        try:
+            if request.method == "POST":
+                revision = request.POST.get("revision", "")
+                if not revision.isascii() or not revision.isdecimal() or len(revision) > 19:
+                    services.fail("validation_error", 400)
+                payout.review(
+                    request.user,
+                    row.pk,
+                    int(revision),
+                    request.POST.get("decision", ""),
+                    request.POST.get("reason", ""),
+                    request.POST.get("evidence_sheba", ""),
+                )
+                return redirect("admin:tenants_tenantpayoutaccount_change", object_id)
+            context["payout"] = payout.projection(row.tenant, row)
+        except services.TenantError as error:
+            status = error.status
+            context["error"] = api_message(error.code)
+        return TemplateResponse(
+            request,
+            "admin/tenants/payout_review.html",
+            context,
+            status=status,
+            headers={"Cache-Control": "no-store"},
+        )
