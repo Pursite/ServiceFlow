@@ -894,3 +894,72 @@ msgstr "تلاش دیگری برای پرداخت همچنان در جریان �
 
 msgid "There is not enough time to start online payment for this reservation."
 msgstr "برای آغاز پرداخت آنلاین این رزرو زمان کافی باقی نمانده است."
+
+msgid "Technical issues"
+msgstr "مشکلات فنی"
+
+msgid "Payment issues"
+msgstr "مشکلات مربوط به پرداخت"
+
+msgid "Business-related issues"
+msgstr "مشکلات مربوط به کسب‌وکار"
+
+msgid "Others"
+msgstr "سایر موارد"
+
+msgid "Open"
+msgstr "باز"
+
+msgid "In review"
+msgstr "در حال بررسی"
+
+msgid "Closed"
+msgstr "بسته‌شده"
+
+msgid "Support tickets are temporarily unavailable."
+msgstr "درخواست‌های پشتیبانی موقتاً در دسترس نیستند."
+
+msgid "The ticket image is temporarily unavailable."
+msgstr "تصویر درخواست موقتاً در دسترس نیست."
+
+msgid "Send valid ticket form data."
+msgstr "اطلاعات فرم درخواست را به‌درستی ارسال کنید."
+
+msgid "Send the ticket using multipart form data."
+msgstr "درخواست را به‌شکل دادهٔ فرم چندبخشی ارسال کنید."
+
+msgid "The ticket status has changed. Refresh and try again."
+msgstr "وضعیت درخواست تغییر کرده است. صفحه را تازه‌سازی کنید و دوباره تلاش کنید."
+
+msgid "Enter at least 10 meaningful characters and no more than 3,000 characters."
+msgstr "دست‌کم ۱۰ نویسهٔ معنادار و حداکثر ۳٬۰۰۰ نویسه وارد کنید."
+
+msgid "Remove unsupported characters from the description."
+msgstr "نویسه‌های پشتیبانی‌نشده را از شرح درخواست حذف کنید."
+
+msgid "Support ticket"
+msgstr "درخواست پشتیبانی"
+
+msgid "Ticket status"
+msgstr "وضعیت درخواست"
+
+msgid "Submitted description"
+msgstr "شرح ارسالی"
+
+msgid "View ticket image"
+msgstr "مشاهدهٔ تصویر درخواست"
+
+msgid "Ticket history"
+msgstr "تاریخچهٔ درخواست"
+
+msgid "Start review"
+msgstr "آغاز بررسی"
+
+msgid "Close ticket"
+msgstr "بستن درخواست"
+
+msgid "Search by exact ticket ID."
+msgstr "با شناسهٔ دقیق درخواست جست‌وجو کنید."
+
+msgid "Ticket status updated."
+msgstr "وضعیت درخواست به‌روز شد."

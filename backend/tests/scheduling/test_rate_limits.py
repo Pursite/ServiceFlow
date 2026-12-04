@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
+from apps.accounts.security import request_budgets
 from apps.accounts.security.repository import SecurityUnavailable
 from apps.scheduling import rate_limits
 from apps.tenants.services import TenantError
@@ -33,7 +34,7 @@ def test_shared_redis_acl_enforces_independent_atomic_budgets(
         return True
 
     with isolated_redis("security") as repository:
-        monkeypatch.setattr(rate_limits, "redis_client", lambda endpoint: repository.client)
+        monkeypatch.setattr(request_budgets, "redis_client", lambda endpoint: repository.client)
         with ThreadPoolExecutor(max_workers=8) as executor:
             assert sum(executor.map(admit, range(40))) == 30
         rate_limits.require_budget(request, "mutation")

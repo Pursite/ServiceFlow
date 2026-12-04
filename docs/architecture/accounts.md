@@ -324,3 +324,5 @@ and notification payloads should be excluded from request and error collection.
 Account SMS accepts supported Iranian mobile input and stores E.164. The
 request and final delivery guard enforce the same market rule. Email/password
 and verified email recovery keep their existing contracts.
+
+Tickets uses the full public session for submission and personal access. Platform review uses the existing Django Admin staff login and explicit Tickets permissions. Tenant roles do not grant support access. See the [Tickets authorization boundary](tickets.md).

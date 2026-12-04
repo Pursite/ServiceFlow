@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+  {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+  <dl>
+    <dt>{% translate "Category" %}</dt><dd>{{ ticket.get_category_display }}</dd>
+    <dt>{% translate "Ticket status" %}</dt><dd>{{ ticket.get_status_display }}</dd>
+    <dt>{% translate "Submitted at" %}</dt><dd>{{ ticket.created_at }}</dd>
+  </dl>
+  <h2>{% translate "Submitted description" %}</h2>
+  <p dir="auto">{{ ticket.description|linebreaksbr }}</p>
+  {% if show_image %}
+    <p><a href="{% url 'admin:tickets_ticket_attachment' ticket.pk %}">{% translate "View ticket image" %}</a></p>
+  {% endif %}
+  <h2>{% translate "Ticket history" %}</h2>
+  <ul>
+    {% for event in events %}
+      <li>{{ event.get_status_display }} · {{ event.occurred_at }}{% if event.revision > 1 %} · <bdi>{{ event.actor_id }}</bdi>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if actions %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="revision" value="{{ ticket.revision }}">
+      {% for action, label in actions %}
+        <button type="submit" name="action" value="{{ action }}">{{ label }}</button>
+      {% endfor %}
+    </form>
+  {% endif %}
+{% endblock %}

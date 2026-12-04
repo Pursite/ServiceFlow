@@ -10,6 +10,7 @@ case "${1:-}" in
   postgresql) database=serviceflow_test ;;
   bookings) database=serviceflow_test_bookings ;;
   payments) database=serviceflow_test_payments ;;
+  tickets) database=serviceflow_test_tickets ;;
   wallets) database=serviceflow_test_wallets ;;
   security) database=serviceflow_test_security ;;
   notifications) database=serviceflow_test_notifications ;;
@@ -92,6 +93,17 @@ executor.loader.check_consistent_history(connection)
 if executor.migration_plan(executor.loader.graph.leaf_nodes()):
     raise SystemExit("CI test schema did not reach all migration leaves.")
 PY
+
+if [[ "$database" == serviceflow_test_tickets ]]; then
+  PGPASSWORD="$admin_password" docker exec -i --env PGPASSWORD "$container" \
+    psql -X -q -h 127.0.0.1 -U ci_admin -d "$database" -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE serviceflow_ticket_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT serviceflow_ticket_runtime TO serviceflow_test_tickets;
+SQL
+  PGPASSWORD="$test_password" docker exec -i --env PGPASSWORD "$container" \
+    psql -X -q -h 127.0.0.1 -U "$database" -d "$database" -v ON_ERROR_STOP=1 \
+    < scripts/ci/ticket-runtime-grants.sql
+fi
 
 if [[ "$database" == serviceflow_test_wallets ]]; then
   PGPASSWORD="$admin_password" docker exec -i --env PGPASSWORD "$container" \

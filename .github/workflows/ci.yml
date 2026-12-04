@@ -124,6 +124,16 @@ jobs:
         id: payment-tests
         if: matrix.lane == 'postgresql'
         run: python scripts/ci/run-tests.py payments
+      - name: Provision isolated committed Ticket tests
+        id: ticket-database
+        if: matrix.lane == 'postgresql'
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: bash scripts/ci/provision-postgres.sh tickets
+      - name: Run committed Ticket tests
+        id: ticket-tests
+        if: matrix.lane == 'postgresql'
+        run: python scripts/ci/run-tests.py tickets
       - name: Report infrastructure-blocked lane
         if: failure()
         env:
@@ -131,6 +141,8 @@ jobs:
           BOOKING_TEST_RESULT: ${{ steps.booking-tests.outcome }}
           WALLET_DATABASE_RESULT: ${{ steps.wallet-database.outcome }}
           WALLET_TEST_RESULT: ${{ steps.wallet-tests.outcome }}
+          TICKET_DATABASE_RESULT: ${{ steps.ticket-database.outcome }}
+          TICKET_TEST_RESULT: ${{ steps.ticket-tests.outcome }}
           PAYMENT_DATABASE_RESULT: ${{ steps.payment-database.outcome }}
           PAYMENT_TEST_RESULT: ${{ steps.payment-tests.outcome }}
         run: |
@@ -148,6 +160,10 @@ jobs:
           elif [[ ! -s "$RUNNER_TEMP/serviceflow-test-counts-payments.json" &&
                   ( "$PAYMENT_DATABASE_RESULT" == failure || "$PAYMENT_TEST_RESULT" == failure ) ]]; then
             printf '### payments\nInfrastructure or setup failure before a test report. Required lane blocked.\n' \
+              >> "$GITHUB_STEP_SUMMARY"
+          elif [[ ! -s "$RUNNER_TEMP/serviceflow-test-counts-tickets.json" &&
+                  ( "$TICKET_DATABASE_RESULT" == failure || "$TICKET_TEST_RESULT" == failure ) ]]; then
+            printf '### tickets\nInfrastructure or setup failure before a test report. Required lane blocked.\n' \
               >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Remove the job-owned PostgreSQL containers

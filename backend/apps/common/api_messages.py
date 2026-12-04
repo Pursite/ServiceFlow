@@ -3,6 +3,11 @@
 from django.utils.translation import gettext_lazy as _
 
 MESSAGES = {
+    "tickets_unavailable": _("Support tickets are temporarily unavailable."),
+    "ticket_media_unavailable": _("The ticket image is temporarily unavailable."),
+    "ticket_invalid_multipart": _("Send valid ticket form data."),
+    "ticket_multipart_required": _("Send the ticket using multipart form data."),
+    "ticket_stale_revision": _("The ticket status has changed. Refresh and try again."),
     "payment_unavailable": _("Payment is temporarily unavailable."),
     "payment_in_progress": _("Another payment attempt is still in progress."),
     "checkout_window_unavailable": _(
@@ -147,6 +152,13 @@ MESSAGES = {
 }
 
 FIELD_MESSAGES = {
+    "description.min_length": _(
+        "Enter at least 10 meaningful characters and no more than 3,000 characters."
+    ),
+    "description.max_length": _(
+        "Enter at least 10 meaningful characters and no more than 3,000 characters."
+    ),
+    "description.invalid": _("Remove unsupported characters from the description."),
     "booking_query_range": _("Choose an appointment date range of up to 90 days."),
     "invalid_schedule_time": _("Enter a time in HH:mm format."),
     "invalid_schedule_interval": _("The end must be after the start."),

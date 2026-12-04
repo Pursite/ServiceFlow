@@ -1,0 +1,165 @@
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import models
+from django.db.models.functions import Length
+from django.utils.translation import gettext_lazy as _
+
+from .policy import MAX_DESCRIPTION, MAX_IMAGE_BYTES, MIN_DESCRIPTION
+
+
+class Category(models.TextChoices):
+    TECHNICAL = "TECHNICAL", _("Technical issues")
+    PAYMENT = "PAYMENT", _("Payment issues")
+    TENANT = "TENANT", _("Business-related issues")
+    OTHER = "OTHER", _("Others")
+
+
+class Status(models.TextChoices):
+    OPEN = "OPEN", _("Open")
+    IN_REVIEW = "IN_REVIEW", _("In review")
+    CLOSED = "CLOSED", _("Closed")
+
+
+class Ticket(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    category = models.CharField(max_length=9, choices=Category)
+    description = models.TextField()
+    status = models.CharField(max_length=9, choices=Status, default=Status.OPEN)
+    revision = models.PositiveSmallIntegerField(default=1)
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+    submission_key = models.UUIDField()
+    fingerprint = models.CharField(max_length=64, editable=False)
+    fingerprint_key_id = models.CharField(max_length=32, editable=False)
+    fingerprint_version = models.PositiveSmallIntegerField(default=1, editable=False)
+    has_attachment = models.BooleanField(default=False)
+
+    class Meta:
+        default_permissions = ("view",)
+        permissions = [
+            ("view_ticket_attachment", "Can view support ticket attachments"),
+            ("review_ticket", "Can start support ticket review"),
+            ("close_ticket", "Can close support tickets"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["submitted_by", "-created_at", "-id"], name="tickets_owner_page_idx"
+            ),
+            models.Index(fields=["status", "created_at", "id"], name="tickets_review_queue_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["submitted_by", "submission_key"], name="tickets_replay_uniq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(category__in=Category.values), name="tickets_category_ck"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    models.lookups.GreaterThanOrEqual(Length("description"), MIN_DESCRIPTION),
+                    models.lookups.LessThanOrEqual(Length("description"), MAX_DESCRIPTION),
+                ),
+                name="tickets_description_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status=Status.OPEN, revision=1)
+                | models.Q(status=Status.IN_REVIEW, revision=2)
+                | models.Q(status=Status.CLOSED, revision=3),
+                name="tickets_revision_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(updated_at__gte=models.F("created_at")),
+                name="tickets_time_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    fingerprint_version=1,
+                    fingerprint__regex=r"^[a-f0-9]{64}$",
+                    fingerprint_key_id__regex=r"^[a-zA-Z0-9_-]{1,32}$",
+                ),
+                name="tickets_fingerprint_ck",
+            ),
+        ]
+
+
+class TicketAttachment(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    uploader = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    ticket = models.OneToOneField(
+        Ticket, on_delete=models.PROTECT, null=True, related_name="attachment"
+    )
+    content_type = models.CharField(max_length=10, default="image/webp")
+    byte_size = models.PositiveIntegerField()
+    width = models.PositiveSmallIntegerField()
+    height = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField()
+    stored_at = models.DateTimeField(null=True)
+    reclaim_at = models.DateTimeField(null=True)
+    cleanup_attempts = models.PositiveSmallIntegerField(default=0)
+
+    @property
+    def storage_key(self):
+        return f"{self.pk.hex}.webp"
+
+    class Meta:
+        default_permissions = ()
+        indexes = [
+            models.Index(
+                fields=["reclaim_at", "id"],
+                condition=models.Q(ticket__isnull=True),
+                name="tickets_media_cleanup_idx",
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    content_type="image/webp",
+                    byte_size__range=(1, MAX_IMAGE_BYTES),
+                    width__range=(1, 2048),
+                    height__range=(1, 2048),
+                ),
+                name="tickets_media_format_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ticket__isnull=True, reclaim_at__isnull=False)
+                | models.Q(ticket__isnull=False, stored_at__isnull=False, reclaim_at__isnull=True),
+                name="tickets_media_state_ck",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(stored_at__isnull=True)
+                    | models.Q(stored_at__gte=models.F("created_at"))
+                )
+                & (
+                    models.Q(reclaim_at__isnull=True)
+                    | models.Q(reclaim_at__gte=models.F("created_at"))
+                ),
+                name="tickets_media_time_ck",
+            ),
+        ]
+
+
+class TicketEvent(models.Model):
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    revision = models.PositiveSmallIntegerField()
+    previous_status = models.CharField(max_length=9, choices=Status, blank=True)
+    status = models.CharField(max_length=9, choices=Status)
+    occurred_at = models.DateTimeField()
+    correlation_id = models.UUIDField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ticket", "revision"], name="tickets_event_revision_uniq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(revision=1, previous_status="", status=Status.OPEN)
+                | models.Q(revision=2, previous_status=Status.OPEN, status=Status.IN_REVIEW)
+                | models.Q(revision=3, previous_status=Status.IN_REVIEW, status=Status.CLOSED),
+                name="tickets_event_transition_ck",
+            ),
+        ]
