@@ -169,8 +169,8 @@ def logout_session(request):
     rotate_token(request)
 
 
-def audit(user, event, purpose=""):
-    SecurityAuditEvent.objects.create(user=user, event=event, outcome="success", purpose=purpose)
+def audit(user, event, purpose="", *, outcome="success"):
+    SecurityAuditEvent.objects.create(user=user, event=event, outcome=outcome, purpose=purpose)
 
 
 def advance_security(user, fields=()):

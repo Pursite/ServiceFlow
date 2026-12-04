@@ -1,3 +1,4 @@
+import { Reports } from '../features/reports/Reports'
 import { TicketDetail, TicketHome } from '../features/tickets/Tickets'
 import { PaymentResult } from '../features/payments/Payments'
 import { PersonalWallet } from '../features/wallets/Wallet'
@@ -90,6 +91,11 @@ export function AppRouter() {
         <Route element={<PageTitle title={tr('tickets:title')} />}>
           <Route path="/app/tickets" element={<ProtectedRoute><TicketHome /></ProtectedRoute>} />
           <Route path="/app/tickets/:ticketId" element={<ProtectedRoute><TicketDetail /></ProtectedRoute>} />
+        </Route>
+        <Route element={<PageTitle title={tr('reports:title')} />}>
+          <Route path="/app/reports/customer" element={<ProtectedRoute><Reports mode="customer" /></ProtectedRoute>} />
+          <Route path="/app/reports/provider" element={<ProtectedRoute><Reports mode="provider" /></ProtectedRoute>} />
+          <Route path="/app/businesses/:workspaceId/reports" element={<ProtectedRoute><Reports mode="tenant" /></ProtectedRoute>} />
         </Route>
         <Route element={<PageTitle title={tr('tenants:business_workspace')} />}>
           <Route path="/app/businesses/:workspaceId" element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>} />

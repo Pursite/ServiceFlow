@@ -17,7 +17,9 @@ from ..models import (
     SMS_PURPOSES,
     VERIFY_EMAIL_OWNER,
     ChallengePurpose,
+    PlatformSupportGrant,
     RecoveryPurpose,
+    SupportGrantStatus,
     User,
 )
 from .recovery import fence_epoch, recover_if_needed, security_repository
@@ -28,7 +30,12 @@ MIN_DELIVERY_VALIDITY = timedelta(seconds=30)
 
 
 def channel_for_context(context):
-    if context.purpose in (*EMAIL_PURPOSES, RecoveryPurpose.EMAIL, VERIFY_EMAIL_OWNER):
+    if context.purpose in (
+        *EMAIL_PURPOSES,
+        RecoveryPurpose.EMAIL,
+        VERIFY_EMAIL_OWNER,
+        ChallengePurpose.SUPPORT_ELEVATION,
+    ):
         return "email"
     if context.purpose in (*SMS_PURPOSES, RecoveryPurpose.PHONE):
         return "sms"
@@ -85,6 +92,20 @@ def _matches_identity(context, channel, recipient, now):
         return current_owner == context.user_id
     if context.purpose in RecoveryPurpose.values:
         return bool(user and user.password_recovery_contact(context.purpose) == recipient)
+    if context.purpose == ChallengePurpose.SUPPORT_ELEVATION:
+        return bool(
+            settings.PLATFORM_SUPPORT_ENABLED
+            and user
+            and user.has_permanent_email
+            and user.has_verified_email
+            and user.has_usable_password()
+            and user.email == recipient
+            and PlatformSupportGrant.objects.filter(
+                pk=user.pk,
+                status=SupportGrantStatus.ACTIVE,
+                revision=context.support_grant_revision,
+            ).exists()
+        )
     if context.purpose == VERIFY_EMAIL_OWNER:
         return bool(
             user

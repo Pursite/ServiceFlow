@@ -37,7 +37,7 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "apps.accounts.apps.SiteOwnerAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "apps.wallets.apps.WalletsConfig",
     "apps.payments",
     "apps.tickets.apps.TicketsConfig",
+    "apps.reports",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -477,7 +478,17 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
         raise ImproperlyConfigured("Public indexing requires a production public origin.")
     if production and origin and urlsplit(origin).hostname not in env.list("ALLOWED_HOSTS"):
         raise ImproperlyConfigured("Public site origin must match an explicit allowed host.")
+    owner_id = env.str("SITE_OWNER_USER_ID", default="")
+    if owner_id and (not re.fullmatch(r"[1-9][0-9]{0,18}", owner_id) or int(owner_id) >= 2**63):
+        raise ImproperlyConfigured("SITE_OWNER_USER_ID must be a positive Account identifier.")
+    support_enabled = env.bool("PLATFORM_SUPPORT_ENABLED", default=False)
+    if support_enabled and (not owner_id or not security_enabled):
+        raise ImproperlyConfigured(
+            "Platform support requires SITE_OWNER_USER_ID and Security Redis."
+        )
     return {
+        "SITE_OWNER_USER_ID": int(owner_id) if owner_id else None,
+        "PLATFORM_SUPPORT_ENABLED": support_enabled,
         "PAYMENTS": load_payments(env, mode=mode),
         "BOOKINGS_PREVIEW_HOLDS": not production
         and env.bool("BOOKINGS_PREVIEW_HOLDS", default=False),

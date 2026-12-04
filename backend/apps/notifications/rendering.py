@@ -33,6 +33,7 @@ EMAIL_SUBJECTS = {
         EmailTemplate.CHANGE_EMAIL: "Verify your new email address",
         EmailTemplate.VERIFY_EMAIL_OWNER: "Verify your email for password recovery",
         EmailTemplate.SECURITY_NOTICE: "Account security notice",
+        EmailTemplate.SUPPORT_ELEVATION: "ServiceFlow support access code",
     },
     "fa": {
         EmailTemplate.PASSWORD_RESET: "بازنشانی گذرواژه",
@@ -41,6 +42,7 @@ EMAIL_SUBJECTS = {
         EmailTemplate.CHANGE_EMAIL: "نشانی ایمیل جدید را تأیید کنید",
         EmailTemplate.VERIFY_EMAIL_OWNER: "ایمیل خود را برای بازیابی گذرواژه تأیید کنید",
         EmailTemplate.SECURITY_NOTICE: "اطلاعیه امنیتی حساب",
+        EmailTemplate.SUPPORT_ELEVATION: "کد دسترسی پشتیبانی سرویس‌فلو",
     },
 }
 

@@ -20,3 +20,5 @@ The first command requires the separately configured verifier environment. It cl
 The repository includes inactive timer and service templates. They do not activate any host service. For suspected provider incidents, disable new initiation with `PAYMENTS_ENABLED=false`, retain reconciliation capabilities and historical secrets, and preserve the original work. During rollback, keep payment tables and queue processing available whenever external payments could still arrive. Any data restore after actual financial issuance requires separate authority and reconciliation against provider and ledger records.
 
 Synthetic processing is permitted only with test settings and the verified disposable `serviceflow_test_payments` target. Use no real provider calls during tests. A real gateway implementation does not enable checkout or change the Wallets withdrawal boundary. [ZarinPal configuration](zarinpal-adapter.md)
+
+Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.

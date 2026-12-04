@@ -29,6 +29,7 @@ class EmailTemplate(StrEnum):
     RECLAIM_EMAIL = "reclaim_email"
     CHANGE_EMAIL = "change_email"
     VERIFY_EMAIL_OWNER = "verify_email_owner"
+    SUPPORT_ELEVATION = "support_elevation"
     SECURITY_NOTICE = "security_notice"
     PASSWORD_RESET = "password_reset"
 

@@ -163,11 +163,13 @@ export class AuthClient {
       `^/api/v1/payments/(?:me/(?:top-ups/)?|${bookingId}/(?:retry/)?)$`, 'i',
     ).test(url.pathname)
     const wallet = !options.method && /^\/api\/v1\/wallets\/me\/(?:transactions\/|compensations\/|notices\/)?$/.test(url.pathname)
+    const ticketMessages = new RegExp(`^/api/v1/tickets/${bookingId}/messages/$`, 'i').test(url.pathname)
     const tickets = options.method === 'POST'
-      ? url.pathname === '/api/v1/tickets/'
-      : !options.method && new RegExp(`^/api/v1/tickets/(?:me|${bookingId})/$`, 'i').test(url.pathname)
+      ? url.pathname === '/api/v1/tickets/' || ticketMessages
+      : !options.method && (ticketMessages || new RegExp(`^/api/v1/tickets/(?:me|${bookingId})/$`, 'i').test(url.pathname))
+    const reports = !options.method && /^\/api\/v1\/reports\/me\/(customer|provider)\/(history\/)?$/.test(url.pathname)
     const accountSettings = ['/api/v1/account/me/owner-identity/', '/api/v1/locations/me/'].includes(url.pathname)
-    if (url.origin !== window.location.origin || (!tenant && !booking && !payments && !wallet && !tickets && !accountSettings && (
+    if (url.origin !== window.location.origin || (!tenant && !booking && !payments && !wallet && !tickets && !reports && !accountSettings && (
       options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
     ))) throw new AuthApiError('invalid_request')
 

@@ -7,13 +7,13 @@ from apps.tickets import media, services
 from apps.tickets.models import Ticket, TicketAttachment, TicketEvent
 from apps.tickets.policy import now_db
 from django.contrib.auth.models import Permission
-from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, connection, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import Client
 from tests.bookings.test_bookings import flush_constraints
 from tests.tenants.test_tenants_postgresql import account, public_session
 
+from .support_helpers import PASSWORD, SUPPORT, command, owner_browser, site_owner, support_browser
 from .test_unit import TEXT, upload
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db", "ticket_budgets")]
@@ -72,7 +72,9 @@ def test_only_owner_can_read_ticket_and_stream_image(ticket_media):
     assert payload["attachment"]["content_type"] == "image/webp"
     assert Ticket.objects.get(pk=payload["id"]).revision == 1
     assert client.get(API + "me/").json()["results"] == [payload]
-    assert client.get(API + payload["id"] + "/").json() == payload
+    detail = client.get(API + payload["id"] + "/").json()
+    assert {key: detail[key] for key in payload} == payload
+    assert detail["auto_close_at"] is None and detail["can_reply"]
     image_path = payload["attachment"]["url"]
     image = client.get(image_path, HTTP_ACCEPT="image/webp")
     assert image.status_code == 200 and image["Content-Type"] == "image/webp"
@@ -118,8 +120,8 @@ def test_idempotent_replays_use_current_state_and_retained_hmac(ticket_media, se
     client = public_session(account())
     key = uuid4()
     first = post_ticket(client, key=key, image=upload()).json()
-    reviewer = staff("view_ticket", "review_ticket")
-    services.transition(reviewer, first["id"], revision=1, action="review")
+    reviewer, _ = support_browser(settings)
+    assert command(reviewer, first["id"], "review", 1).status_code == 200
     settings.TICKETS_FINGERPRINT_ACTIVE_KEY_ID = "new"
     replay = post_ticket(client, key=key, image=upload())
     assert replay.status_code == 200 and replay.json()["id"] == first["id"]
@@ -142,41 +144,45 @@ def test_cursor_is_bounded_and_stable():
     assert client.get(API + "me/?cursor=" + "X" * 257).status_code == 400
 
 
-def test_staff_permissions_revision_and_retirement(ticket_media):
+def test_staff_permissions_revision_and_retirement(ticket_media, settings):
+    from apps.accounts.support import set_grant
+
+    owner = site_owner(settings)
     user = account()
     client = public_session(user)
     response = post_ticket(client, description=TEXT + "<script>alert(1)</script>", image=upload())
     identifier = response.json()["id"]
     detail = ADMIN + identifier + "/change/"
-    admin = Client()
-    admin.force_login(staff())
-    assert admin.get(detail).status_code == 403
-    admin.force_login(staff("view_ticket_attachment", "review_ticket"))
-    assert admin.get(ADMIN + identifier + "/attachment/").status_code == 403
-    assert admin.post(detail, {"action": "review", "revision": 1}).status_code == 403
-    reviewer = staff("view_ticket", "review_ticket")
-    admin.force_login(reviewer)
+    ordinary = owner_browser(staff("view_ticket", "view_ticket_attachment", "review_ticket"))
+    assert ordinary.get(detail).status_code == 302
+    assert ordinary.get(ADMIN + identifier + "/attachment/").status_code == 302
+    admin = owner_browser(owner)
     view = admin.get(detail)
     assert view.status_code == 200 and b"&lt;script&gt;" in view.content
     assert admin.get(ADMIN).status_code == 200
-    assert admin.get(ADMIN + identifier + "/attachment/").status_code == 403
-    assert admin.post(detail, {"action": "close", "revision": 1}).status_code == 403
-    assert admin.post(detail, {"action": "review", "revision": 1}).status_code == 302
-    assert admin.post(detail, {"action": "review", "revision": 1}).status_code == 412
-    closer = staff("view_ticket", "close_ticket", "view_ticket_attachment")
-    admin.force_login(closer)
     assert admin.get(ADMIN + identifier + "/attachment/").status_code == 200
-    admin.handler.enforce_csrf_checks = True
-    assert admin.post(detail, {"action": "close", "revision": 2}).status_code == 403
-    admin.handler.enforce_csrf_checks = False
-    assert admin.post(detail, {"action": "close", "revision": 2}).status_code == 302
-    row = Ticket.objects.get(pk=identifier)
-    assert list(row.events.order_by("revision").values_list("actor_id", "status")) == [
+    assert admin.post(detail, {"action": "review", "revision": 1}).status_code == 403
+    reviewer, first_actor = support_browser(settings, owner)
+    closer, closing_actor = support_browser(settings, owner)
+    assert reviewer.get(detail).status_code == 302
+    assert command(reviewer, identifier, "review", 1).status_code == 200
+    assert command(reviewer, identifier, "review", 1).status_code == 412
+    closer.handler.enforce_csrf_checks = True
+    assert command(closer, identifier, "close", 2).status_code == 403
+    closer.handler.enforce_csrf_checks = False
+    assert command(closer, identifier, "close", 2).status_code == 200
+    assert list(
+        TicketEvent.objects.filter(ticket_id=identifier)
+        .order_by("revision")
+        .values_list("actor_id", "status")
+    ) == [
         (user.pk, "OPEN"),
-        (reviewer.pk, "IN_REVIEW"),
-        (closer.pk, "CLOSED"),
+        (first_actor.pk, "IN_REVIEW"),
+        (closing_actor.pk, "CLOSED"),
     ]
     assert admin.post(ADMIN + identifier + "/delete/").status_code == 403
+    set_grant(owner, first_actor.pk, "REVOKED", PASSWORD)
+    assert reviewer.get(SUPPORT + "tickets/").status_code == 403
     with pytest.raises(ProtectedError):
         user.delete()
     User.objects.filter(pk=user.pk).update(is_active=False)
@@ -185,13 +191,17 @@ def test_staff_permissions_revision_and_retirement(ticket_media):
     flush_constraints()
 
 
-def test_revoked_staff_permission_is_rechecked():
+def test_revoked_staff_permission_is_rechecked(settings):
+    from apps.accounts.support import set_grant
+
+    owner = site_owner(settings)
     ticket_id = post_ticket(public_session(account())).json()["id"]
-    reviewer = staff("view_ticket", "review_ticket")
-    assert reviewer.has_perm("tickets.review_ticket")
-    reviewer.user_permissions.clear()
-    with pytest.raises(PermissionDenied):
-        services.transition(reviewer, ticket_id, revision=1, action="review")
+    reviewer, actor = support_browser(settings, owner)
+    assert reviewer.get(SUPPORT + "tickets/").status_code == 200
+    set_grant(owner, actor.pk, "DISABLED", PASSWORD)
+    assert command(reviewer, ticket_id, "review", 1).status_code == 403
+    set_grant(owner, actor.pk, "ACTIVE", PASSWORD)
+    assert command(reviewer, ticket_id, "review", 1).status_code == 403
 
 
 def test_integrity_rejects_direct_edits_and_missing_events(ticket_media):

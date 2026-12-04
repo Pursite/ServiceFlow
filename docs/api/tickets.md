@@ -24,4 +24,6 @@ Descriptions are plain Unicode text with 10 meaningful characters minimum and 3,
 | `429` | `rate_limited` with `Retry-After` in seconds |
 | `503` | `tickets_unavailable` or `ticket_media_unavailable` |
 
-There is no public review mutation. Platform staff perform revision-checked review and closure through the permission-protected Admin interface. See the [product policy](../product/tickets.md) and [operational configuration](../engineering/ticket-operations.md).
+Platform support performs revision-checked review and closure through the dedicated support API. See the [product policy](../product/tickets.md) and [operational configuration](../engineering/ticket-operations.md).
+
+See [conversations and review deadlines](../architecture/ticket-conversations.md).

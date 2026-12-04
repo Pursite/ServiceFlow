@@ -2,7 +2,6 @@ from django.db.models import Q
 
 from apps.tenants.payout import status_for_owner
 
-from .eligibility import overdue
 from .models import (
     AccountKind,
     CompensationObligation,
@@ -24,9 +23,9 @@ def personal_wallet(request):
     return Wallet.objects.get(user_id=request.user.pk)
 
 
-def balances(wallet, *, owner_id=None):
+def balances(wallet, *, owner_id=None, evaluated_at=None, include_payout=True):
     amounts = dict(wallet.accounts.values_list("kind", "balance"))
-    now = now_db()
+    now = evaluated_at or now_db()
     if wallet.user_id:
         cash = amounts[AccountKind.PERSONAL]
         return {
@@ -40,15 +39,14 @@ def balances(wallet, *, owner_id=None):
     reserved = amounts[AccountKind.TENANT_RESERVED]
     liabilities = amounts[AccountKind.PAYABLE]
     committed = min(cash, liabilities)
-    restricted = overdue(wallet.tenant_id, now).exists()
     next_due = (
         CompensationObligation.objects.filter(tenant_id=wallet.tenant_id, settled_at__isnull=True)
         .order_by("due_at", "id")
         .values_list("due_at", flat=True)
         .first()
     )
-    payout_status = status_for_owner(wallet.tenant, owner_id)
-    return {
+    restricted = next_due is not None and next_due <= now
+    result = {
         "price_unit": "TOMAN",
         "funded_tomans": cash + reserved,
         "unreserved_tomans": cash,
@@ -58,14 +56,19 @@ def balances(wallet, *, owner_id=None):
         "outstanding_tomans": liabilities,
         "unfunded_tomans": liabilities - committed,
         "net_tomans": cash + reserved - liabilities,
-        "withdrawal_ceiling_tomans": cash - committed
-        if payout_status == "VERIFIED" and not restricted
-        else 0,
         "financially_restricted": restricted,
         "next_due_at": next_due,
         "evaluated_at": now,
-        "payout_status": payout_status,
     }
+    if include_payout:
+        payout_status = status_for_owner(wallet.tenant, owner_id)
+        result.update(
+            payout_status=payout_status,
+            withdrawal_ceiling_tomans=cash - committed
+            if payout_status == "VERIFIED" and not restricted
+            else 0,
+        )
+    return result
 
 
 def transactions(wallet):

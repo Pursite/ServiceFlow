@@ -28,5 +28,18 @@
   "loading": "Loading tickets…",
   "previous": "Previous",
   "next": "Next",
-  "unavailable": "This ticket is unavailable."
+  "unavailable": "This ticket is unavailable.",
+  "CUSTOMER": "Customer",
+  "SUPPORT": "Support",
+  "conversation": "Conversation",
+  "waiting_support": "Awaiting the first support reply.",
+  "deadline": "Scheduled to close at {{date}}. Support may extend the deadline based on its latest reply.",
+  "closed_manual": "Support closed this ticket at {{date}}.",
+  "closed_inactivity": "The response window ended at {{date}} and this ticket closed automatically.",
+  "checking_deadline": "Checking the current closure deadline…",
+  "reply": "Your reply",
+  "send_reply": "Send reply",
+  "older_replies": "Load older replies",
+  "new_ticket": "Open another ticket",
+  "reply_limits": "Enter a reply with at least one meaningful character and up to 3,000 characters."
 }

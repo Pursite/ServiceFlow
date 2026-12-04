@@ -9,7 +9,7 @@ from django.contrib.auth.models import Permission
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, connection, transaction
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import reverse
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db")]
@@ -173,13 +173,17 @@ def test_catalog_admin_creates_edits_and_retires_only_with_permissions(model, en
     user = User.objects.create(username="catalog-editor", is_staff=True)
     client = Client(enforce_csrf_checks=True)
     client.force_login(user)
-    assert client.get(add).status_code == 403
-    user.user_permissions.add(
-        *Permission.objects.filter(
-            content_type__app_label="catalog",
-            codename__in=[f"{action}_{name}" for action in ("add", "change", "view", "delete")],
-        )
+    user.user_permissions.add(*Permission.objects.filter(content_type__app_label="catalog"))
+    assert client.get(add).status_code == 302
+    owner = User.objects.create_superuser(
+        username="catalog-owner", password="Synthetic-Only-Password"
     )
+    client.force_login(owner)
+    with override_settings(SITE_OWNER_USER_ID=owner.pk):
+        check_catalog_editor(client, model, endpoint, add, name)
+
+
+def check_catalog_editor(client, model, endpoint, add, name):
     assert client.get(add).status_code == 200
     token = client.cookies[settings.CSRF_COOKIE_NAME].value
     profession = Profession.objects.create(slug="test-advisor", name="Advisor")

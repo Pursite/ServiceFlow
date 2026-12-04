@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.models import OwnerIdentity, SecurityAuditEvent, User
+from apps.accounts.site_owner import is_site_owner
 
 from .authentication import lock_public_session
 from .errors import AccountError
@@ -33,7 +34,7 @@ def require_owner(user_id):
 
 
 def reviewer_allowed(user):
-    return user.is_active and user.is_staff and user.has_perm(REVIEW_PERMISSION)
+    return is_site_owner(user) and user.has_perm(REVIEW_PERMISSION)
 
 
 def key_for(key_id):

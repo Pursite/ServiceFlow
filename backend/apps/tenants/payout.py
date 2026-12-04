@@ -12,6 +12,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.services.authentication import lock_public_session
 from apps.accounts.services.owner_identity import approved_revision
+from apps.accounts.site_owner import is_site_owner
 
 from .models import (
     Membership,
@@ -185,7 +186,7 @@ def submit(request, tenant_id, revision, value):
 
 
 def reviewer_allowed(actor):
-    return actor.is_active and actor.is_staff and actor.has_perm(PERMISSION)
+    return is_site_owner(actor) and actor.has_perm(PERMISSION)
 
 
 @transaction.atomic

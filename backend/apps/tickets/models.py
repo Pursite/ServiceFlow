@@ -30,6 +30,10 @@ class Ticket(models.Model):
     revision = models.PositiveSmallIntegerField(default=1)
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()
+    last_message_at = models.DateTimeField(null=True)
+    last_support_reply_at = models.DateTimeField(null=True)
+    auto_close_at = models.DateTimeField(null=True)
+    timeout_hours = models.PositiveSmallIntegerField(null=True)
     submission_key = models.UUIDField()
     fingerprint = models.CharField(max_length=64, editable=False)
     fingerprint_key_id = models.CharField(max_length=32, editable=False)
@@ -48,6 +52,11 @@ class Ticket(models.Model):
                 fields=["submitted_by", "-created_at", "-id"], name="tickets_owner_page_idx"
             ),
             models.Index(fields=["status", "created_at", "id"], name="tickets_review_queue_idx"),
+            models.Index(
+                fields=["auto_close_at", "id"],
+                condition=models.Q(status=Status.IN_REVIEW),
+                name="tickets_closure_due_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -66,8 +75,32 @@ class Ticket(models.Model):
             models.CheckConstraint(
                 condition=models.Q(status=Status.OPEN, revision=1)
                 | models.Q(status=Status.IN_REVIEW, revision=2)
-                | models.Q(status=Status.CLOSED, revision=3),
-                name="tickets_revision_ck",
+                | models.Q(status=Status.CLOSED, revision__in=(2, 3)),
+                name="tickets_lifecycle_revision_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    last_support_reply_at__isnull=True,
+                    auto_close_at__isnull=True,
+                    timeout_hours__isnull=True,
+                )
+                | (
+                    models.Q(
+                        last_support_reply_at__isnull=False,
+                        auto_close_at__isnull=False,
+                        last_message_at__gte=models.F("last_support_reply_at"),
+                        last_message_at__isnull=False,
+                        timeout_hours__isnull=False,
+                        timeout_hours__range=(3, 24),
+                    )
+                    & ~models.Q(status=Status.OPEN)
+                ),
+                name="tickets_deadline_shape_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(last_message_at__isnull=True)
+                | models.Q(last_message_at__gte=models.F("created_at")),
+                name="tickets_last_message_time_ck",
             ),
             models.CheckConstraint(
                 condition=models.Q(updated_at__gte=models.F("created_at")),
@@ -143,7 +176,8 @@ class TicketAttachment(models.Model):
 
 class TicketEvent(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    origin = models.CharField(max_length=6, default="HUMAN")
     revision = models.PositiveSmallIntegerField()
     previous_status = models.CharField(max_length=9, choices=Status, blank=True)
     status = models.CharField(max_length=9, choices=Status)
@@ -159,7 +193,67 @@ class TicketEvent(models.Model):
             models.CheckConstraint(
                 condition=models.Q(revision=1, previous_status="", status=Status.OPEN)
                 | models.Q(revision=2, previous_status=Status.OPEN, status=Status.IN_REVIEW)
+                | models.Q(revision=2, previous_status=Status.OPEN, status=Status.CLOSED)
                 | models.Q(revision=3, previous_status=Status.IN_REVIEW, status=Status.CLOSED),
-                name="tickets_event_transition_ck",
+                name="tickets_event_lifecycle_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(origin="HUMAN", actor__isnull=False)
+                | models.Q(origin="SYSTEM", actor__isnull=True, revision=3, status=Status.CLOSED),
+                name="tickets_event_origin_ck",
+            ),
+        ]
+
+
+class AuthorRole(models.TextChoices):
+    CUSTOMER = "CUSTOMER", _("Customer")
+    SUPPORT = "SUPPORT", _("Support")
+
+
+class TicketMessage(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="messages")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    author_role = models.CharField(max_length=8, choices=AuthorRole)
+    body = models.TextField()
+    created_at = models.DateTimeField()
+    request_key = models.UUIDField()
+    fingerprint = models.CharField(max_length=64, editable=False)
+    fingerprint_key_id = models.CharField(max_length=32, editable=False)
+    fingerprint_version = models.PositiveSmallIntegerField(default=1, editable=False)
+    correlation_id = models.UUIDField()
+
+    class Meta:
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["ticket", "-created_at", "-id"], name="tickets_messages_page_idx"),
+            models.Index(
+                fields=["author", "created_at", "id"],
+                condition=models.Q(author_role="SUPPORT"),
+                name="tickets_support_replies_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ticket", "author", "request_key"], name="tickets_message_replay_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(author_role__in=AuthorRole.values),
+                name="tickets_message_role_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    models.lookups.GreaterThanOrEqual(Length("body"), 1),
+                    models.lookups.LessThanOrEqual(Length("body"), MAX_DESCRIPTION),
+                ),
+                name="tickets_message_body_ck",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    fingerprint_version=1,
+                    fingerprint__regex=r"^[a-f0-9]{64}$",
+                    fingerprint_key_id__regex=r"^[a-zA-Z0-9_-]{1,32}$",
+                ),
+                name="tickets_message_fingerprint_ck",
             ),
         ]

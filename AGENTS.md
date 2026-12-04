@@ -181,7 +181,7 @@ Scheduling owns calendars and advisory availability. Bookings owns occupancy,
 preview holds, appointment changes, and history. Production booking admission
 requires enabled, verified Payments deployment. See the [Booking operations guide](docs/engineering/booking-operations.md).
 
-Future work includes bank settlement, Reporting, Billing, and Reviews. Implement each only when explicitly requested.
+Future work includes Backoffice, Billing, and Reviews. Implement each only when explicitly requested.
 External mapping is outside the active roadmap.
 
 ## Manual schema ownership
@@ -226,4 +226,6 @@ Changes to Wallets must preserve sealed ledger history, PostgreSQL authority,
 and provider-independent boundaries. See the
 [Wallets operations guide](docs/engineering/wallet-operations.md).
 
-Tickets owns informational user reports, private image attachments, and review history. Platform review uses Accounts and scoped Django permissions. Do not connect Tickets to booking or financial operations. See the [Tickets operations guide](docs/engineering/ticket-operations.md).
+Tickets owns informational user reports, private image attachments, and review history. Platform review uses Accounts grants and purpose-bound support sessions. Django Admin belongs to the configured site owner. Reports projects existing scoped operational data. Do not connect Tickets to booking or financial operations. See the [Tickets operations guide](docs/engineering/ticket-operations.md).
+
+Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.

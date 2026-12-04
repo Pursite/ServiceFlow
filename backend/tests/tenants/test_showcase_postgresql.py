@@ -44,6 +44,7 @@ def test_guarded_demo_and_its_public_projections(settings, monkeypatch):
     reviewer = User.objects.create_superuser(
         username="demo-test-reviewer", password="SyntheticTestPassword"
     )
+    settings.SITE_OWNER_USER_ID = reviewer.pk
     address, port, database, session_role, effective_role = connected_identity()
     output = StringIO()
     # A disposable CI container sees its bridge endpoint behind the loopback

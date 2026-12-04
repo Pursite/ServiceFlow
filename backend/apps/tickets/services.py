@@ -1,32 +1,38 @@
 import hashlib
 import hmac
 import json
+from datetime import timedelta
 from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.models import User
 from apps.accounts.services.authentication import lock_public_session
 from apps.accounts.services.errors import AccountError
+from apps.accounts.site_owner import is_site_owner
+from apps.accounts.support import require_session
 from apps.common.images import ImageTooLarge, InvalidImage, read_image, sanitize_image
 
 from . import media
-from .models import Category, Status, Ticket, TicketAttachment, TicketEvent
+from .models import (
+    AuthorRole,
+    Category,
+    Status,
+    Ticket,
+    TicketAttachment,
+    TicketEvent,
+    TicketMessage,
+)
+from .policy import DEFAULT_TIMEOUT_HOURS, MAX_TIMEOUT_HOURS, now_db, reply_text
 from .policy import description as normalize_description
-from .policy import now_db
-from .selectors import own_tickets, require_support
+from .selectors import own_tickets
 
 LOCAL_KEY_ID = "local-v1"
 FINGERPRINT_VERSION = 1
-
-REVIEW_ACTIONS = {
-    "review": (Status.OPEN, Status.IN_REVIEW, "review_ticket"),
-    "close": (Status.IN_REVIEW, Status.CLOSED, "close_ticket"),
-}
 
 
 @sensitive_variables("key", "terms")
@@ -159,33 +165,183 @@ def finalize(request, key, category, description, key_id, digest, terms, staged,
     return ticket, False
 
 
-@transaction.atomic
-def transition(actor, identifier, *, revision, action, correlation_id=None):
-    if action not in REVIEW_ACTIONS:
-        raise AccountError("invalid_transition", 409)
-    before, after, permission = REVIEW_ACTIONS[action]
-    require_support(actor, permission)
-    current = User.objects.select_for_update().filter(pk=actor.pk).first()
-    if current is None or current.get_session_auth_hash() != actor.get_session_auth_hash():
-        raise PermissionDenied
-    require_support(current, permission)
-    ticket = get_object_or_404(Ticket.objects.select_for_update(), pk=identifier)
-    if ticket.revision != revision:
-        raise AccountError("ticket_stale_revision", 412)
-    if ticket.status != before:
-        raise AccountError("invalid_transition", 409)
-    now = now_db()
+def change_status(ticket, status, now, *, actor=None, correlation_id=None):
+    previous = ticket.status
     ticket.revision += 1
-    ticket.status = after
+    ticket.status = status
     ticket.updated_at = now
     ticket.save(update_fields=["revision", "status", "updated_at"])
     TicketEvent.objects.create(
         ticket=ticket,
-        actor=current,
+        actor=actor,
+        origin="HUMAN" if actor is not None else "SYSTEM",
         revision=ticket.revision,
-        previous_status=before,
-        status=after,
+        previous_status=previous,
+        status=status,
         occurred_at=now,
         correlation_id=correlation_id or uuid4(),
     )
+
+
+def close_if_due(ticket, now, correlation_id=None):
+    if (
+        ticket.status == Status.IN_REVIEW
+        and ticket.auto_close_at is not None
+        and ticket.auto_close_at <= now
+    ):
+        change_status(ticket, Status.CLOSED, now, correlation_id=correlation_id)
+        return True
+    return False
+
+
+@transaction.atomic
+def close_next():
+    ticket = (
+        Ticket.objects.select_for_update(skip_locked=True)
+        .filter(status=Status.IN_REVIEW, auto_close_at__lte=now_db())
+        .order_by("auto_close_at", "id")
+        .first()
+    )
+    return ticket is not None and close_if_due(ticket, now_db())
+
+
+def locked_ticket(identifier, *, customer=None):
+    rows = Ticket.objects.select_for_update()
+    if customer is not None:
+        rows = rows.filter(submitted_by=customer)
+    return get_object_or_404(rows, pk=identifier)
+
+
+def transition(request, identifier, *, revision, action, correlation_id=None):
+    if action not in ("review", "close"):
+        raise AccountError("invalid_transition", 409)
+    with transaction.atomic():
+        actor, _, _ = require_session(request)
+        ticket = locked_ticket(identifier)
+        now = now_db()
+        expired = close_if_due(ticket, now, correlation_id)
+        if not expired:
+            if ticket.revision != revision:
+                raise AccountError("ticket_stale_revision", 412)
+            if ticket.status == Status.CLOSED or (
+                action == "review" and ticket.status != Status.OPEN
+            ):
+                raise AccountError("invalid_transition", 409)
+            status = Status.IN_REVIEW if action == "review" else Status.CLOSED
+            change_status(ticket, status, now, actor=actor, correlation_id=correlation_id)
+    if expired:
+        raise AccountError("ticket_closed", 409)
     return ticket
+
+
+def extend_deadline(
+    request, identifier, *, hours, support_reply_at, owner=False, correlation_id=None
+):
+    if type(hours) is not int or not DEFAULT_TIMEOUT_HOURS <= hours <= MAX_TIMEOUT_HOURS:
+        raise AccountError("validation_error", 400)
+    with transaction.atomic():
+        if owner:
+            actor = User.objects.select_for_update().filter(pk=request.user.pk).first()
+            if (
+                not is_site_owner(actor)
+                or actor.get_session_auth_hash() != request.user.get_session_auth_hash()
+            ):
+                raise PermissionDenied
+        else:
+            require_session(request)
+        ticket = locked_ticket(identifier)
+        expired = close_if_due(ticket, now_db(), correlation_id)
+        if not expired:
+            if ticket.status == Status.CLOSED:
+                raise AccountError("ticket_closed", 409)
+            if ticket.last_support_reply_at is None:
+                raise AccountError("invalid_transition", 409)
+            if ticket.last_support_reply_at != support_reply_at:
+                raise AccountError("ticket_stale_revision", 412)
+            if hours < ticket.timeout_hours:
+                raise AccountError("invalid_transition", 409)
+            if hours > ticket.timeout_hours:
+                ticket.timeout_hours = hours
+                ticket.auto_close_at = ticket.last_support_reply_at + timedelta(hours=hours)
+                try:
+                    with transaction.atomic():
+                        ticket.save(update_fields=["timeout_hours", "auto_close_at"])
+                except IntegrityError as failure:
+                    cause = getattr(failure.__cause__, "diag", None)
+                    if getattr(cause, "constraint_name", None) != "tickets_reply_expired":
+                        raise
+                    ticket.refresh_from_db()
+                    expired = close_if_due(ticket, now_db(), correlation_id)
+                    if not expired:
+                        raise
+    if expired:
+        raise AccountError("ticket_closed", 409)
+    return ticket
+
+
+@sensitive_variables("body", "terms")
+def reply(request, identifier, key, body, *, support=False, correlation_id=None):
+    try:
+        body = reply_text(body)
+    except ValueError:
+        raise AccountError("validation_error", 400) from None
+    with transaction.atomic():
+        actor = require_session(request)[0] if support else lock_public_session(request)
+        role = AuthorRole.SUPPORT if support else AuthorRole.CUSTOMER
+        ticket = locked_ticket(identifier, customer=None if support else actor)
+        terms = json.dumps(
+            ["ticket-reply", FINGERPRINT_VERSION, str(identifier), actor.pk, role, str(key), body],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode()
+        prior = ticket.messages.filter(author=actor, request_key=key).first()
+        if prior is not None:
+            replay(prior, terms)
+            return ticket, prior, True
+        now = now_db()
+        if ticket.status == Status.CLOSED:
+            raise AccountError("ticket_closed", 409)
+        expired = close_if_due(ticket, now, correlation_id)
+        if not expired:
+            key_id = settings.TICKETS_FINGERPRINT_ACTIVE_KEY_ID or LOCAL_KEY_ID
+            digest = fingerprint(terms, key_id, FINGERPRINT_VERSION)
+            try:
+                with transaction.atomic():
+                    message = TicketMessage.objects.create(
+                        ticket=ticket,
+                        author=actor,
+                        author_role=role,
+                        body=body,
+                        created_at=now,
+                        request_key=key,
+                        fingerprint=digest,
+                        fingerprint_key_id=key_id,
+                        correlation_id=correlation_id or uuid4(),
+                    )
+            except IntegrityError as failure:
+                cause = getattr(failure.__cause__, "diag", None)
+                if getattr(cause, "constraint_name", None) != "tickets_reply_expired":
+                    raise
+                expired = close_if_due(ticket, now_db(), correlation_id)
+                if not expired:
+                    raise
+            if not expired:
+                if support and ticket.status == Status.OPEN:
+                    change_status(
+                        ticket, Status.IN_REVIEW, now, actor=actor, correlation_id=correlation_id
+                    )
+                ticket.last_message_at = now
+                if support:
+                    ticket.last_support_reply_at = now
+                    ticket.timeout_hours = DEFAULT_TIMEOUT_HOURS
+                    ticket.auto_close_at = now + timedelta(hours=DEFAULT_TIMEOUT_HOURS)
+                ticket.save(
+                    update_fields=[
+                        "last_message_at",
+                        "last_support_reply_at",
+                        "timeout_hours",
+                        "auto_close_at",
+                    ]
+                )
+                return ticket, message, False
+    raise AccountError("ticket_closed", 409)

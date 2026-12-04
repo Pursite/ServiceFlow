@@ -325,4 +325,4 @@ Account SMS accepts supported Iranian mobile input and stores E.164. The
 request and final delivery guard enforce the same market rule. Email/password
 and verified email recovery keep their existing contracts.
 
-Tickets uses the full public session for submission and personal access. Platform review uses the existing Django Admin staff login and explicit Tickets permissions. Tenant roles do not grant support access. See the [Tickets authorization boundary](tickets.md).
+Tickets uses the full public session for submission and personal access. Platform support uses owner-managed grants, verified-email elevation, and short-lived scoped sessions. The configured site owner alone uses Django Admin. Tenant roles do not grant support access. See the [Tickets authorization boundary](tickets.md).

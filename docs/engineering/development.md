@@ -158,3 +158,5 @@ For Wallets isolation, migrations, maintenance and reconciliation, use the
 isolated test database credentials separate from the development database.
 
 Run Ticket concurrency checks on the approved disposable `serviceflow_test_tickets` target. Tests use temporary private media and synthetic data. See the [operational settings and cleanup command](ticket-operations.md).
+
+See [ticket conversations](../architecture/ticket-conversations.md) and [reporting and authorization](../architecture/reports.md) for the corresponding API, localization, and verification contracts.

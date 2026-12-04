@@ -27,8 +27,8 @@ from apps.accounts.security.request_budgets import consume
 from apps.common.api_messages import error_body
 
 from . import media, serializers, services
-from .policy import BUDGETS, MAX_BODY_BYTES, PAGE_SIZE
-from .selectors import attachment_for, own_tickets
+from .policy import BUDGETS, MAX_BODY_BYTES, PAGE_SIZE, now_db
+from .selectors import attachment_for, effective_status, own_tickets
 
 API_ERRORS = dict.fromkeys((400, 403, 404, 409, 413, 415, 429, 503), ErrorResponse)
 CSRF = OpenApiParameter("X-CSRFToken", str, OpenApiParameter.HEADER, required=True)
@@ -56,13 +56,14 @@ def exception_handler(error, context):
     return handle_exception(error, context)
 
 
-def output(ticket):
+def output(ticket, now=None):
+    now = now or now_db()
     attachment = getattr(ticket, "attachment", None) if ticket.has_attachment else None
     return {
         "id": ticket.pk,
         "category": ticket.category,
         "description": ticket.description,
-        "status": ticket.status,
+        "status": effective_status(ticket, now),
         "created_at": ticket.created_at,
         "updated_at": ticket.updated_at,
         "attachment": None
@@ -73,6 +74,37 @@ def output(ticket):
             "byte_size": attachment.byte_size,
         },
     }
+
+
+def ticket_state(ticket, now=None):
+    now = now or now_db()
+    status = effective_status(ticket, now)
+    closure_reason, closed_at = None, None
+    if status == "CLOSED":
+        event = ticket.events.filter(revision=ticket.revision, status="CLOSED").first()
+        automatic = event is None or event.origin == "SYSTEM"
+        closure_reason = "INACTIVITY" if automatic else "MANUAL"
+        closed_at = ticket.auto_close_at if automatic else event.occurred_at
+    return {
+        "status": status,
+        "revision": ticket.revision,
+        "last_message_at": ticket.last_message_at,
+        "last_support_reply_at": ticket.last_support_reply_at,
+        "auto_close_at": ticket.auto_close_at,
+        "timeout_hours": ticket.timeout_hours,
+        "closed_at": closed_at,
+        "closure_reason": closure_reason,
+        "evaluated_at": now,
+        "can_reply": status != "CLOSED",
+    }
+
+
+def detail_output(ticket, *, support=False):
+    now = now_db()
+    result = output(ticket, now) | ticket_state(ticket, now)
+    if support and result["attachment"]:
+        result["attachment"]["url"] = reverse("support-ticket-attachment", args=[ticket.pk])
+    return serializers.TicketDetailOutput(result).data
 
 
 class PrivateNegotiation(DefaultContentNegotiation):
@@ -229,19 +261,16 @@ class TicketList(PrivateView):
     @extend_schema(responses={200: serializers.TicketOutput(many=True), **API_ERRORS})
     def get(self, request):
         page = self.paginate_queryset(own_tickets(request.user))
+        now = now_db()
         return self.get_paginated_response(
-            serializers.TicketOutput([output(t) for t in page], many=True).data
+            serializers.TicketOutput([output(t, now) for t in page], many=True).data
         )
 
 
 class TicketDetail(PrivateView):
-    @extend_schema(responses={200: serializers.TicketOutput, **API_ERRORS})
+    @extend_schema(responses={200: serializers.TicketDetailOutput, **API_ERRORS})
     def get(self, request, ticket_id):
-        return Response(
-            serializers.TicketOutput(
-                output(get_object_or_404(own_tickets(request.user), pk=ticket_id))
-            ).data
-        )
+        return Response(detail_output(get_object_or_404(own_tickets(request.user), pk=ticket_id)))
 
 
 class TicketImage(PrivateView):

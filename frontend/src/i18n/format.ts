@@ -15,3 +15,9 @@ export function formatCount(value: number | bigint) {
 export function formatList(values: string[]) {
   return new Intl.ListFormat(formatLocale()).format(values)
 }
+
+export function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat(formatLocale(), {
+    dateStyle: 'medium', timeStyle: 'short', calendar: 'gregory', timeZone: 'Asia/Tehran',
+  }).format(new Date(value))
+}

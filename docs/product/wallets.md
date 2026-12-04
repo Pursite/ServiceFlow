@@ -23,3 +23,5 @@ eligible funds and a verified payout account. See the
 [Wallets architecture](../architecture/wallets.md).
 
 See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.
+
+Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.

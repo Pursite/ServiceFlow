@@ -91,7 +91,7 @@ Customers can register, sign in, and use their account without a location.
 The [Global Catalog API](docs/api/catalog.md) exposes platform-managed business
 categories, professions, and service templates in English and Persian. Apply
 the reviewed Catalog schema and use the [initialization runbook](docs/engineering/catalog-initialization.md)
-to publish the starter taxonomy. Platform staff can curate it in Django Admin.
+to publish the starter taxonomy. The configured site owner can curate it in Django Admin.
 
 The [Tenant workspace](docs/product/business-onboarding.md) supports business registration, platform review, and team invitations. See the [Tenant operations guide](docs/engineering/tenant-operations.md) for private media, invitation maintenance, and isolated PostgreSQL setup.
 
@@ -162,7 +162,7 @@ Security is a core project requirement.
 The Accounts API uses database-backed sessions, explicit CSRF on unsafe
 requests, request validation, Redis-backed OTP and durable rate limits, and
 PostgreSQL identity constraints. Public email login accepts permanent email identities.
-Username login serves Django Admin staff. Phone-first accounts can remain
+Username login serves the configured Django Admin site owner. Phone-first accounts can remain
 passwordless. Recovery requires a previously verified contact. Email edits and
 ordinary password changes require the current password.
 When a user chooses a new password, send the identical value as
@@ -241,4 +241,6 @@ compensation settlement foundation and masked payout review. See
 Payments supports verified wallet funding and Booking payment application. Production
 activation requires separate approval. See [Payment operations](docs/engineering/payment-operations.md).
 
-Tickets lets eligible authenticated users submit and track private support reports. Platform staff review them through Django Admin. Tickets is informational and does not change bookings, business eligibility, or financial records. See the [Tickets architecture](docs/architecture/tickets.md) and [operations](docs/engineering/ticket-operations.md).
+Tickets lets eligible authenticated users submit and track private support reports. Authorized support uses the scoped support API for review and conversation. Django Admin belongs to the configured site owner. Tickets is informational and does not change bookings, business eligibility, or financial records. See the [Reports architecture](docs/architecture/reports.md), the [support authorization guide](docs/engineering/support-authorization.md), and the [Tickets architecture](docs/architecture/tickets.md) and [operations](docs/engineering/ticket-operations.md).
+
+Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.

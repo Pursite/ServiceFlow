@@ -5,7 +5,6 @@ import pytest
 from apps.bookings import api as bookings_api
 from apps.bookings import services as bookings
 from apps.payments.models import PaymentIntent, Purpose
-from apps.tickets import services as tickets
 from apps.tickets.models import Category
 from apps.wallets import eligibility
 from apps.wallets.models import CompensationObligation, DepositReservation, Wallet
@@ -16,7 +15,8 @@ from tests.bookings.test_bookings import flush_constraints, mature_user
 from tests.tenants.test_tenants_postgresql import public_session
 from tests.wallets.test_wallets import cancel, fund, make_studio, reserve
 
-from .test_tickets import API, post_ticket, staff
+from .support_helpers import SUPPORT, command, message, support_browser
+from .test_tickets import API, post_ticket
 from .test_unit import upload
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db", "ticket_budgets")]
@@ -71,7 +71,7 @@ def test_informational_reports_preserve_live_financial_state(
     assert DepositReservation.objects.filter(booking=held).exists()
     assert CompensationObligation.objects.exists()
     assert eligibility.is_restricted(studio[0].pk, now=now_db())
-    support = staff("view_ticket", "review_ticket", "close_ticket")
+    support, _ = support_browser(settings)
     flush_constraints()
     before = snapshot()
 
@@ -80,8 +80,14 @@ def test_informational_reports_preserve_live_financial_state(
     result = response.json()
     assert browser.get(API + result["id"] + "/").status_code == 200
     assert browser.get(result["attachment"]["url"]).status_code == 200
-    tickets.transition(support, result["id"], revision=1, action="review")
-    tickets.transition(support, result["id"], revision=2, action="close")
+    identifier = result["id"]
+    assert command(support, identifier, "review", 1).status_code == 200
+    assert message(browser, identifier, "Thanks.").status_code == 201
+    assert message(support, identifier, "Please check your history.", staff=True).status_code == 201
+    case = SUPPORT + f"tickets/{identifier}/investigation/customer/?purpose=PAYMENT_REVIEW"
+    assert support.get(case).status_code == 200
+    assert browser.get("/api/v1/reports/me/customer/").status_code == 200
+    assert command(support, identifier, "close", 2).status_code == 200
     flush_constraints()
     assert snapshot() == before
     assert eligibility.is_restricted(studio[0].pk, now=now_db())

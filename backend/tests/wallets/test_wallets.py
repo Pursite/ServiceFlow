@@ -435,8 +435,13 @@ def test_payout_permissions_masking_and_revision_invalidation(monkeypatch, setti
     with pytest.raises(TenantError, match="forbidden"):
         payout.review(staff, tenant.pk, 1, "VERIFIED", evidence_sheba=sheba)
     staff.user_permissions.add(Permission.objects.get(codename="review_payout_account"))
-    staff.refresh_from_db()
-    payout.review(User.objects.get(pk=staff.pk), tenant.pk, 1, "VERIFIED", evidence_sheba=sheba)
+    with pytest.raises(TenantError, match="forbidden"):
+        payout.review(User.objects.get(pk=staff.pk), tenant.pk, 1, "VERIFIED", evidence_sheba=sheba)
+    reviewer = User.objects.create_superuser(
+        username="payout-site-owner", password="Synthetic-Payout-Passphrase"
+    )
+    settings.SITE_OWNER_USER_ID = reviewer.pk
+    payout.review(reviewer, tenant.pk, 1, "VERIFIED", evidence_sheba=sheba)
     assert browser.get(path).json()["status"] == "VERIFIED"
     assert TenantPayoutReviewAudit.objects.count() == 1
     flush_constraints()
