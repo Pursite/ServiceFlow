@@ -385,3 +385,25 @@ def test_inactive_key_cannot_be_reused_for_other_purposes(run_settings, setting)
         values=env,
         output_error=f"{setting} must be distinct from other security keys",
     )
+
+
+@pytest.mark.parametrize("configured", ["0", "-1", "abc", "+15", "01", "9223372036854775808"])
+def test_malformed_site_owner_id_fails_closed(run_settings, configured):
+    run_settings(
+        mode="production",
+        values={**production_environment(), "SITE_OWNER_USER_ID": configured},
+        output_error="SITE_OWNER_USER_ID must be a positive Account identifier.",
+    )
+
+
+def test_site_owner_configuration_is_explicit_and_does_not_enable_support(run_settings):
+    run_settings(
+        mode="production",
+        values=production_environment(),
+        code="assert settings.SITE_OWNER_USER_ID is None and not settings.PLATFORM_SUPPORT_ENABLED",
+    )
+    run_settings(
+        mode="production",
+        values={**production_environment(), "SITE_OWNER_USER_ID": "15"},
+        code="assert settings.SITE_OWNER_USER_ID == 15 and not settings.PLATFORM_SUPPORT_ENABLED",
+    )

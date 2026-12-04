@@ -162,7 +162,7 @@ Security is a core project requirement.
 The Accounts API uses database-backed sessions, explicit CSRF on unsafe
 requests, request validation, Redis-backed OTP and durable rate limits, and
 PostgreSQL identity constraints. Public email login accepts permanent email identities.
-Username login serves the configured Django Admin site owner. Phone-first accounts can remain
+Username login serves the configured Django Admin site owner. `python backend/manage.py createsuperuser` prints the new Account ID and a `SITE_OWNER_USER_ID` assignment. Use the existing superuser lookup if an eligible account already exists. [Site-owner setup](docs/engineering/support-authorization.md#configure-the-site-owner). Phone-first accounts can remain
 passwordless. Recovery requires a previously verified contact. Email edits and
 ordinary password changes require the current password.
 When a user chooses a new password, send the identical value as

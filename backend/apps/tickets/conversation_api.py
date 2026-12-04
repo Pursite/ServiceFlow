@@ -142,7 +142,7 @@ class SupportQueue(PrivateAPI):
                 {
                     "id": ticket.pk,
                     "category": ticket.category,
-                    "status": effective_status(ticket, now),
+                    "status": effective_status(ticket.status, ticket.auto_close_at, now),
                     "created_at": ticket.created_at,
                     "updated_at": ticket.updated_at,
                 }

@@ -31,7 +31,7 @@ erDiagram
     ACCOUNT o|--|| WALLET : personal_owner
     TENANT o|--|| WALLET : tenant_owner
     WALLET ||--o{ WALLET_OPERATION : records
-    WALLET_OPERATION ||--|| JOURNAL_ENTRY : seals
+    WALLET_OPERATION ||--o| JOURNAL_ENTRY : seals
     JOURNAL_ENTRY ||--|{ LEDGER_POSTING : contains
     LEDGER_ACCOUNT ||--o{ LEDGER_POSTING : posts
     BOOKING ||--o| DEPOSIT_RESERVATION : reserves
@@ -46,6 +46,6 @@ erDiagram
     ACCOUNT ||--o{ TICKET_MESSAGE : authors
 ```
 
-Booking composite FKs bind tenant, staff and provider. An offering belongs to the staff profile and service within that tenant. Membership records the permanent owner. Ledger journals bind to typed operations and funding evidence. Receipt applications bind a verified attempt to a single economic disposition and matching operation. Protected source relationships preserve operational and financial history. The wallet ownership XOR and PostgreSQL wallet-account foreign keys keep personal and tenant funds distinct. Service labels and prices come from appointment-time snapshots.
+Booking composite FKs bind tenant, staff and provider. An offering belongs to the staff profile and service within that tenant. Membership records the permanent owner. Each JournalEntry belongs to exactly one WalletOperation. A WalletOperation has zero or one JournalEntry. Rescheduling and unilateral customer cancellation can retain a typed operation without creating postings. Operations that move money require a sealed, balanced journal under the existing PostgreSQL integrity rules. Receipt applications bind a verified attempt to a single economic disposition and matching operation. Protected source relationships preserve operational and financial history. The wallet ownership XOR and PostgreSQL wallet-account foreign keys keep personal and tenant funds distinct. Service labels and prices come from appointment-time snapshots.
 
 The [API guide](../api/reports.md) describes the contract. The [support authorization guide](../engineering/support-authorization.md) describes the future Backoffice boundary.

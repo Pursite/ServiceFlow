@@ -152,11 +152,16 @@ def test_performance_uses_original_replies_and_manual_actor(reporting, settings)
         lookup[other.pk]["replies"],
         lookup[other.pk]["answered_tickets"],
     ) == (0, 1, 2, 1)
+    history = admin.get("/api/v1/owner/support/history/", {"status": "CLOSED"})
+    assert history.status_code == 200
+    row = history.json()["results"][0]
+    assert (row["id"], row["status"], row["closure_reason"]) == (ticket, "CLOSED", "MANUAL")
     detail_url = f"/api/v1/owner/support/history/{ticket}/conversation/"
     detail = admin.get(detail_url)
     assert detail.status_code == 200, detail.content
     assert detail.json()["ticket"]["closing_actor_id"] == other.pk
     assert detail.json()["ticket"]["closure_reason"] == "MANUAL"
+    assert row["closed_at"] == detail.json()["ticket"]["closed_at"]
     assert {row["body"] for row in detail.json()["results"]} == {
         "First response",
         "Customer message",
@@ -228,3 +233,203 @@ def test_rollup_counts_equal_amounts_and_scoped_appointments(
         {"group": ["PERSONAL_TOP_UP"], "count": 2, "amount_tomans": "200000"}
     ]
     flush_constraints()
+
+
+@pytest.mark.postgresql
+def test_effective_closure_is_consistent_across_reads_before_and_after_maintenance(
+    reporting, monkeypatch, settings
+):
+    from datetime import timedelta
+
+    from apps.accounts.models import SecurityAuditEvent
+    from apps.scheduling.engine import TEHRAN
+    from apps.tickets import services
+    from apps.tickets.models import Ticket, TicketEvent
+    from tests.tickets.test_conversations import extend
+
+    applicant = public_session(account())
+    owner = site_owner(settings)
+    reviewer, _ = support_browser(settings, owner)
+    admin = owner_browser(owner)
+    identifiers = [post_ticket(applicant).json()["id"] for _ in range(3)]
+    elapsed, extended, unanswered = identifiers
+    assert message(reviewer, elapsed, "First response", staff=True).status_code == 201
+    extension = message(reviewer, extended, "Support is looking into this", staff=True)
+    assert extension.status_code == 201
+    assert (
+        extend(
+            reviewer,
+            extended,
+            extension.json()["ticket_state"]["last_support_reply_at"],
+            24,
+        ).status_code
+        == 200
+    )
+    assert command(reviewer, unanswered, "review", 1).status_code == 200
+    ticket = Ticket.objects.get(pk=elapsed)
+    deadline = ticket.auto_close_at
+    day = ticket.created_at.astimezone(TEHRAN).date()
+    period = {
+        "period": "custom",
+        "start": day.isoformat(),
+        "end": (day + timedelta(days=3)).isoformat(),
+    }
+    projected_at = deadline - timedelta(microseconds=1)
+
+    def evaluation_time():
+        return projected_at
+
+    for reader in (
+        "apps.reports.performance",
+        "apps.reports.support",
+        "apps.tickets.api",
+        "apps.tickets.conversation_api",
+    ):
+        monkeypatch.setattr(f"{reader}.now_db", evaluation_time)
+
+    owner_path = "/api/v1/owner/support/history/"
+    self_path = f"{SUPPORT}performance/me/history/"
+    queue_path = f"{SUPPORT}tickets/"
+    investigation = f"{SUPPORT}tickets/{elapsed}/investigation/customer/records/tickets/"
+
+    def history(browser, path, status, *, date_basis="reply"):
+        response = browser.get(path, {**period, "status": status, "date_basis": date_basis})
+        assert response.status_code == 200, response.content
+        assert response["Cache-Control"] == "private, no-store"
+        assert datetime.fromisoformat(response.json()["evaluated_at"]) == projected_at
+        return {row["id"]: row for row in response.json()["results"]}
+
+    event_count = TicketEvent.objects.count()
+    audit_count = SecurityAuditEvent.objects.count()
+    for browser, path in ((admin, owner_path), (reviewer, self_path)):
+        assert history(browser, path, "CLOSED") == {}
+        active = history(browser, path, "IN_REVIEW")
+        assert set(active) == {elapsed, extended}
+        assert active[elapsed]["status"] == "IN_REVIEW" and active[elapsed]["closed_at"] is None
+
+    projected_at = deadline
+    for browser, path in ((admin, owner_path), (reviewer, self_path)):
+        assert set(history(browser, path, "IN_REVIEW")) == {extended}
+        closed = history(browser, path, "CLOSED", date_basis="closed")
+        assert set(closed) == {elapsed}
+        assert closed[elapsed]["status"] == "CLOSED"
+        assert closed[elapsed]["closure_reason"] == "INACTIVITY"
+        assert datetime.fromisoformat(closed[elapsed]["closed_at"]) == deadline
+        detail = browser.get(
+            f"{path}{elapsed}/conversation/",
+            {**period, "status": "CLOSED", "date_basis": "closed"},
+        ).json()["ticket"]
+        assert datetime.fromisoformat(detail["closed_at"]) == deadline
+        assert detail["status"] == "CLOSED" and detail["closure_reason"] == "INACTIVITY"
+
+    queue = reviewer.get(queue_path, {"status": "CLOSED"}).json()["results"]
+    assert {row["id"]: row["status"] for row in queue} == {elapsed: "CLOSED"}
+    for requester, path in (
+        (applicant, f"/api/v1/tickets/{elapsed}/"),
+        (reviewer, f"{SUPPORT}tickets/{elapsed}/"),
+    ):
+        detail = requester.get(path).json()
+        assert detail["status"] == "CLOSED"
+        assert datetime.fromisoformat(detail["closed_at"]) == deadline
+        assert not detail["can_reply"]
+    records = reviewer.get(investigation, {"purpose": "ACCOUNT_REVIEW"}).json()["results"]
+    assert {row["id"]: row["status"] for row in records} == {
+        elapsed: "CLOSED",
+        extended: "IN_REVIEW",
+        unanswered: "IN_REVIEW",
+    }
+    ticket.refresh_from_db()
+    assert ticket.status == "IN_REVIEW"
+    assert Ticket.objects.get(pk=unanswered).auto_close_at is None
+    assert TicketEvent.objects.count() == event_count
+    assert SecurityAuditEvent.objects.count() == audit_count
+
+    projected_at = deadline + timedelta(minutes=5)
+    monkeypatch.setattr(services, "now_db", evaluation_time)
+    assert services.close_next()
+    assert not services.close_next()
+    event = ticket.events.get(status="CLOSED")
+    assert event.occurred_at == projected_at and event.origin == "SYSTEM"
+    assert TicketEvent.objects.count() == event_count + 1
+    persisted = history(admin, owner_path, "CLOSED", date_basis="closed")[elapsed]
+    assert datetime.fromisoformat(persisted["closed_at"]) == deadline
+    assert persisted["closure_reason"] == "INACTIVITY"
+    flush_constraints()
+
+
+@pytest.mark.postgresql
+@pytest.mark.parametrize(
+    "invalid", ["signature", "session", "expired_session", "expired_context", "grant"]
+)
+def test_investigation_context_expires_and_cannot_be_substituted(
+    reporting, settings, monkeypatch, invalid
+):
+    from datetime import timedelta
+
+    from apps.accounts import support
+    from apps.reports import support as investigation
+    from django.contrib.sessions.models import Session
+    from django.core import signing
+    from django.utils import timezone
+    from tests.tickets.support_helpers import PASSWORD
+
+    applicant = public_session(account())
+    owner = site_owner(settings)
+    reviewer, actor = support_browser(settings, owner)
+    ticket = post_ticket(applicant).json()["id"]
+    tenant = tenant_for(account())
+    target = f"{SUPPORT}tickets/{ticket}/investigation/tenant/"
+    context = reviewer.post(
+        f"{SUPPORT}tickets/{ticket}/investigation/tenant-context/",
+        {"tenant_id": str(tenant.pk), "purpose": "BUSINESS_COMPLAINT"},
+        content_type="application/json",
+    )
+    assert context.status_code == 200, context.content
+    token = context.json()["context"]
+    headers = {"HTTP_X_INVESTIGATION_CONTEXT": token}
+    query = {"purpose": "BUSINESS_COMPLAINT"}
+    accepted = reviewer.get(target, query, **headers)
+    assert accepted.status_code == 200 and accepted["Cache-Control"] == "private, no-store"
+    assert accepted.json()["profile"]["id"] == str(tenant.pk)
+    assert set(accepted.json()["profile"]["owner"]) == {
+        "account_id",
+        "first_name",
+        "last_name",
+        "email",
+        "phone_number",
+        "email_verified",
+        "phone_verified",
+        "active",
+        "retired",
+        "city",
+        "region",
+    }
+    assert (
+        reviewer.post(target, {"wallet": "100"}, content_type="application/json").status_code == 405
+    )
+
+    expected = 404
+    if invalid == "signature":
+        payload = signing.loads(token, salt=investigation.SALT)
+        payload["tenant"] = str(tenant_for(account()).pk)
+        modified = signing.dumps(payload, salt=investigation.SALT)
+        headers["HTTP_X_INVESTIGATION_CONTEXT"] = (
+            modified.rsplit(":", 1)[0] + ":" + token.rsplit(":", 1)[1]
+        )
+    elif invalid == "session":
+        reviewer, _ = support_browser(settings, owner, actor)
+    elif invalid == "expired_session":
+        key = reviewer.cookies[support.COOKIE].value
+        Session.objects.filter(pk=key).update(expire_date=timezone.now() - timedelta(seconds=1))
+        expected = 403
+    elif invalid == "expired_context":
+        issued_at = signing.time.time()
+        monkeypatch.setattr(signing.time, "time", lambda: issued_at + 901)
+    else:
+        support.set_grant(owner, actor.pk, "REVOKED", PASSWORD)
+        assert reviewer.get(target, query, **headers).status_code == 403
+        reviewer, _ = support_browser(settings, owner, actor)
+
+    denied = reviewer.get(target, query, **headers)
+    assert denied.status_code == expected, denied.content
+    assert denied["Cache-Control"] == "private, no-store"

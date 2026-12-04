@@ -27,7 +27,9 @@ supported.
 
 ## Redis Security schema review
 
-The superuser command now provisions staff by username and password. It does
+The Accounts app supplies Django's `createsuperuser` override. Accounts precedes Django Auth in `INSTALLED_APPS` so Django discovers the override first. The command delegates to Django for prompts and validation and reports the primary key received from the Account manager after the save. See the [site-owner setup guide](../engineering/support-authorization.md#configure-the-site-owner).
+
+The superuser command provisions staff by username and password. It does
 not request an email. Public account provisioning uses a permanent email and password or an OTP-verified phone.
 
 The Redis-first runtime is disabled by default. Migration 0002 adds the

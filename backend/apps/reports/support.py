@@ -388,9 +388,7 @@ class Investigation(PrivateAPI):
                         "id": row["id"],
                         "category": row["category"],
                         "created_at": row["created_at"],
-                        "status": effective_status(
-                            Ticket(status=row["status"], auto_close_at=row["auto_close_at"]), now
-                        ),
+                        "status": effective_status(row["status"], row["auto_close_at"], now),
                     }
 
             return Response(page_data(request, rows, timestamp, bound_scope=scope, project=project))
