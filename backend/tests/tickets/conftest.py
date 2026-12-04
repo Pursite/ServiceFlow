@@ -17,3 +17,5 @@ def ticket_media(settings, tmp_path):
 @pytest.fixture
 def ticket_budgets(monkeypatch):
     monkeypatch.setattr("apps.tickets.api.budget", lambda *_args: None)
+    monkeypatch.setattr("apps.tickets.conversation_api.services_budget", lambda *_args: None)
+    monkeypatch.setattr("apps.reports.api.consume", lambda *_args, **_kwargs: None)

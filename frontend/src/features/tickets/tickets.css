@@ -27,3 +27,17 @@
   object-fit: contain;
   justify-self: start;
 }
+
+.ticket-messages {
+  padding-inline-start: 1.5rem;
+}
+
+.ticket-messages li {
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+  border-inline-start: 0.2rem solid currentColor;
+}
+
+.ticket-support-message {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}

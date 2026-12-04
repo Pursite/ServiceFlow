@@ -152,6 +152,7 @@ class ChallengePurpose(models.TextChoices):
     PHONE_LOGIN = "phone_login", "Phone login"
     CHANGE_PHONE = "change_phone", "Attach or replace phone"
     REAUTH_PHONE = "reauth_phone", "Phone reauthentication"
+    SUPPORT_ELEVATION = "support_elevation", "Support elevation"
 
 
 class RecoveryPurpose(models.TextChoices):
@@ -730,3 +731,57 @@ class OwnerIdentityReviewAudit(models.Model):
 
     class Meta:
         default_permissions = ()
+
+
+class SupportGrantStatus(models.TextChoices):
+    ACTIVE = "ACTIVE"
+    DISABLED = "DISABLED"
+    REVOKED = "REVOKED"
+
+
+class PlatformSupportGrant(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.PROTECT
+    )
+    status = models.CharField(max_length=8, choices=SupportGrantStatus)
+    revision = models.PositiveBigIntegerField(default=1)
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=SupportGrantStatus.values, revision__gte=1),
+                name="accounts_support_grant_shape_ck",
+            )
+        ]
+
+
+class PlatformSupportGrantEvent(models.Model):
+    grant = models.ForeignKey(PlatformSupportGrant, on_delete=models.PROTECT, related_name="events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    revision = models.PositiveBigIntegerField()
+    previous_status = models.CharField(max_length=8, blank=True)
+    status = models.CharField(max_length=8, choices=SupportGrantStatus)
+    occurred_at = models.DateTimeField()
+    correlation_id = models.UUIDField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["grant", "revision"], name="accounts_support_history_uq"
+            ),
+            models.CheckConstraint(
+                condition=Q(revision=1, previous_status="", status=SupportGrantStatus.ACTIVE)
+                | (
+                    Q(
+                        revision__gt=1,
+                        previous_status__in=SupportGrantStatus.values,
+                        status__in=SupportGrantStatus.values,
+                    )
+                    & ~Q(previous_status=F("status"))
+                ),
+                name="accounts_support_history_shape_ck",
+            ),
+        ]

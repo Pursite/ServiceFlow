@@ -1,0 +1,13 @@
+# Ticket conversations and review deadlines
+
+A Ticket's category is its display title. The original description and optional private image remain its opening entry. Replies are append-only text in TicketMessage. Each accepted reply stores the actual Accounts author, historical customer/support role, PostgreSQL timestamp, correlation ID and replay fingerprint. The initial text retains its 10–3,000 character limit. A reply accepts 1–3,000 Unicode code points after trimming and normalizing CRLF/CR to LF. It needs at least one letter, number, punctuation mark or symbol. Valid Persian joining characters and line breaks stay intact. Render all user text as plain text.
+
+An unanswered ticket has no timer. The latest accepted support reply starts a three-hour window. Support, or the site owner, can extend it to an integer 3–24 hours from that reply. The extension requires the current reply timestamp and can only maintain or increase its existing duration. A customer reply records activity and leaves the deadline in effect. A subsequent support reply resets to the three-hour default. Reads, replays and review alone leave the deadline unchanged.
+
+Manual close can transition from OPEN or IN_REVIEW. Automatic closure applies at exact deadline equality and creates a system-origin event. A delayed job stores the record time, while API closure uses the deadline as effective time. A late mutation records required closure and commits before returning conflict. Historical closed and unanswered tickets retain their records. Maintenance runs in bounded batches and also reclaims detached private images. See [operations](../engineering/ticket-operations.md).
+
+## Routes
+
+Customer reply and history share `/api/v1/tickets/{ticket_id}/messages/`. GET is cursor-paginated. POST requires CSRF and a UUID `Idempotency-Key` with strict JSON `{body}`. Exact replay returns the same message and current thread state. A conflicting key or late new reply returns `409`. Detail exposes `last_message_at`, `last_support_reply_at`, `timeout_hours`, `auto_close_at`, `closed_at`, `closure_reason`, `revision`, `evaluated_at` and `can_reply`.
+
+Under `/api/v1/support/tickets/`, elevated support can view the queue, detail, messages and private attachment. POST to the ticket's `review/` or `close/` with quoted `If-Match`. POST to `deadline/` with `{hours,support_reply_at}`. The owner can extend via `/api/v1/owner/tickets/{ticket_id}/deadline/`. The request does not accept a deadline timestamp. Customers can access only their own thread. Support content never extends deposits, creates financial activity or changes appointments. See [support authorization](../engineering/support-authorization.md).

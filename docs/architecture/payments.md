@@ -60,3 +60,5 @@ A verified gateway payment window must fit the remaining hold, including a 30-se
 Booking transactions acquire the shared medical lock, sorted users, session, Tenant, Memberships, scheduling and Catalog state, Booking, Payment intent/attempt/receipt, sorted Wallets and ledger accounts, reservation or obligation, then notice records. A verification transaction locks its attempt in isolation and commits before application. Use the PostgreSQL clock after lock waits. Gateway I/O never runs under business locks.
 
 Permanent ownership keeps funding and compensation authority bound to the same legal principal. A financial restriction blocks new admission and confirmation. Existing appointments remain serviceable. Pending verified receipts remain eligible for their policy-approved disposition. [Tenant ownership](../adr/0021-permanent-tenant-ownership.md) · [Wallets architecture](wallets.md)
+
+Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.

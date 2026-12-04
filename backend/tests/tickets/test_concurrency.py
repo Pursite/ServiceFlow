@@ -4,14 +4,14 @@ from uuid import uuid4
 
 import pytest
 from apps.accounts.models import User
-from apps.accounts.services.errors import AccountError
-from apps.tickets import media, services
+from apps.tickets import media
 from apps.tickets.models import Ticket, TicketAttachment, TicketEvent
 from django.core.files.storage import storages
 from django.db import DatabaseError, connection, connections, transaction
 from tests.tenants.test_tenants_postgresql import account, public_session
 
-from .test_tickets import post_ticket, staff
+from .support_helpers import command, site_owner, support_browser
+from .test_tickets import post_ticket
 from .test_unit import upload
 
 pytestmark = pytest.mark.postgresql
@@ -57,19 +57,16 @@ def test_same_key_has_one_committed_ticket_attachment_and_event(committed_ticket
     assert [path.name for path in committed_tickets.iterdir()] == [row.attachment.storage_key]
 
 
-def test_simultaneous_review_has_one_committed_transition(committed_tickets):
+def test_simultaneous_review_has_one_committed_transition(committed_tickets, settings):
     identifier = post_ticket(public_session(account())).json()["id"]
-    actors = [staff("view_ticket", "review_ticket"), staff("view_ticket", "review_ticket")]
-
-    def review(actor):
-        actor = User.objects.get(pk=actor.pk)
-        try:
-            services.transition(actor, identifier, revision=1, action="review")
-        except AccountError as failure:
-            return failure.status
-        return 200
-
-    assert sorted(race(lambda: review(actors[0]), lambda: review(actors[1]))) == [200, 412]
+    owner = site_owner(settings)
+    first, _ = support_browser(settings, owner)
+    second, _ = support_browser(settings, owner)
+    result = race(
+        lambda: command(first, identifier, "review", 1).status_code,
+        lambda: command(second, identifier, "review", 1).status_code,
+    )
+    assert sorted(result) == [200, 412]
     assert Ticket.objects.get(pk=identifier).revision == 2
     assert TicketEvent.objects.filter(ticket_id=identifier).count() == 2
 
@@ -116,3 +113,175 @@ def test_runtime_role_cannot_remove_history_or_guarded_content(committed_tickets
                 cursor.execute(statement, [identifier] if "%s" in statement else [])
         assert failure.value.__cause__.sqlstate == state
     assert TicketEvent.objects.filter(ticket_id=identifier).count() == 1
+
+
+def test_committed_duplicate_reply_and_manual_close_race(committed_tickets, settings):
+    from .support_helpers import message
+
+    customer = account()
+    browsers = (public_session(customer), public_session(customer))
+    identifier = post_ticket(browsers[0]).json()["id"]
+    key = uuid4()
+    result = race(
+        lambda: message(browsers[0], identifier, "One message", key=key).status_code,
+        lambda: message(browsers[1], identifier, "One message", key=key).status_code,
+    )
+    assert sorted(result) == [200, 201]
+    owner = site_owner(settings)
+    reviewer, _ = support_browser(settings, owner)
+    first, second = race(
+        lambda: message(browsers[0], identifier, "Another message").status_code,
+        lambda: command(reviewer, identifier, "close", 1).status_code,
+    )
+    assert second == 200 and first in (201, 409)
+    row = Ticket.objects.get(pk=identifier)
+    assert row.status == "CLOSED" and row.events.filter(status="CLOSED").count() == 1
+    assert row.messages.count() == (2 if first == 201 else 1)
+
+
+def test_concurrent_due_workers_save_one_system_close(committed_tickets, settings, monkeypatch):
+    from datetime import timedelta
+
+    from apps.tickets import services
+    from apps.tickets.policy import now_db
+
+    from .support_helpers import message
+
+    stamp = now_db() - timedelta(hours=4)
+    monkeypatch.setattr(services, "now_db", lambda: stamp)
+    identifier = post_ticket(public_session(account())).json()["id"]
+    owner = site_owner(settings)
+    reviewer, _ = support_browser(settings, owner)
+    assert message(reviewer, identifier, "Reply", staff=True).status_code == 201
+    monkeypatch.setattr(services, "now_db", now_db)
+    result = race(services.close_next, services.close_next)
+    assert sorted(result) == [False, True]
+    row = Ticket.objects.get(pk=identifier)
+    assert row.status == "CLOSED"
+    assert row.events.filter(origin="SYSTEM", actor__isnull=True).count() == 1
+
+
+def test_full_support_elevation_email_code_is_one_time_and_bound(
+    committed_tickets, settings, isolated_redis, monkeypatch
+):
+    import re
+
+    from apps.accounts import support
+    from apps.accounts.security import recovery
+    from apps.notifications.crypto import decrypt_message
+    from apps.notifications.models import NotificationDelivery
+    from django.utils import timezone
+
+    from .support_helpers import PASSWORD, SUPPORT
+
+    owner = site_owner(settings)
+    settings.PLATFORM_SUPPORT_ENABLED = True
+    settings.ACCOUNTS_REDIS_SECURITY_ENABLED = True
+    settings.NOTIFICATIONS_DISPATCH_ENABLED = True
+    settings.RATE_LIMIT_HMAC_KEY = b"r" * 32
+    settings.OTP_HMAC_KEYS = {"test": b"o" * 32}
+    settings.OTP_HMAC_ACTIVE_KEY_ID = "test"
+    settings.AUTH_DELIVERY_KEYS = {"test": b"a" * 32}
+    settings.AUTH_DELIVERY_ACTIVE_KEY_ID = "test"
+    candidate = User.objects.create_user(
+        email=f"{uuid4().hex}@example.invalid", email_verified_at=timezone.now(), password=PASSWORD
+    )
+    support.set_grant(owner, candidate.pk, "ACTIVE", PASSWORD)
+    client, other = (public_session(candidate), public_session(candidate))
+    for browser in (client, other):
+        browser.handler.enforce_csrf_checks = True
+
+    def headers(browser):
+        csrf = browser.get("/api/v1/account/auth/csrf/").json()["csrf_token"]
+        return {"HTTP_X_CSRFTOKEN": csrf}
+
+    with isolated_redis("security") as repository:
+        monkeypatch.setattr(recovery, "redis_client", lambda _: repository.client)
+        assert client.get(SUPPORT + "tickets/").status_code == 403
+        assert (
+            client.post(
+                SUPPORT + "session/start/", {"password": PASSWORD}, content_type="application/json"
+            ).status_code
+            == 403
+        )
+        started = client.post(
+            SUPPORT + "session/start/",
+            {"password": PASSWORD},
+            content_type="application/json",
+            **headers(client),
+        )
+        assert started.status_code == 200, started.content
+        challenge = started.json()["challenge_id"]
+        notice = NotificationDelivery.objects.get(guard_ref=challenge)
+        code = re.search(
+            r"(?<![0-9])[0-9]{6}(?![0-9])",
+            decrypt_message(notice, keys=settings.AUTH_DELIVERY_KEYS).text,
+        )[0]
+        body = {"challenge_id": challenge, "code": code}
+        assert (
+            other.post(
+                SUPPORT + "session/verify/", body, content_type="application/json", **headers(other)
+            ).status_code
+            == 400
+        )
+        verified = client.post(
+            SUPPORT + "session/verify/", body, content_type="application/json", **headers(client)
+        )
+        assert verified.status_code == 200, verified.content
+        assert verified.cookies[support.COOKIE]["httponly"]
+        assert verified.cookies[support.COOKIE]["path"] == SUPPORT
+        assert client.get(SUPPORT + "tickets/").status_code == 200
+        assert (
+            client.post(
+                SUPPORT + "session/verify/",
+                body,
+                content_type="application/json",
+                **headers(client),
+            ).status_code
+            == 400
+        )
+        support.set_grant(owner, candidate.pk, "REVOKED", PASSWORD)
+        assert client.get(SUPPORT + "tickets/").status_code == 403
+
+
+def test_extension_races_with_due_worker_at_original_deadline(
+    committed_tickets, settings, monkeypatch
+):
+    from datetime import timedelta
+    from threading import local
+
+    from apps.tickets import services
+    from apps.tickets.policy import now_db
+
+    from .support_helpers import message
+    from .test_conversations import extend
+
+    chosen_time = local()
+    initial = now_db() - timedelta(hours=2)
+    chosen_time.stamp = initial
+    monkeypatch.setattr(services, "now_db", lambda: getattr(chosen_time, "stamp", None) or now_db())
+    identifier = post_ticket(public_session(account())).json()["id"]
+    owner = site_owner(settings)
+    reviewer, _ = support_browser(settings, owner)
+    support_reply = message(reviewer, identifier, "A new deadline", staff=True).json()[
+        "ticket_state"
+    ]
+    baseline = Ticket.objects.get(pk=identifier).auto_close_at
+
+    def close_due():
+        chosen_time.stamp = baseline
+        return services.close_next()
+
+    extended, closed = race(
+        lambda: (
+            extend(reviewer, identifier, support_reply["last_support_reply_at"], 24).status_code
+        ),
+        close_due,
+    )
+    row = Ticket.objects.get(pk=identifier)
+    if closed:
+        assert extended == 409 and row.status == "CLOSED"
+        assert row.auto_close_at == baseline
+    else:
+        assert extended == 200 and row.status == "IN_REVIEW"
+        assert row.auto_close_at == initial + timedelta(hours=24)

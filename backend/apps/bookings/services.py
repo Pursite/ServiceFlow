@@ -8,6 +8,7 @@ from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.utils.crypto import constant_time_compare
 
 from apps.accounts.services.authentication import lock_public_session, public_user
+from apps.accounts.site_owner import is_site_owner
 from apps.catalog.tenant_selectors import display_text
 from apps.scheduling import engine
 from apps.scheduling.models import SchedulingPolicy
@@ -115,8 +116,7 @@ def lock_scope(tenant_id, profile_id, customer_id, *, request=None, platform=Fal
                 stored.get_decoded().get("_auth_user_hash", ""),
                 actor.get_session_auth_hash(),
             )
-            or not actor.is_active
-            or not actor.is_staff
+            or not is_site_owner(actor)
             or not actor.has_perm("bookings.recover_provider_booking")
         ):
             fail("forbidden", 403)

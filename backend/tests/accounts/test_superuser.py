@@ -12,7 +12,7 @@ USERNAME = "accounts-operator-test"
 PASSWORD = "Synthetic operator test passphrase with 7 words"
 
 
-def test_noninteractive_superuser_and_admin_access(monkeypatch, client):
+def test_noninteractive_superuser_and_admin_access(monkeypatch, client, settings):
     monkeypatch.setenv("DJANGO_SUPERUSER_USERNAME", USERNAME)
     monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", PASSWORD)
     monkeypatch.delenv("DJANGO_SUPERUSER_EMAIL", raising=False)
@@ -25,6 +25,7 @@ def test_noninteractive_superuser_and_admin_access(monkeypatch, client):
     assert user.is_staff and user.is_superuser and user.is_active
     assert user.check_password(PASSWORD)
     assert PASSWORD not in output.getvalue()
+    settings.SITE_OWNER_USER_ID = user.pk
     response = client.post(reverse("admin:login"), {"username": USERNAME, "password": PASSWORD})
     assert response.status_code == 302
     assert client.get(reverse("admin:accounts_user_changelist")).status_code == 200
@@ -111,3 +112,18 @@ def test_async_superuser_manager_uses_same_validation():
 
     user = manager(USERNAME, password=PASSWORD)
     assert user.email is None and user.is_superuser and user.check_password(PASSWORD)
+
+
+def test_staff_and_non_owner_superuser_cannot_use_admin(client, settings):
+    owner = User.objects.create_superuser(username="intended-site-owner", password=PASSWORD)
+    other = User.objects.create_superuser(username="different-site-superuser", password=PASSWORD)
+    settings.SITE_OWNER_USER_ID = None
+    client.force_login(owner)
+    assert client.get(reverse("admin:index")).status_code == 302
+    settings.SITE_OWNER_USER_ID = owner.pk
+    client.force_login(other)
+    assert client.get(reverse("admin:index")).status_code == 302
+    client.logout()
+    login = client.post(reverse("admin:login"), {"username": other.username, "password": PASSWORD})
+    assert login.status_code == 200
+    assert client.get(reverse("admin:index")).status_code == 302

@@ -127,3 +127,35 @@ describe('Support tickets', () => {
     expect(screen.queryByText(content)).not.toBeInTheDocument()
   })
 })
+
+describe('Ticket conversations', () => {
+  it.each(['en', 'fa'] as const)('renders real role labels and replies in %s', async (locale) => {
+    applyLanguage(locale)
+    const fa = locale === 'fa'
+    const messages = root + id + '/messages/'
+    const state = {
+      status: 'IN_REVIEW', evaluated_at: '2026-12-03T08:00:00Z', last_support_reply_at: '2026-12-03T08:00:00Z',
+      auto_close_at: '2026-12-03T11:00:00Z', closed_at: null, closure_reason: null, can_reply: true, timeout_hours: 3,
+    }
+    const fetchTickets = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/account/auth/session/') return json(200, authenticated)
+      if (path === '/api/v1/account/auth/csrf/') return json(200, { csrf_token: 'masked-token' })
+      if (path === messages && init?.method === 'POST') return json(201, {
+        message: { id: 'm2', author_role: 'CUSTOMER', body: 'OK', created_at: '2026-12-03T08:10:00Z' },
+        ticket_state: state,
+      })
+      if (path === messages) return json(200, { results: [
+        { id: 'm1', author_role: 'SUPPORT', body: '<b>Reply</b>', created_at: '2026-12-03T08:00:00Z' },
+      ], next: null })
+      return json(200, { ...ticket, ...state })
+    })
+    vi.stubGlobal('fetch', fetchTickets)
+    open('/app/tickets/' + id)
+    expect(await screen.findByText('<b>Reply</b>')).toBeInTheDocument()
+    expect(screen.getByText(fa ? 'پشتیبانی' : 'Support')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'OK' } })
+    fireEvent.click(screen.getByRole('button', { name: fa ? 'ارسال پاسخ' : 'Send reply' }))
+    expect(await screen.findByText('OK')).toBeInTheDocument()
+    expect(fetchTickets).toHaveBeenCalledWith(messages, expect.objectContaining({ method: 'POST' }))
+  })
+})

@@ -192,3 +192,5 @@ database and broker establish connectivity only.
 For Booking maintenance templates, safe local runs, and the independent notification worker, see [Booking operations](booking-operations.md).
 
 Use the [Notifications provider guide](notification-provider-adapters.md) to review default and retained route settings across the API, worker, dispatcher, and maintenance processes.
+
+See [ticket conversations](../architecture/ticket-conversations.md) and [reporting and authorization](../architecture/reports.md) for the corresponding API, localization, and verification contracts.

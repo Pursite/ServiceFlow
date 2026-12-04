@@ -34,6 +34,8 @@ export function AppPage({ profileComplete }: { profileComplete: boolean }) {
       <nav aria-label={tr('auth:business_workspace')} className="tenant-nav">
         <Link to="/app/wallet">{tr('wallets:wallet')}</Link>
         <Link to="/app/tickets">{tr('tickets:title')}</Link>
+        <Link to="/app/reports/customer">{tr("reports:customer_title")}</Link>
+        <Link to="/app/reports/provider">{tr("reports:provider_title")}</Link>
         <Link to="/app/appointments">{tr('bookings:appointments')}</Link>
         <Link to="/app/businesses">{tr('auth:your_businesses')}</Link>
         <Link to="/app/invitations">{tr('auth:invitations')}</Link>

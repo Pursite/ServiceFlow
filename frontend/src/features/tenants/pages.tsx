@@ -526,6 +526,8 @@ function WorkspacePage({ id }: { id: string }) {
     {notice && <p role="status">{feedback(apiFeedback(notice))}</p>}
     {workspace && <>
       <p>{statusLabel(workspace.status)} · {statusLabel(workspace.role)}</p>
+      {workspace.capabilities?.includes('view_booking_summaries') && <p><Link to={'/app/businesses/' + id + '/reports'}>{tr('reports:tenant_title')}</Link></p>}
+      {workspace.capabilities?.includes('configure_schedule') && <p><Link to={'/app/reports/provider?tenant=' + id}>{tr('reports:provider_title')}</Link></p>}
       {workspace.moderation_note && <p dir="auto">{workspace.moderation_note}</p>}
       {canEdit && workspace.status === 'APPROVED' && <p className="tenant-warning">{tr('tenants:saving_changes_to_public_information_or_images_will')}</p>}
       {workspace.status === 'APPROVED' && <p><Link to={'/businesses/' + id + '/services'}>{tr('tenants:view_public_service_menu')}</Link></p>}

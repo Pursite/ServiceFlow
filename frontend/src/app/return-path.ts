@@ -1,5 +1,5 @@
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const allowed = new RegExp(`^/(?:businesses(?:/${uuid}/services)?|app/(?:invitations|tickets(?:/${uuid})?|payments/${uuid}|appointments(?:/${uuid})?|businesses(?:/${uuid})?))/?$`)
+const allowed = new RegExp(`^/(?:businesses(?:/${uuid}/services)?|app/(?:invitations|reports/(?:customer|provider)|tickets(?:/${uuid})?|payments/${uuid}|appointments(?:/${uuid})?|businesses(?:/${uuid}(?:/reports)?)?))/?$`)
 
 export function allowedDestination(value: string) {
   if (value.length > 512 || [...value].some((character) => character <= ' ' || character.charCodeAt(0) === 127)) return undefined

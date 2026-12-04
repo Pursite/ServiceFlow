@@ -124,6 +124,7 @@ def test_reviewed_medical_publication_and_provider_owned_templates(
     sent = write(owner, "post", base + "moderation/submit/", etag=f'"{tenant.revision}"')
     assert sent.status_code == 200, sent.content
     reviewer = User.objects.create(username="medical-review", is_staff=True, is_superuser=True)
+    settings.SITE_OWNER_USER_ID = reviewer.pk
     with pytest.raises(services.TenantError) as error:
         services.moderate(reviewer, tenant.pk, "approve", sent.json()["revision"])
     assert error.value.code == "medical_publication_disabled"
@@ -151,6 +152,7 @@ def test_catalog_retirement_withdraws_approval_and_needs_review(medical_data, se
     )
     sent = write(owner, "post", f"{tenant.pk}/moderation/submit/", etag=f'"{tenant.revision}"')
     reviewer = User.objects.create(username="catalog-review", is_staff=True, is_superuser=True)
+    settings.SITE_OWNER_USER_ID = reviewer.pk
     tenant = services.moderate(reviewer, tenant.pk, "approve", sent.json()["revision"])
     profession = Profession.objects.get(slug="dermatology")
     browser = Client()

@@ -116,3 +116,5 @@ See the [Wallets API](../api/wallets.md), [operations runbook](../engineering/wa
 and [ADR 0019](../adr/0019-wallets-financial-ledger.md).
 
 See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.
+
+Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.

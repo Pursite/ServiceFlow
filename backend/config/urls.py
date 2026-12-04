@@ -15,6 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from apps.tickets.conversation_api import OwnerExtendDeadline
 from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
@@ -36,11 +37,21 @@ urlpatterns = [
     path("sitemap.xml", sitemap, name="sitemap"),
     path("admin/", admin.site.urls),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="api-schema"),
+    path("api/v1/", include("apps.reports.urls")),
+    path("api/v1/", include("apps.reports.performance")),
+    path("api/v1/", include("apps.reports.support")),
     path("api/v1/account/", include("apps.accounts.api.urls")),
     path("api/v1/catalog/", include("apps.catalog.api.urls")),
     path("api/v1/locations/", include("apps.locations.api.urls")),
     path("api/v1/wallets/me/", include(("apps.wallets.urls", "wallets"))),
     path("api/v1/tickets/", include("apps.tickets.urls")),
+    path("api/v1/support/", include("apps.accounts.api.support")),
+    path("api/v1/support/", include("apps.tickets.conversation_api")),
+    path(
+        "api/v1/owner/tickets/<uuid:ticket_id>/deadline/",
+        OwnerExtendDeadline.as_view(),
+        name="owner-ticket-deadline",
+    ),
     path("api/v1/payments/", include("apps.payments.urls")),
     path("api/v1/bookings/", include("apps.bookings.urls")),
     path("api/v1/tenants/", include("apps.tenants.urls")),

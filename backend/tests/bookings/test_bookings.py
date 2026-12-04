@@ -582,7 +582,9 @@ def test_manager_summary_excludes_other_roles_and_private_details(setup_booking,
     assert post(manager, ROOT + f"{row.pk}/cancel/", revision=2).status_code == 404
 
 
-def test_platform_recovery_needs_permission_and_no_eligible_owner(setup_booking, monkeypatch):
+def test_platform_recovery_needs_permission_and_no_eligible_owner(
+    setup_booking, monkeypatch, settings
+):
     from django.contrib.auth.models import Permission
 
     _, profile, _, customer, ordered, endpoint = setup_booking
@@ -595,8 +597,13 @@ def test_platform_recovery_needs_permission_and_no_eligible_owner(setup_booking,
     browser.force_login(staff)
     path = f"/admin/bookings/booking/{row.pk}/resolve-provider/"
     command = {"revision": "2", "idempotency_key": str(uuid4())}
-    assert browser.post(path, command).status_code == 404
+    assert browser.post(path, command).status_code == 302
     staff.user_permissions.add(Permission.objects.get(codename="recover_provider_booking"))
+    assert browser.post(path, command).status_code == 302
+    staff.is_superuser = True
+    staff.save(update_fields=["is_superuser"])
+    settings.SITE_OWNER_USER_ID = staff.pk
+    browser.force_login(staff)
     assert browser.post(path, command).status_code == 404
     provider_user = profile.membership.user
     provider_user.is_active = False

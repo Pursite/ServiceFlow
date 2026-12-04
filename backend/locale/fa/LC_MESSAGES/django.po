@@ -937,29 +937,26 @@ msgstr "دست‌کم ۱۰ نویسهٔ معنادار و حداکثر ۳٬۰۰�
 msgid "Remove unsupported characters from the description."
 msgstr "نویسه‌های پشتیبانی‌نشده را از شرح درخواست حذف کنید."
 
-msgid "Support ticket"
-msgstr "درخواست پشتیبانی"
+msgid "This ticket is closed."
+msgstr "این درخواست بسته شده است."
 
-msgid "Ticket status"
-msgstr "وضعیت درخواست"
+msgid "Manage platform support access"
+msgstr "مدیریت دسترسی پشتیبانی سامانه"
 
-msgid "Submitted description"
-msgstr "شرح ارسالی"
+msgid "Save support access"
+msgstr "ذخیره دسترسی پشتیبانی"
 
-msgid "View ticket image"
-msgstr "مشاهدهٔ تصویر درخواست"
+msgid "Account ID"
+msgstr "شناسه حساب"
 
-msgid "Ticket history"
-msgstr "تاریخچهٔ درخواست"
+msgid "Support access"
+msgstr "دسترسی پشتیبانی"
 
-msgid "Start review"
-msgstr "آغاز بررسی"
+msgid "Site owner password"
+msgstr "گذرواژه مالک سامانه"
 
-msgid "Close ticket"
-msgstr "بستن درخواست"
+msgid "Customer"
+msgstr "مشتری"
 
-msgid "Search by exact ticket ID."
-msgstr "با شناسهٔ دقیق درخواست جست‌وجو کنید."
-
-msgid "Ticket status updated."
-msgstr "وضعیت درخواست به‌روز شد."
+msgid "Support"
+msgstr "پشتیبانی"

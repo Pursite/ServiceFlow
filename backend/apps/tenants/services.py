@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.accounts.models import OwnerIdentity, User
 from apps.accounts.services.authentication import lock_public_session
+from apps.accounts.site_owner import is_site_owner
 from apps.catalog.models import MEDICAL_CATEGORY, BusinessCategory, Profession, StaffService
 from apps.locations.selectors import IRAN, IRAN_TIMEZONE
 from apps.locations.services import InvalidSelection, lock_city_hierarchy
@@ -548,12 +549,7 @@ def moderate(actor, tenant_id, decision, revision, *, reason="", note=""):
         .order_by("pk")
     }
     actor = actors.get(actor_id)
-    if (
-        actor is None
-        or not actor.is_active
-        or not actor.is_staff
-        or not actor.has_perm("tenants.moderate_tenant")
-    ):
+    if not is_site_owner(actor) or not actor.has_perm("tenants.moderate_tenant"):
         fail("forbidden", 403)
     tenant = Tenant.objects.select_for_update().get(pk=tenant_id)
     check_revision(tenant, revision)

@@ -103,6 +103,7 @@ class OtpContext:
     resend_deadline_ms: int | None = None
     proof_purpose: str | None = None
     locale: str | None = None
+    support_grant_revision: int | None = None
 
     def __post_init__(self):
         _require_digest(self.destination_digest)
@@ -121,6 +122,7 @@ class OtpContext:
             self.reservation_expires_ms,
             self.phone_revision,
             self.resend_deadline_ms,
+            self.support_grant_revision,
         ):
             if value is not None and (type(value) is not int or not 0 <= value < 2**63):
                 raise ValueError("Invalid OTP context.")
@@ -137,6 +139,8 @@ class OtpContext:
             del values["proof_purpose"]  # Preserve existing OTP bindings.
         if self.locale is None:
             del values["locale"]
+        if self.support_grant_revision is None:
+            del values["support_grant_revision"]
         return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
@@ -251,11 +255,14 @@ class SecurityRepository:
         ):
             raise ValueError("Invalid OTP preparation.")
         epoch = permit.epoch
+        context_data = asdict(context)
+        if context.support_grant_revision is None:
+            del context_data["support_grant_revision"]
         payload = json.dumps(
             {
                 "id": challenge_id.hex,
                 "delivery_id": delivery_id.hex,
-                "context": json.dumps(asdict(context)),
+                "context": json.dumps(context_data),
                 "binding": context.binding,
                 "digest": digest,
                 "fingerprint": fingerprint,

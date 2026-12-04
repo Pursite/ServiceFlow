@@ -1,0 +1,42 @@
+.report-filters, .report-metrics {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.report-metrics dd {
+  margin-inline-start: 0;
+  font-weight: 650;
+}
+
+.report-bars {
+  display: flex;
+  align-items: end;
+  gap: 0.125rem;
+  block-size: 7rem;
+  border-block-end: 1px solid currentColor;
+  margin-block: 0.75rem;
+}
+
+.report-bars span {
+  flex: 1;
+  background: currentColor;
+}
+
+.report-history {
+  padding-inline-start: 1.25rem;
+}
+
+.report-history dl {
+  margin-block: 0.5rem;
+}
+
+.report-history dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.report-history dd {
+  margin-inline-start: 0;
+}

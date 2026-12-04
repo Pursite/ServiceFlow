@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { tr, language } from '../../i18n'
-import { formatCount, formatDate } from '../../i18n/format'
+import { formatCount, formatDate, formatDateTime } from '../../i18n/format'
 import { LocalizedFileInput } from '../../i18n/LocalizedFileInput'
 import { AuthApiError, AuthClient } from '../auth/api/client'
 import { errorMessage } from '../auth/api/errors'
@@ -213,34 +213,185 @@ export function TicketHome() {
   </main>
 }
 
+type TicketState = {
+  status: Ticket['status']
+  last_support_reply_at: string | null
+  evaluated_at: string
+  auto_close_at: string | null
+  closed_at: string | null
+  closure_reason: 'MANUAL' | 'INACTIVITY' | null
+  timeout_hours: number | null
+  can_reply: boolean
+}
+
+type ConversationTicket = Ticket & TicketState
+type Message = { id: string; author_role: 'CUSTOMER' | 'SUPPORT'; body: string; created_at: string }
+type MessagePage = { results: Message[]; next: string | null }
+type Reply = { message: Message; ticket_state: TicketState }
+
+function ordered(messages: Message[]) {
+  return [...new Map(messages.map((message) => [message.id, message])).values()]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+}
+
 function TicketDetails({ ticketId }: { ticketId: string }) {
   const locale = language()
   const { refreshSession } = useSession()
-  const [ticket, setTicket] = useState<Ticket>()
+  const [ticket, setTicket] = useState<ConversationTicket>()
   const [error, setError] = useState('')
+  const [replyError, setReplyError] = useState('')
   const [imageError, setImageError] = useState(false)
+  const [messages, setMessages] = useState<Message[]>([])
+  const [older, setOlder] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [working, setWorking] = useState(false)
+  const [atDeadline, setAtDeadline] = useState(false)
+  const read = useRef<AbortController>(undefined)
+  const submission = useRef<AbortController>(undefined)
+  const olderRequest = useRef<AbortController>(undefined)
+  const identity = useRef<string>(undefined)
+  const pauseUntil = useRef(0)
+  const refresh = useRef<() => void>(() => undefined)
+  const endpoint = base + ticketId + '/'
 
   useEffect(() => {
-    const controller = new AbortController()
-    void authApi.tenantRequest<Ticket>(base + ticketId + '/', { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted) { setTicket(result); setError('') }
-    }).catch((failure: unknown) => {
-      if (controller.signal.aborted) return
-      setTicket(undefined)
-      if (accessLost(failure)) void refreshSession()
-      setError(errorMessage(failure))
-    })
-    return () => controller.abort()
-  }, [locale, refreshSession, ticketId])
+    function load() {
+      if (document.visibilityState === 'hidden' || read.current || submission.current || pauseUntil.current > Date.now()) return
+      const controller = new AbortController()
+      read.current = controller
+      void authApi.tenantRequest<ConversationTicket>(endpoint, { signal: controller.signal }).then(async (result) => {
+        if (controller.signal.aborted) return
+        setTicket(result)
+        setAtDeadline(false)
+        setError('')
+        const page = await authApi.tenantRequest<MessagePage>(endpoint + 'messages/', { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setMessages((items) => ordered([...items, ...(page?.results ?? [])]))
+        if (olderRequest.current === undefined) setOlder((current) => current ?? page?.next ?? null)
+      }).catch((failure: unknown) => {
+        if (controller.signal.aborted) return
+        if (failure instanceof AuthApiError && failure.retryAfter) pauseUntil.current = Date.now() + failure.retryAfter * 1000
+        if (accessLost(failure)) {
+          setTicket(undefined); setMessages([]); setDraft(''); identity.current = undefined
+          void refreshSession()
+        }
+        setError(errorMessage(failure))
+      }).finally(() => { if (read.current === controller) read.current = undefined })
+    }
+    refresh.current = load
+    load()
+    const poll = window.setInterval(load, 30_000)
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', load)
+    return () => {
+      refresh.current = () => undefined
+      read.current?.abort(); read.current = undefined
+      submission.current?.abort(); submission.current = undefined
+      olderRequest.current?.abort(); olderRequest.current = undefined
+      window.clearInterval(poll)
+      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', load)
+    }
+  }, [endpoint, locale, refreshSession])
 
+  useEffect(() => {
+    if (!ticket?.auto_close_at || ticket.status === 'CLOSED' || !ticket.evaluated_at) return
+    const delay = Math.max(0, Date.parse(ticket.auto_close_at) - Date.parse(ticket.evaluated_at))
+    const timer = window.setTimeout(() => { setAtDeadline(true); refresh.current() }, delay)
+    return () => window.clearTimeout(timer)
+  }, [ticket?.auto_close_at, ticket?.evaluated_at, ticket?.status])
+
+  async function loadOlder() {
+    if (!older || olderRequest.current) return
+    const controller = new AbortController()
+    olderRequest.current = controller
+    try {
+      const page = await authApi.tenantRequest<MessagePage>(older, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      setMessages((items) => ordered([...page.results, ...items]))
+      setOlder(page.next)
+    } catch (failure) {
+      if (!controller.signal.aborted) setReplyError(errorMessage(failure))
+    } finally {
+      if (olderRequest.current === controller) olderRequest.current = undefined
+    }
+  }
+
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    if (submission.current || !ticket || ticket.status === 'CLOSED' || (atDeadline && ticket.auto_close_at)) return
+    const body = draft.replace(/\r\n?/g, '\n').trim()
+    if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(body) || [...body].length > 3000) {
+      setReplyError(t('reply_limits'))
+      return
+    }
+    read.current?.abort(); read.current = undefined
+    const controller = new AbortController()
+    submission.current = controller
+    setWorking(true); setReplyError('')
+    let needsRefresh = false
+    try {
+      identity.current ??= crypto.randomUUID()
+      const result = await authApi.tenantRequest<Reply>(endpoint + 'messages/', {
+        method: 'POST', body: { body }, idempotencyKey: identity.current, signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      setMessages((items) => ordered([...items, result.message]))
+      setTicket((current) => current && { ...current, ...result.ticket_state })
+      identity.current = undefined
+      setDraft('')
+    } catch (failure) {
+      if (controller.signal.aborted) return
+      if (accessLost(failure)) {
+        setTicket(undefined); setMessages([]); setDraft(''); identity.current = undefined
+        void refreshSession()
+      }
+      needsRefresh = failure instanceof AuthApiError && failure.code === 'ticket_closed'
+      setReplyError(errorMessage(failure))
+    } finally {
+      if (submission.current === controller) submission.current = undefined
+      if (!controller.signal.aborted) {
+        setWorking(false)
+        if (needsRefresh) refresh.current()
+      }
+    }
+  }
+
+  const expired = Boolean(ticket?.auto_close_at && atDeadline && ticket.status !== 'CLOSED')
   return <>
     {error && <p role="alert">{error}</p>}
     {!ticket && !error && <p role="status">{t('loading')}</p>}
     {ticket && <>
+      <h2>{t(ticket.category)}</h2>
+      <p><bdi>{ticket.id}</bdi></p>
       <TicketSummary ticket={ticket} />
-      {ticket.attachment && !imageError && <img className="ticket-preview" src={base + ticketId + '/attachment/'}
+      {ticket.attachment && !imageError && <img className="ticket-preview" src={endpoint + 'attachment/'}
         alt={t('submitted_image')} onError={() => setImageError(true)} />}
       {imageError && <p role="alert">{t('image_unavailable')}</p>}
+      <h2>{t('conversation')}</h2>
+      {older && <button type="button" onClick={() => void loadOlder()}>{t('older_replies')}</button>}
+      <ol className="ticket-messages">
+        {messages.map((message) => <li key={message.id} className={message.author_role === 'SUPPORT' ? 'ticket-support-message' : undefined}>
+          <div><strong>{t(message.author_role)}</strong> · <bdi>{formatDateTime(message.created_at)}</bdi></div>
+          <p className="ticket-description" dir="auto">{message.body}</p>
+        </li>)}
+      </ol>
+      {ticket.status === 'CLOSED'
+        ? <p>{t(ticket.closure_reason === 'INACTIVITY' ? 'closed_inactivity' : 'closed_manual', {
+          date: ticket.closed_at ? formatDateTime(ticket.closed_at) : '',
+        })} <Link to="/app/tickets">{t('new_ticket')}</Link></p>
+        : <>
+          {ticket.auto_close_at
+            ? <p>{t('deadline', { date: formatDateTime(ticket.auto_close_at) })}</p>
+            : <p>{t('waiting_support')}</p>}
+          {expired && <p role="status">{t('checking_deadline')}</p>}
+          <form onSubmit={(event) => void send(event)}>
+            <label>{t('reply')}<textarea value={draft} dir="auto" rows={4} disabled={working || expired}
+              onChange={(event) => { setDraft(event.currentTarget.value); identity.current = undefined; setReplyError('') }} /></label>
+            <button type="submit" disabled={working || expired}>{t('send_reply')}</button>
+          </form>
+        </>}
+      {replyError && <p role="alert">{replyError}</p>}
     </>}
   </>
 }

@@ -61,6 +61,7 @@ def _template(purpose, first_phone, proof_purpose):
         ChallengePurpose.CONFIRM_EMAIL: EmailTemplate.CONFIRM_EMAIL,
         ChallengePurpose.RECLAIM_EMAIL: EmailTemplate.RECLAIM_EMAIL,
         VERIFY_EMAIL_OWNER: EmailTemplate.VERIFY_EMAIL_OWNER,
+        ChallengePurpose.SUPPORT_ELEVATION: EmailTemplate.SUPPORT_ELEVATION,
         ChallengePurpose.PHONE_LOGIN: SMSTemplate.PHONE_LOGIN,
         ChallengePurpose.CHANGE_PHONE: SMSTemplate.VERIFY_PHONE
         if first_phone

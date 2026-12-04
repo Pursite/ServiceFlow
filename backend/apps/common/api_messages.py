@@ -8,6 +8,7 @@ MESSAGES = {
     "ticket_invalid_multipart": _("Send valid ticket form data."),
     "ticket_multipart_required": _("Send the ticket using multipart form data."),
     "ticket_stale_revision": _("The ticket status has changed. Refresh and try again."),
+    "ticket_closed": _("This ticket is closed."),
     "payment_unavailable": _("Payment is temporarily unavailable."),
     "payment_in_progress": _("Another payment attempt is still in progress."),
     "checkout_window_unavailable": _(

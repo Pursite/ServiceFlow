@@ -65,7 +65,7 @@ def test_owner_envelope_is_randomized_and_bound_to_subject(identity_keys):
 @pytest.mark.postgresql
 @pytest.mark.usefixtures("serviceflow_db")
 def test_review_and_name_change_withdraw_publication_for_all_owned_businesses(
-    geography, identity_keys
+    geography, identity_keys, settings
 ):
     user = account()
     browser = public_session(user)
@@ -98,6 +98,7 @@ def test_review_and_name_change_withdraw_publication_for_all_owned_businesses(
     from apps.accounts.models import User
 
     staff = User.objects.create(username="identity-reviewer", is_staff=True, is_superuser=True)
+    settings.SITE_OWNER_USER_ID = staff.pk
     for item in (business, second):
         tenant = Tenant.objects.get(pk=item["id"])
         submitted = write(
@@ -178,6 +179,7 @@ def test_synthetic_business_onboarding_keeps_private_identifiers_out_of_public_m
     response = browser.put(URL, identity_data, content_type="application/json", HTTP_IF_MATCH='"0"')
     assert response.status_code == 200 and value.encode() not in response.content
     reviewer = User.objects.create(username="synthetic-reviewer", is_staff=True, is_superuser=True)
+    settings.SITE_OWNER_USER_ID = reviewer.pk
     rejected = owner_identity.review(reviewer, owner.pk, 1, "reject", reason="inconsistent")
     assert rejected.status == OwnerIdentity.Status.REJECTED
     assert write(browser, "post", prefix + "registration/complete/", etag=etag).status_code == 409

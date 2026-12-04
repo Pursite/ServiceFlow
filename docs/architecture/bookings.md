@@ -39,3 +39,5 @@ Participants can read their own accepted services and private request reasons. O
 Commit one notice intent per event and recipient. Relay to the existing encrypted outbox with stable dedupe and final recipient and relevance checks under the worker's submission-start transaction. Prefer a supported verified Iranian mobile route, then a verified email route. The current production Twilio adapter has no Iranian route. Production external delivery therefore needs verified email or a separately approved Iranian SMS integration. In-app history remains available to eligible participants. External messages use neutral English or Persian copy and the authenticated appointments page. The delivery log keeps safe status and correlation data.
 
 See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.
+
+See [ticket conversations](../architecture/ticket-conversations.md) and [reporting and authorization](../architecture/reports.md) for the corresponding API, localization, and verification contracts.

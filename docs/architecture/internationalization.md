@@ -91,3 +91,5 @@ assets belong in the build and deployment packages. Run the frontend build
 before Django `collectstatic` to package the site's local fonts.
 
 Tickets uses the `tickets` React namespace and backend gettext for category, status, and error labels. Submitted descriptions are preserved as plain text in their original language. See the [Tickets API](../api/tickets.md).
+
+See [ticket conversations](../architecture/ticket-conversations.md) and [reporting and authorization](../architecture/reports.md) for the corresponding API, localization, and verification contracts.

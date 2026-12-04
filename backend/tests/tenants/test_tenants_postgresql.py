@@ -33,7 +33,7 @@ from apps.tenants.models import (
 )
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import Client
+from django.test import Client, override_settings
 from django.utils import timezone
 from PIL import Image
 
@@ -167,7 +167,8 @@ def review(client, tenant_id, decision="approve"):
     moderator = User.objects.create(
         username=f"moderator-{uuid4()}", is_staff=True, is_superuser=True
     )
-    return services.moderate(moderator, tenant_id, decision, submitted.json()["revision"])
+    with override_settings(SITE_OWNER_USER_ID=moderator.pk):
+        return services.moderate(moderator, tenant_id, decision, submitted.json()["revision"])
 
 
 def test_draft_is_atomic_idempotent_and_scoped():
@@ -203,7 +204,9 @@ def test_draft_is_atomic_idempotent_and_scoped():
 
 
 @pytest.mark.parametrize("mode", ["SOLO", "TEAM"])
-def test_registration_moderation_and_public_address_without_optional_fields(geography, mode):
+def test_registration_moderation_and_public_address_without_optional_fields(
+    geography, mode, settings
+):
     client = public_session(account())
     item, etag = setup_business(client, geography, mode=mode)
     tenant = Tenant.objects.get(pk=item["id"])
@@ -215,6 +218,7 @@ def test_registration_moderation_and_public_address_without_optional_fields(geog
     submitted = write(client, "post", item["id"] + "/moderation/submit/", etag=etag)
     assert submitted.status_code == 200, submitted.content
     moderator = User.objects.create(username="moderator", is_staff=True, is_superuser=True)
+    settings.SITE_OWNER_USER_ID = moderator.pk
     approved = services.moderate(moderator, tenant.pk, "approve", submitted.json()["revision"])
     public = Client().get(path + "?lang=fa")
     assert public.status_code == 200, public.content
@@ -580,7 +584,8 @@ def test_withdrawal_and_reapproval_reuse_pending_invitation_with_a_fresh_round(
         moderator = User.objects.create(
             username="suspending-moderator", is_staff=True, is_superuser=True
         )
-        tenant = services.moderate(moderator, tenant_id, "suspend", tenant.revision)
+        with override_settings(SITE_OWNER_USER_ID=moderator.pk):
+            tenant = services.moderate(moderator, tenant_id, "suspend", tenant.revision)
 
     request = DeliveryGuardRequest(
         delivery.pk, intent.invitation_id, delivery.channel, delivery.expires_at, phone
@@ -601,7 +606,8 @@ def test_withdrawal_and_reapproval_reuse_pending_invitation_with_a_fresh_round(
         tenant_id=tenant_id, role=Role.MANAGER, status="ACTIVE"
     ).exists()
     if withdrawal == "suspend":
-        services.moderate(moderator, tenant_id, "restore", tenant.revision)
+        with override_settings(SITE_OWNER_USER_ID=moderator.pk):
+            services.moderate(moderator, tenant_id, "restore", tenant.revision)
     review(owner, tenant_id)
     visible = recipient.get(API + "me/invitations/").json()["results"]
     assert [(row["id"], row["expires_at"]) for row in visible] == [(identifier, expires_at)]
