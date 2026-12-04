@@ -16,7 +16,7 @@ from apps.tenants.api import query_params
 from apps.tickets.api import ticket_state
 from apps.tickets.conversation_api import OwnerPermission
 from apps.tickets.models import AuthorRole, Category, Status, Ticket, TicketEvent, TicketMessage
-from apps.tickets.selectors import status_filter
+from apps.tickets.selectors import closure_details, due_closure, effective_status, status_filter
 
 from .api import PERIOD_QUERY, page_data, report_budget, uuid_filter
 from .filters import PeriodInput, period_from
@@ -87,6 +87,33 @@ def _seconds(duration):
     return duration.days * 86_400 + duration.seconds if duration is not None else None
 
 
+def with_closure_event(rows):
+    closed = TicketEvent.objects.filter(
+        ticket_id=OuterRef("pk"), revision=OuterRef("revision"), status=Status.CLOSED
+    )
+    return rows.annotate(
+        closed_origin=Subquery(closed.values("origin")[:1]),
+        closed_recorded=Subquery(closed.values("occurred_at")[:1]),
+    )
+
+
+def project_history_row(row, now):
+    status = effective_status(row["status"], row["auto_close_at"], now)
+    closure = closure_details(
+        status, row["auto_close_at"], row["closed_origin"], row["closed_recorded"]
+    )
+    return {
+        "id": row["id"],
+        "category": row["category"],
+        "display_title": str(Category(row["category"]).label),
+        "status": status,
+        "created_at": row["created_at"],
+        "auto_close_at": row["auto_close_at"],
+        "last_support_reply_at": row["last_support_reply_at"],
+        **closure,
+    }
+
+
 def relevant_tickets(rows, member_id, period, date_basis, now):
     answers = replies().filter(ticket_id=OuterRef("pk"))
     manual = manual_closures().filter(ticket_id=OuterRef("pk"))
@@ -104,17 +131,13 @@ def relevant_tickets(rows, member_id, period, date_basis, now):
             first = first.filter(author_id=member_id)
         return rows.filter(Exists(within(first, "created_at", period)))
     # An automatic closure belongs to a conversation, never to a support actor.
-    closed = TicketEvent.objects.filter(ticket_id=OuterRef("pk"), status=Status.CLOSED)
-    rows = rows.annotate(
-        closed_origin=Subquery(closed.values("origin")[:1]),
-        closed_recorded=Subquery(closed.values("occurred_at")[:1]),
-    )
+    rows = with_closure_event(rows)
     start, end = period.bounds
     return rows.filter(
         Q(closed_origin="HUMAN", closed_recorded__gte=start, closed_recorded__lt=end)
         | (
             Q(auto_close_at__gte=start, auto_close_at__lt=end)
-            & (Q(closed_origin="SYSTEM") | Q(status=Status.IN_REVIEW, auto_close_at__lte=now))
+            & (Q(closed_origin="SYSTEM") | due_closure(now))
         )
     )
 
@@ -225,22 +248,22 @@ class Performance(PrivateAPI):
                     first_support_reply_at=Subquery(first.values("created_at")[:1])
                 )
                 if self.kind == "history":
-                    base = visible.values(
+                    base = with_closure_event(visible).values(
                         "id",
                         "category",
                         "status",
                         "created_at",
                         "auto_close_at",
                         "last_support_reply_at",
+                        "closed_origin",
+                        "closed_recorded",
                     )
                     result = page_data(
                         request,
                         base,
                         "created_at",
                         bound_scope=key,
-                        project=lambda item: (
-                            item | {"display_title": str(Category(item["category"]).label)}
-                        ),
+                        project=lambda item: project_history_row(item, now),
                     )
                 else:
                     ticket = visible.filter(pk=ticket_id).first()

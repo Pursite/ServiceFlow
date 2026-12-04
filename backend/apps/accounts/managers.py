@@ -1,3 +1,4 @@
+from contextvars import ContextVar
 from uuid import uuid4
 
 from django.contrib.auth.models import UserManager as DjangoUserManager
@@ -6,6 +7,8 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from .identity import iran_mobile, normalize_email_address
+
+superuser_id_receiver = ContextVar("superuser_id_receiver", default=None)
 
 
 class UserManager(DjangoUserManager):
@@ -106,6 +109,9 @@ class UserManager(DjangoUserManager):
     def create_superuser(self, username, email=None, password=None, **extra_fields):
         user = self._build_superuser(username, email, password, **extra_fields)
         user.save(using=self._db)
+        receiver = superuser_id_receiver.get()
+        if receiver is not None:
+            receiver(user.pk)
         return user
 
     async def acreate_superuser(self, username, email=None, password=None, **extra_fields):

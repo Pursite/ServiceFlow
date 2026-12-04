@@ -62,6 +62,10 @@ Use [the Accounts API guide](../api/accounts.md) to bootstrap CSRF, maintain
 cookies and exercise the session, OTP and recovery endpoints. For production
 routes and configuration, see the [provider runbook](authentication-delivery.md).
 
+## Local Django Admin
+
+Use the [site-owner setup guide](support-authorization.md#configure-the-site-owner) to identify an existing eligible account. If you need a new superuser, `python backend/manage.py createsuperuser` prints its saved ID. Explicitly set `SITE_OWNER_USER_ID` in the local environment and restart Django. Keep `PLATFORM_SUPPORT_ENABLED=false` for ordinary local Admin access.
+
 ## Development tooling
 
 The `Makefile` runs tools from `.venv` by default. Run it from the repository

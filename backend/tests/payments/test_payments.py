@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 from threading import Barrier
 from uuid import uuid4
 
@@ -17,6 +17,7 @@ from apps.payments.models import (
     PaymentReceipt,
     ReconciliationCase,
 )
+from apps.scheduling.engine import TEHRAN
 from apps.tenants.models import Membership, Role, Tenant
 from apps.wallets.models import AccountKind, DepositReservation, Wallet
 from apps.wallets.policy import deposit_amount, now_db
@@ -65,12 +66,13 @@ def process(identifier):
     worker.process_attempt(identifier)
 
 
-def new_hold(principal=None):
+def new_hold(principal=None, *, start=None):
     with transaction.atomic():
         studio = workspace()
     payer = principal or mature_user()
     browser = public_session(payer)
-    start = (now_db() + timedelta(hours=5)).replace(minute=0, second=0, microsecond=0)
+    if start is None:
+        start = (now_db() + timedelta(hours=5)).replace(minute=0, second=0, microsecond=0)
     _, _, _, offering, endpoint = studio
     row = hold(
         browser,
@@ -233,10 +235,13 @@ def test_verified_receipt_survives_interrupted_application_and_competing_retries
 
 
 def test_provider_and_customer_private_conflicts_classify_without_identifiers(committed_payments):
-    row, _, _, studio = new_hold()
+    tomorrow = now_db().astimezone(TEHRAN).date() + timedelta(days=1)
+    start = datetime.combine(tomorrow, time(1, 30), tzinfo=TEHRAN).astimezone(UTC)
+    row, _, _, studio = new_hold(start=start)
     tenant, profile, _, offering, _ = studio
     viewer = public_session(mature_user())
-    day = row.starts_at.date()
+    day = row.starts_at.astimezone(TEHRAN).date()
+    assert row.starts_at.date() < day
     body = {
         "from": str(day),
         "to": str(day + timedelta(days=1)),

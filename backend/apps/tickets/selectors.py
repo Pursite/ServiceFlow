@@ -19,16 +19,27 @@ def attachment_for(tickets, identifier):
     ).attachment
 
 
-def effective_status(ticket, now):
-    if ticket.status == Status.IN_REVIEW and ticket.auto_close_at and ticket.auto_close_at <= now:
+def effective_status(status, auto_close_at, now):
+    if status == Status.IN_REVIEW and auto_close_at is not None and auto_close_at <= now:
         return Status.CLOSED
-    return ticket.status
+    return status
+
+
+def closure_details(status, auto_close_at, origin, recorded_at):
+    if status != Status.CLOSED:
+        return {"closure_reason": None, "closed_at": None}
+    if origin == "HUMAN":
+        return {"closure_reason": "MANUAL", "closed_at": recorded_at}
+    return {"closure_reason": "INACTIVITY", "closed_at": auto_close_at}
+
+
+def due_closure(now):
+    return Q(status=Status.IN_REVIEW, auto_close_at__lte=now)
 
 
 def status_filter(rows, status, now):
-    due = Q(status=Status.IN_REVIEW, auto_close_at__lte=now)
     if status == Status.CLOSED:
-        return rows.filter(Q(status=Status.CLOSED) | due)
+        return rows.filter(Q(status=Status.CLOSED) | due_closure(now))
     if status == Status.IN_REVIEW:
-        return rows.filter(status=status).exclude(due)
+        return rows.filter(status=status).exclude(due_closure(now))
     return rows.filter(status=status)

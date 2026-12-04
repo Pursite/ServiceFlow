@@ -226,6 +226,6 @@ Changes to Wallets must preserve sealed ledger history, PostgreSQL authority,
 and provider-independent boundaries. See the
 [Wallets operations guide](docs/engineering/wallet-operations.md).
 
-Tickets owns informational user reports, private image attachments, and review history. Platform review uses Accounts grants and purpose-bound support sessions. Django Admin belongs to the configured site owner. Reports projects existing scoped operational data. Do not connect Tickets to booking or financial operations. See the [Tickets operations guide](docs/engineering/ticket-operations.md).
+Tickets owns informational user reports, private image attachments, and review history. Platform review uses Accounts grants and purpose-bound support sessions. Django Admin belongs to the configured site owner. The Accounts `createsuperuser` command prints the saved Account ID for explicit [site-owner configuration](docs/engineering/support-authorization.md#configure-the-site-owner). Reports projects existing scoped operational data. Do not connect Tickets to booking or financial operations. See the [Tickets operations guide](docs/engineering/ticket-operations.md).
 
 Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.

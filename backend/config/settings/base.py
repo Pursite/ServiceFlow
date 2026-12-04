@@ -38,6 +38,8 @@ X_FRAME_OPTIONS = "DENY"
 
 INSTALLED_APPS = [
     "apps.accounts.apps.SiteOwnerAdminConfig",
+    # Earlier apps override management commands registered by later apps.
+    "apps.accounts.apps.AccountsConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -46,7 +48,6 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "drf_spectacular",
-    "apps.accounts.apps.AccountsConfig",
     "apps.catalog.apps.CatalogConfig",
     "apps.locations.apps.LocationsConfig",
     "apps.notifications.apps.NotificationsConfig",

@@ -28,7 +28,7 @@ from apps.common.api_messages import error_body
 
 from . import media, serializers, services
 from .policy import BUDGETS, MAX_BODY_BYTES, PAGE_SIZE, now_db
-from .selectors import attachment_for, effective_status, own_tickets
+from .selectors import attachment_for, closure_details, effective_status, own_tickets
 
 API_ERRORS = dict.fromkeys((400, 403, 404, 409, 413, 415, 429, 503), ErrorResponse)
 CSRF = OpenApiParameter("X-CSRFToken", str, OpenApiParameter.HEADER, required=True)
@@ -63,7 +63,7 @@ def output(ticket, now=None):
         "id": ticket.pk,
         "category": ticket.category,
         "description": ticket.description,
-        "status": effective_status(ticket, now),
+        "status": effective_status(ticket.status, ticket.auto_close_at, now),
         "created_at": ticket.created_at,
         "updated_at": ticket.updated_at,
         "attachment": None
@@ -78,13 +78,16 @@ def output(ticket, now=None):
 
 def ticket_state(ticket, now=None):
     now = now or now_db()
-    status = effective_status(ticket, now)
-    closure_reason, closed_at = None, None
-    if status == "CLOSED":
+    status = effective_status(ticket.status, ticket.auto_close_at, now)
+    event = None
+    if ticket.status == "CLOSED":
         event = ticket.events.filter(revision=ticket.revision, status="CLOSED").first()
-        automatic = event is None or event.origin == "SYSTEM"
-        closure_reason = "INACTIVITY" if automatic else "MANUAL"
-        closed_at = ticket.auto_close_at if automatic else event.occurred_at
+    closure = closure_details(
+        status,
+        ticket.auto_close_at,
+        event.origin if event else None,
+        event.occurred_at if event else None,
+    )
     return {
         "status": status,
         "revision": ticket.revision,
@@ -92,8 +95,7 @@ def ticket_state(ticket, now=None):
         "last_support_reply_at": ticket.last_support_reply_at,
         "auto_close_at": ticket.auto_close_at,
         "timeout_hours": ticket.timeout_hours,
-        "closed_at": closed_at,
-        "closure_reason": closure_reason,
+        **closure,
         "evaluated_at": now,
         "can_reply": status != "CLOSED",
     }

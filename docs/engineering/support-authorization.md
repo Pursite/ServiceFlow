@@ -1,6 +1,48 @@
 # Platform support and owner administration
 
-Verify the intended site's active, non-retired staff superuser before setting `SITE_OWNER_USER_ID` in the deployment environment. The configured Account alone can use Django Admin, including custom administrative views. An unset, inactive or non-matching account leaves Admin unavailable. Other configured domain policy still applies to tenant moderation, payout, identity, and Booking recovery operations.
+Only the configured active, non-retired staff superuser can use Django Admin, including custom administrative views. An unset or non-matching ID denies Admin access. Another superuser does not inherit site ownership, and a platform support grant provides no Admin access. Domain policies still apply to tenant moderation, payout, identity, and Booking recovery operations.
+
+## Configure the site owner
+
+Use the project's activated Python environment. Open the management shell against the intended database to identify an existing eligible account.
+
+```bash
+python backend/manage.py shell
+```
+
+```python
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+list(
+    User.objects.filter(is_active=True, is_staff=True, is_superuser=True, retired_at__isnull=True)
+    .order_by("pk")
+    .values_list("pk", "username")
+)
+```
+
+This query is read-only. Match the Account ID to the intended username. If no eligible account exists and you intend to provision one, run `python backend/manage.py createsuperuser`. Django's normal prompts, environment-backed credentials for `--noinput`, validation, and `--database` option still apply. The command displays the ID of the Account it creates.
+
+```text
+Superuser created successfully.
+User ID: 15
+
+To configure this account as the ServiceFlow site owner,
+add the following line to your environment configuration:
+
+SITE_OWNER_USER_ID=15
+```
+
+Set the actual persisted ID as an unquoted positive integer. The number in this example is illustrative.
+
+```dotenv
+SITE_OWNER_USER_ID=15
+PLATFORM_SUPPORT_ENABLED=false
+```
+
+Restart Django after updating the environment. The command writes neither owner configuration nor support grants. Missing owner configuration closes Admin, and malformed values cause Django to reject the configuration at startup.
+
+## Provision and use support access
 
 Set grants from the owner-only Accounts Admin page at `/admin/accounts/platformsupportgrant/authorize/`. Supply the target Account ID and the owner's current password. A target must have a usable password and a permanent verified email and must remain eligible for a full public Accounts session. Grant, disable, revoke and restore are durable changes. Each change increments the grant revision and adds an immutable grant event. Existing staff flags and tenant memberships confer no support capabilities.
 

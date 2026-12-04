@@ -285,3 +285,70 @@ def test_extension_races_with_due_worker_at_original_deadline(
     else:
         assert extended == 200 and row.status == "IN_REVIEW"
         assert row.auto_close_at == initial + timedelta(hours=24)
+
+
+def test_superuser_command_reports_its_own_account_during_another_committed_creation(
+    committed_tickets, monkeypatch
+):
+    from io import StringIO
+
+    from django.core.management import call_command
+    from django.db.models.signals import post_save
+
+    from .support_helpers import PASSWORD
+
+    username = f"command-account-{uuid4().hex}"
+    alias = "owner_setup"
+    monkeypatch.setitem(connections.databases, alias, connections.databases["default"].copy())
+    monkeypatch.setenv("DJANGO_SUPERUSER_PASSWORD", PASSWORD)
+    started, other_committed = Event(), Event()
+    output = StringIO()
+    saved_aliases = []
+
+    def pause_after_save(sender, instance, using, **kwargs):
+        if instance.username == username:
+            saved_aliases.append(using)
+            started.set()
+            assert other_committed.wait(timeout=10)
+
+    def invoke_command():
+        try:
+            call_command(
+                "createsuperuser",
+                interactive=False,
+                database=alias,
+                username=username,
+                stdout=output,
+            )
+        finally:
+            connections.close_all()
+
+    def create_another():
+        try:
+            assert started.wait(timeout=10)
+            other = User.objects.create_superuser(
+                username=f"parallel-account-{uuid4().hex}",
+                password=PASSWORD,
+            )
+            return other.pk
+        finally:
+            other_committed.set()
+            connections.close_all()
+
+    post_save.connect(pause_after_save, sender=User)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            command_result = pool.submit(invoke_command)
+            other_result = pool.submit(create_another)
+            other_pk = other_result.result(timeout=12)
+            command_result.result(timeout=12)
+    finally:
+        post_save.disconnect(pause_after_save, sender=User)
+
+    created = User.objects.get(username=username)
+    assert saved_aliases == [alias]
+    assert created.pk < other_pk
+    assert f"User ID: {created.pk}\n" in output.getvalue()
+    assert output.getvalue().splitlines()[-1] == f"SITE_OWNER_USER_ID={created.pk}"
+    assert f"SITE_OWNER_USER_ID={other_pk}" not in output.getvalue()
+    assert PASSWORD not in output.getvalue()
