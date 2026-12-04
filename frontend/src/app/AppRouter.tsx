@@ -1,3 +1,4 @@
+import { TicketDetail, TicketHome } from '../features/tickets/Tickets'
 import { PaymentResult } from '../features/payments/Payments'
 import { PersonalWallet } from '../features/wallets/Wallet'
 import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
@@ -85,6 +86,10 @@ export function AppRouter() {
           <Route path="/app/wallet" element={<ProtectedRoute><PersonalWallet /></ProtectedRoute>} />
           <Route path="/app/appointments/:bookingId?" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
           <Route path="/app/businesses" element={<ProtectedRoute><BusinessList /></ProtectedRoute>} />
+        </Route>
+        <Route element={<PageTitle title={tr('tickets:title')} />}>
+          <Route path="/app/tickets" element={<ProtectedRoute><TicketHome /></ProtectedRoute>} />
+          <Route path="/app/tickets/:ticketId" element={<ProtectedRoute><TicketDetail /></ProtectedRoute>} />
         </Route>
         <Route element={<PageTitle title={tr('tenants:business_workspace')} />}>
           <Route path="/app/businesses/:workspaceId" element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>} />

@@ -89,3 +89,5 @@ Compile the backend catalog for development, test, and deployment. Commit the
 source PO and generated frontend registry. Generated MO files and copied font
 assets belong in the build and deployment packages. Run the frontend build
 before Django `collectstatic` to package the site's local fonts.
+
+Tickets uses the `tickets` React namespace and backend gettext for category, status, and error labels. Submitted descriptions are preserved as plain text in their original language. See the [Tickets API](../api/tickets.md).

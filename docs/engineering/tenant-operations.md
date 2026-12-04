@@ -126,3 +126,5 @@ with the matching credentials for `serviceflow_test_security` and
 flushed, reset, or migrated by pytest. [Development isolation policy](development.md)
 
 Tenant maintenance and Booking maintenance have separate commands. See the [Booking operations guide](booking-operations.md) for its timer, occupancy expiry, and notice relay.
+
+Ticket attachments use a separate private filesystem root and a dedicated reclamation command. Tenant gallery upload and authorization remain independent. See [Ticket operations](ticket-operations.md).

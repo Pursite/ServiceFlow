@@ -106,3 +106,5 @@ for marketing URL precedence, hashed static files, and production indexing.
 Review the [Booking operations guide](booking-operations.md) for the append-only history migration, least-privilege database roles, and the maintenance timer. Production admission remains gated on a separately approved Payments integration.
 
 Use the [provider upgrade steps](notification-provider-adapters.md#upgrade-and-rollback) to coordinate delivery processes and preserve historical routes and replay records. Iranian SMS remains separately gated.
+
+Before deploying Tickets, configure private storage, ingress request limits, Security Redis, and the separate fingerprint keyring. Verify the coordinated PostgreSQL and media recovery procedure. See [Ticket operations](ticket-operations.md).

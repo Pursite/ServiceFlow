@@ -141,3 +141,5 @@ checks on its own disposable `serviceflow_test_wallets` target. See the
 [Wallet operations runbook](wallet-operations.md).
 
 The PostgreSQL job includes a dedicated committed Payments lane on `serviceflow_test_payments`.
+
+The PostgreSQL job also provisions a separate disposable `serviceflow_test_tickets` database for committed submission, review, and media races. The required job count is unchanged. See [Ticket operations](ticket-operations.md).

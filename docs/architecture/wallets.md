@@ -4,8 +4,7 @@ Wallets owns the internal TOMAN ledger, the balance projections, booking
 deposit reservations, customer receivables, and tenant compensation liabilities.
 Accounts owns identity and session assurance. Tenants owns encrypted payout
 submissions and manual review. Bookings owns appointments and immutable
-decisions. Notifications delivers guarded notices. Future Payments owns
-gateway verification, checkout, funding orchestration, and bank settlement.
+decisions. Notifications delivers guarded notices. Payments owns gateway verification, checkout, and funding orchestration. Bank settlement remains future work.
 
 ## Relationships
 
@@ -107,15 +106,11 @@ Booking keeps its lock ordering before Wallets locks. Financial writers lock
 wallets and accounts in stable order. No gateway or notification transport runs
 inside those transactions.
 
-## Future integration
+## Payments and support boundaries
 
-A Booking event identifies a disposition. A durable, matching verified source
-is required to post funds. The existing receipt resolver remains fail-closed.
-Future Payments must persist verified evidence and orchestrate Booking
-confirmation and the ledger reservation atomically. A receipt that cannot
-confirm goes to reconciliation without creating a reservation. This release adds
-no evidence issuer, checkout, funding endpoint, withdrawal action, historical
-financial replay or payment gateway.
+A Booking event identifies a disposition. Payments supplies verified funding evidence for supported checkout and top-up flows. Confirmation and the ledger reservation commit together. Eligible verified funds that cannot complete a Booking are credited through the authorized alternative disposition. Production activation remains separately controlled. Wallets has no bank withdrawal or settlement execution.
+
+[Tickets](tickets.md) accepts informational reports. Support activity never changes Wallets records or the deposit release policy. The existing dispute-release seam has no Tickets integration.
 
 See the [Wallets API](../api/wallets.md), [operations runbook](../engineering/wallet-operations.md),
 and [ADR 0019](../adr/0019-wallets-financial-ledger.md).

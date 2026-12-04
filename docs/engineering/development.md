@@ -156,3 +156,5 @@ Development uses file email and fake SMS. Use the [provider adapter guide](notif
 For Wallets isolation, migrations, maintenance and reconciliation, use the
 [Wallet operations runbook](wallet-operations.md). Keep synthetic evidence and
 isolated test database credentials separate from the development database.
+
+Run Ticket concurrency checks on the approved disposable `serviceflow_test_tickets` target. Tests use temporary private media and synthetic data. See the [operational settings and cleanup command](ticket-operations.md).

@@ -240,3 +240,5 @@ compensation settlement foundation and masked payout review. See
 
 Payments supports verified wallet funding and Booking payment application. Production
 activation requires separate approval. See [Payment operations](docs/engineering/payment-operations.md).
+
+Tickets lets eligible authenticated users submit and track private support reports. Platform staff review them through Django Admin. Tickets is informational and does not change bookings, business eligibility, or financial records. See the [Tickets architecture](docs/architecture/tickets.md) and [operations](docs/engineering/ticket-operations.md).

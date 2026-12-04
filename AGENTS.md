@@ -225,3 +225,5 @@ compensation. Tenants owns encrypted, manually reviewed payout accounts.
 Changes to Wallets must preserve sealed ledger history, PostgreSQL authority,
 and provider-independent boundaries. See the
 [Wallets operations guide](docs/engineering/wallet-operations.md).
+
+Tickets owns informational user reports, private image attachments, and review history. Platform review uses Accounts and scoped Django permissions. Do not connect Tickets to booking or financial operations. See the [Tickets operations guide](docs/engineering/ticket-operations.md).

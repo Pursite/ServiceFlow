@@ -56,7 +56,6 @@ during an outage. Deposit funds stay reserved until a release journal posts.
 The maintenance command never settles debt. Reconciliation is read-only and
 exits nonzero on discrepancies. Preserve logs, evidence, and related ledger
 records for investigation without exposing payout values or appointment
-details. Payments must separately authorize external verification and funding,
-and Tickets must separately integrate dispute release holds.
+details. Payments owns external verification and funding orchestration. [Tickets](../architecture/tickets.md) records informational support requests and has no financial or deposit-release authority.
 
 See the [Payments architecture](../architecture/payments.md) for the current checkout, funding, and production activation boundary.

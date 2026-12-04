@@ -13,9 +13,10 @@ LANES = {
     "unit": ("not postgresql and not redis", None),
     "redis": ("redis and not postgresql", None),
     "postgresql": (
-        "postgresql and not (security_db or notifications_db or bookings_db or wallets_db or payments_db)",
+        "postgresql and not (security_db or notifications_db or bookings_db or wallets_db or payments_db or tickets_db)",
         "serviceflow_test",
     ),
+    "tickets": ("tickets_db", "serviceflow_test_tickets"),
     "payments": ("payments_db", "serviceflow_test_payments"),
     "wallets": ("wallets_db", "serviceflow_test_wallets"),
     "bookings": ("bookings_db", "serviceflow_test_bookings"),

@@ -151,6 +151,7 @@ def pytest_collection_modifyitems(items):
     dedicated_fixtures = {
         "committed_bookings": pytest.mark.bookings_db,
         "committed_payments": pytest.mark.payments_db,
+        "committed_tickets": pytest.mark.tickets_db,
         "committed_wallets": pytest.mark.wallets_db,
         "disposable_security_sql": pytest.mark.security_db,
         "notifications_commit_db": pytest.mark.notifications_db,

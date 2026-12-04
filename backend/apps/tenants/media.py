@@ -1,26 +1,19 @@
 import hashlib
 import logging
-import warnings
 from datetime import timedelta
-from io import BytesIO
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import storages
 from django.db import transaction
 from django.http import FileResponse
 from django.utils import timezone
-from PIL import Image, ImageOps, UnidentifiedImageError
+
+from apps.common.images import ImageTooLarge, InvalidImage, read_image, sanitize_image
 
 from .models import BusinessImage, MediaState, TenantCommandReceipt, TenantMediaObject
 from .services import authorized, check_revision, fail, finish_receipt, receipt, save_workspace
 
-MAX_IMAGE_BYTES = 5 * 1024**2
 MAX_MULTIPART_BYTES = 6 * 1024**2
-MAX_EDGE = 4096
-MAX_PIXELS = 16_000_000
-ENCODED_EDGE = 2048
-FORMATS = ("JPEG", "PNG", "WEBP")
-MIME_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 LOG = logging.getLogger("serviceflow.tenants.media")
 
 
@@ -29,52 +22,14 @@ def storage():
 
 
 def process_image(upload):
-    if upload.size > MAX_IMAGE_BYTES:
-        fail("request_too_large", 413)
-    original = upload.read(MAX_IMAGE_BYTES + 1)
-    if len(original) > MAX_IMAGE_BYTES:
-        fail("request_too_large", 413)
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(BytesIO(original), formats=FORMATS) as source:
-                size = source.width, source.height
-                if (
-                    max(size) > MAX_EDGE
-                    or size[0] * size[1] > MAX_PIXELS
-                    or getattr(source, "n_frames", 1) != 1
-                    or upload.content_type
-                    not in (MIME_TYPES[source.format], "application/octet-stream")
-                ):
-                    fail("invalid_image", 400)
-                extension = upload.name.rsplit(".", 1)[-1].lower()
-                if extension not in (
-                    ("jpg", "jpeg") if source.format == "JPEG" else (source.format.lower(),)
-                ):
-                    fail("invalid_image", 400)
-                source.load()
-                oriented = ImageOps.exif_transpose(source)
-                mode = (
-                    "RGBA"
-                    if "A" in oriented.getbands() or "transparency" in oriented.info
-                    else "RGB"
-                )
-                image = oriented.convert(mode)
-                image.info.clear()
-                image.thumbnail((ENCODED_EDGE, ENCODED_EDGE))
-                encoded = BytesIO()
-                image.save(encoded, format="WEBP", quality=82, method=4)
-                if encoded.tell() > MAX_IMAGE_BYTES:
-                    fail("invalid_image", 400)
-                return encoded.getvalue(), image.size, hashlib.sha256(original).hexdigest()
-    except (
-        UnidentifiedImageError,
-        OSError,
-        ValueError,
-        Image.DecompressionBombError,
-        Image.DecompressionBombWarning,
-    ):
+        original = read_image(upload)
+        encoded, size = sanitize_image(original, upload.name, upload.content_type)
+    except ImageTooLarge:
+        fail("request_too_large", 413)
+    except InvalidImage:
         fail("invalid_image", 400)
+    return encoded, size, hashlib.sha256(original).hexdigest()
 
 
 def image_for(tenant, identifier):

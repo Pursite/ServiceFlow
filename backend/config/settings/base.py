@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.bookings.apps.BookingsConfig",
     "apps.wallets.apps.WalletsConfig",
     "apps.payments",
+    "apps.tickets.apps.TicketsConfig",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -330,6 +331,7 @@ def _security_keys(env, *, mandatory):
         ("OTP_HMAC_KEYS", "OTP_HMAC_ACTIVE_KEY_ID", mandatory),
         ("AUTH_DELIVERY_KEYS", "AUTH_DELIVERY_ACTIVE_KEY_ID", mandatory),
         ("NOTIFICATIONS_DEDUPE_KEYS", "NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID", False),
+        ("TICKETS_FINGERPRINT_KEYS", "TICKETS_FINGERPRINT_ACTIVE_KEY_ID", False),
         (
             "OWNER_IDENTITY_KEYS",
             "OWNER_IDENTITY_ACTIVE_KEY_ID",
@@ -495,6 +497,7 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
             "OWNER_IDENTITY_COLLECTION_ENABLED", default=False
         ),
         "TENANT_INVITATION_ORIGIN": env.str("TENANT_INVITATION_ORIGIN", default=""),
+        "TICKET_PUBLIC_ROOTS": env.list("TICKET_PUBLIC_ROOTS", default=[]),
         "STORAGES": {
             "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
             "staticfiles": {
@@ -503,6 +506,17 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
                     if production
                     else "django.contrib.staticfiles.storage.StaticFilesStorage"
                 )
+            },
+            "ticket_media": {
+                "BACKEND": "apps.tickets.storage.TicketStorage",
+                "OPTIONS": {
+                    "location": env.str(
+                        "TICKET_MEDIA_ROOT",
+                        default=str(PROJECT_ROOT / ".local" / "ticket-media")
+                        if mode == "development"
+                        else "",
+                    ),
+                },
             },
             "tenant_media": {
                 "BACKEND": "django.core.files.storage.FileSystemStorage",
