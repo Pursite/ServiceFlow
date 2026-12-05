@@ -333,6 +333,6 @@ Tickets uses the full public session for submission and personal access. Platfor
 ## Owner Backoffice session
 
 The configured owner uses a distinct database-backed session after password
-and TOTP verification. Factor enrollment and recovery are operator commands.
+verification using the same Account credentials as Django Admin.
 Permission checks preserve the unrelated owner-only Django Admin session.
 See the [owner authentication guide](../engineering/owner-authentication.md).

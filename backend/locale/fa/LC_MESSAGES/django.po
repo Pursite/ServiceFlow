@@ -962,8 +962,6 @@ msgid "Support"
 msgstr "پشتیبانی"
 
 
-msgid "This authenticator code has already been used. Wait for the next code."
-msgstr "این کد احراز هویت قبلاً استفاده شده است. منتظر کد بعدی بمانید."
 
 msgid "The ticket assignment has changed. Refresh and try again."
 msgstr "ارجاع درخواست تغییر کرده است. صفحه را تازه‌سازی و دوباره تلاش کنید."

@@ -10,7 +10,7 @@ from apps.common.private_api import PrivateAPI
 class OwnerAuthentication(BaseAuthentication):
     def authenticate(self, request):
         SessionAuthentication().enforce_csrf(request)
-        owner, _, row = owner_auth.require_session(request)
+        owner, row = owner_auth.require_session(request)
         unsafe = request.method not in ("GET", "HEAD", "OPTIONS")
         consume(
             request,

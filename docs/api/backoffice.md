@@ -8,7 +8,7 @@ revision. Invalid or out-of-scope resources yield a uniform 404.
 ## Sessions and support scope
 
 The owner root is `/api/v1/backoffice/owner/`. Use `POST session/login/` with
-`{username,password,code}`, `GET session/` for role, Account, expiration and
+`{username,password}`, `GET session/` for role, Account, expiration and
 capabilities, and `POST session/logout/` for cookie-scoped logout. Bootstrap
 CSRF through the existing Accounts endpoint. Support uses the existing
 `/api/v1/support/session/` family.
@@ -43,14 +43,14 @@ uses `support/performance/`, `support/history/`, and
 | `GET dashboard/` | Existing report period |
 | `GET customers/`, `tenants/`, `bookings/`, `payments/`, `wallets/`, `support-members/` | Resource-specific lookup and filters, bounded cursor |
 | `GET {directory}/{id}/` and `GET {directory}/{id}/records/{resource}/` | Resource- and object-scoped projection |
-| `POST tenants/{id}/moderation/` | `{decision,reason?,note?,reauth:{password,code}}` |
+| `POST tenants/{id}/moderation/` | `{decision,reason?,note?,reauth:{password}}` |
 | `POST tenants/{id}/owner-identity-review/` | `{decision,reason?,reauth}` |
 | `POST tenants/{id}/payout-review/` | `{decision,reason?,evidence_sheba?,reauth}` |
 | `POST support-members/{id}/grant/` | `{status,reauth}`, revision zero for a new grant |
 | `POST support-members/{id}/availability/` | `{accepting_tickets}`, revision zero before preference creation |
 | `POST tickets/{id}/assignment/` | `{support_member_id,reauth}` and observed assignment revision |
 
-All fresh-authentication commands require a UUID `Idempotency-Key`. A stale
+All fresh-password commands require a UUID `Idempotency-Key`. A stale
 revision returns 412, a missing required revision 428, and conflicting replay
 terms 409. An owner may inspect their assignment workload separately from
 historical reply performance. Currency amounts use exact integer TOMAN values

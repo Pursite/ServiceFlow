@@ -108,14 +108,30 @@ def _needs_assignment(now):
     )
 
 
-def _next(now):
-    eligible_target = accepting_grants().exclude(pk=OuterRef("submitted_by_id"))
-    return (
-        _needs_assignment(now)
-        .filter(Q(assigned_grant__isnull=False) | Exists(eligible_target))
-        .order_by("created_at", "pk")
-        .first()
+def _pending_with_candidates(now):
+    candidates = accepting_grants().exclude(pk=OuterRef("submitted_by_id"))
+    return _needs_assignment(now).annotate(has_candidate=Exists(candidates))
+
+
+ACTIONABLE = Q(assigned_grant__isnull=False) | Q(has_candidate=True)
+
+
+def assignment_backlog(now):
+    enabled = settings.PLATFORM_SUPPORT_ENABLED
+    counts = _pending_with_candidates(now).aggregate(
+        unassigned_tickets=Count("pk", filter=Q(assigned_grant__isnull=True)),
+        invalid_assignments=Count("pk", filter=Q(assigned_grant__isnull=False)),
+        assignment_candidates=Count("pk", filter=Q(has_candidate=True)),
+        assignment_waiting=Count("pk", filter=Q(assigned_grant__isnull=True, has_candidate=False)),
+        actionable_assignments=Count("pk", filter=ACTIONABLE),
     )
+    if not enabled:
+        counts["actionable_assignments"] = 0
+    return {"assignment_enabled": enabled, **counts}
+
+
+def _next(now):
+    return _pending_with_candidates(now).filter(ACTIONABLE).order_by("created_at", "pk").first()
 
 
 def _record(ticket, grant, now, actor=None, key=None, correlation_id=None):

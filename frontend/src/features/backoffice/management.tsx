@@ -250,7 +250,7 @@ function CommandForm({ root, operation, label, revision, choices, reasons = [], 
     if (controller.current || !decision) return
     const form = event.currentTarget
     const data = new FormData(form)
-    const reauth = { password: data.get('password'), code: data.get('code') }
+    const reauth = { password: data.get('password') }
     const body: Row = operation === 'grant' ? { status: decision, reauth } : { decision, reauth }
     if (rejecting) body.reason = data.get('reason')
     if (operation === 'moderation' && data.get('note')) body.note = data.get('note')
@@ -270,7 +270,7 @@ function CommandForm({ root, operation, label, revision, choices, reasons = [], 
       if (!request.signal.aborted) {
         if (isDenied(failure)) denied()
         setError(message(failure))
-        for (const field of ['password', 'code']) {
+        for (const field of ['password']) {
           const entry = form.elements.namedItem(field) as HTMLInputElement | null
           if (entry) entry.value = ''
         }
@@ -285,7 +285,7 @@ function CommandForm({ root, operation, label, revision, choices, reasons = [], 
     <form onSubmit={event => void submit(event)} onChange={event => {
       const target = event.target
       if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) return
-      if (!['password', 'code', 'confirm'].includes(target.name)) replay.current = undefined
+      if (!['password', 'confirm'].includes(target.name)) replay.current = undefined
     }}>
       <label>{t('decision')}<select value={decision} onChange={event => setDecision(event.target.value)}>
         {choices.map(option => <option key={option.code} value={option.code}>{t(option.label ?? option.code)}</option>)}

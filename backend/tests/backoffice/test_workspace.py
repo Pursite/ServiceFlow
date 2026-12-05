@@ -2,11 +2,9 @@ from datetime import timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
-import pyotp
 import pytest
 from apps.accounts import owner_auth, support
 from apps.accounts.models import (
-    OwnerAuthenticator,
     OwnerCommandReceipt,
     SupportAssignmentPreference,
     User,
@@ -44,28 +42,20 @@ def owner_environment(settings, monkeypatch):
     owner = site_owner(settings)
     settings.BACKOFFICE_OWNER_ENABLED = True
     settings.ACCOUNTS_REDIS_SECURITY_ENABLED = True
-    settings.BACKOFFICE_TOTP_KEYS = {"test": b"k" * 32, "rotation": b"r" * 32}
-    settings.BACKOFFICE_TOTP_ACTIVE_KEY_ID = "test"
-    seed = pyotp.random_base32()
     stamp = now_db()
-    stamp = stamp.replace(second=stamp.second // 30 * 30, microsecond=0)
     monkeypatch.setattr(owner_auth, "now_db", lambda: stamp)
-    code = pyotp.TOTP(seed)
-    owner_auth.enroll(
-        owner.pk, PASSWORD, seed, code.at(stamp - timedelta(seconds=30)), replace=False
-    )
     monkeypatch.setattr("apps.backoffice.session_api.consume", lambda *_, **__: None)
     monkeypatch.setattr("apps.backoffice.authentication.consume", lambda *_, **__: None)
     monkeypatch.setattr("apps.reports.api.consume", lambda *_, **__: None)
-    return owner, code, stamp
+    return owner, stamp
 
 
-def owner_login(owner, code, *, client=None, **extra):
+def owner_login(owner, *, client=None, username=None, password=PASSWORD, **extra):
     if client is None:
         client = Client()
     response = client.post(
         OWNER + "session/login/",
-        {"username": owner.username, "password": PASSWORD, "code": code},
+        {"username": username or owner.username, "password": password},
         content_type="application/json",
         **extra,
     )
@@ -77,12 +67,12 @@ pytestmark = pytest.mark.postgresql
 
 @pytest.mark.usefixtures("serviceflow_db")
 def test_owner_csrf_factor_replay_rotation_and_session_isolation(owner_environment, settings):
-    owner, totp, stamp = owner_environment
+    owner, stamp = owner_environment
     browser = Client(enforce_csrf_checks=True)
-    _, failure = owner_login(owner, totp.at(stamp), client=browser)
+    _, failure = owner_login(owner, client=browser)
     assert failure.status_code == 403
     csrf = browser.get("/api/v1/account/auth/csrf/").json()["csrf_token"]
-    browser, accepted = owner_login(owner, totp.at(stamp), client=browser, HTTP_X_CSRFTOKEN=csrf)
+    browser, accepted = owner_login(owner, client=browser, HTTP_X_CSRFTOKEN=csrf)
     assert accepted.status_code == 200, accepted.content
     assert accepted["Cache-Control"] == "private, no-store"
     cookie = accepted.cookies[owner_auth.COOKIE]
@@ -92,11 +82,13 @@ def test_owner_csrf_factor_replay_rotation_and_session_isolation(owner_environme
         session["role"] == "SITE_OWNER" and session["expires_at"] == accepted.json()["expires_at"]
     )
     assert browser.get("/admin/").status_code == 302
-    assert owner_login(owner, totp.at(stamp))[1].json()["error"]["code"] == "owner_code_reused"
-    settings.BACKOFFICE_TOTP_ACTIVE_KEY_ID = "rotation"
-    owner_auth.rotate_key()
-    assert OwnerAuthenticator.objects.get(owner=owner).key_id == "rotation"
-    assert owner_login(owner, totp.at(stamp))[1].status_code == 409
+    earlier_key = browser.cookies[owner_auth.COOKIE].value
+    _, renewed = owner_login(owner, client=browser, HTTP_X_CSRFTOKEN=csrf)
+    assert renewed.status_code == 200
+    assert browser.cookies[owner_auth.COOKIE].value != earlier_key
+    old_browser = Client()
+    old_browser.cookies[owner_auth.COOKIE] = earlier_key
+    assert old_browser.get(OWNER + "session/").status_code == 403
     assert browser.get(OWNER + "session/").status_code == 200
     assert (
         browser.post(
@@ -108,25 +100,68 @@ def test_owner_csrf_factor_replay_rotation_and_session_isolation(owner_environme
 
 
 @pytest.mark.usefixtures("serviceflow_db")
-def test_owner_factor_replacement_exact_owner_and_disabled_boundary(owner_environment, settings):
-    owner, totp, stamp = owner_environment
+def test_exact_owner_shared_credentials_and_disabled_boundary(owner_environment, settings):
+    from django.contrib.sessions.backends.db import SessionStore
+
+    owner, stamp = owner_environment
     other = User.objects.create_superuser(username="other-backoffice-admin", password=PASSWORD)
-    assert owner_login(other, totp.at(stamp))[1].status_code == 403
-    browser, ok = owner_login(owner, totp.at(stamp))
+    assert owner_login(other)[1].status_code == 403
+    assert owner_login(account())[1].status_code == 403
+    assert owner_login(owner, password="wrong-password")[1].status_code == 403
+    assert owner_login(owner, username="wrong-username")[1].status_code == 403
+    assert (
+        Client()
+        .post(
+            OWNER + "session/login/",
+            {"username": owner.username, "password": PASSWORD, "code": "123456"},
+            content_type="application/json",
+        )
+        .status_code
+        == 400
+    )
+    admin = Client()
+    assert (
+        admin.post(
+            "/admin/login/",
+            {
+                "username": owner.username,
+                "password": PASSWORD,
+                "next": "/admin/",
+            },
+        ).status_code
+        == 302
+    )
+    assert admin.get("/admin/").status_code == 200
+    assert admin.get(OWNER + "session/").status_code == 403
+    browser, ok = owner_login(owner)
     assert ok.status_code == 200
-    replacement = pyotp.TOTP(pyotp.random_base32())
-    owner_auth.enroll(owner.pk, PASSWORD, replacement.secret, replacement.at(stamp), replace=True)
-    assert OwnerAuthenticator.objects.get(owner=owner).generation == 2
-    assert browser.get(OWNER + "session/").status_code == 403
-    assert owner_login(owner, replacement.at(stamp + timedelta(seconds=30)))[1].status_code == 200
+    assert browser.get("/admin/").status_code == 302
+    prior = SessionStore()
+    prior.update(
+        {
+            "backoffice_owner": owner.pk,
+            "security_version": owner.security_version,
+            "auth_hash": owner.get_session_auth_hash(),
+            "factor_generation": 1,
+        }
+    )
+    prior.create()
+    legacy = Client()
+    legacy.cookies[owner_auth.COOKIE] = prior.session_key
+    assert legacy.get(OWNER + "session/").status_code == 403
     settings.BACKOFFICE_OWNER_ENABLED = False
-    assert owner_login(owner, replacement.at(stamp))[1].status_code == 403
+    assert owner_login(owner)[1].status_code == 403
+    assert browser.get(OWNER + "session/").status_code == 403
+    settings.BACKOFFICE_OWNER_ENABLED = True
+    settings.SITE_OWNER_USER_ID = None
+    assert owner_login(owner)[1].status_code == 403
+    assert browser.get(OWNER + "session/").status_code == 403
 
 
 @pytest.mark.usefixtures("serviceflow_db", "ticket_budgets")
-def test_high_risk_command_rolls_back_reauthentication_on_failure_and_replays(owner_environment):
-    owner, totp, stamp = owner_environment
-    browser, logged_in = owner_login(owner, totp.at(stamp))
+def test_high_risk_password_validation_revision_and_replay(owner_environment, caplog):
+    owner, stamp = owner_environment
+    browser, logged_in = owner_login(owner)
     assert logged_in.status_code == 200
     target = User.objects.create_user(
         email=f"{uuid4().hex}@example.invalid",
@@ -134,7 +169,7 @@ def test_high_risk_command_rolls_back_reauthentication_on_failure_and_replays(ow
         password=PASSWORD,
     )
     path = OWNER + f"support-members/{target.pk}/grant/"
-    credentials = {"password": PASSWORD, "code": totp.at(stamp + timedelta(seconds=30))}
+    credentials = {"password": PASSWORD}
     grant_key = str(uuid4())
 
     def send(status, expected):
@@ -146,21 +181,39 @@ def test_high_risk_command_rolls_back_reauthentication_on_failure_and_replays(ow
             HTTP_IDEMPOTENCY_KEY=grant_key,
         )
 
+    credentials["password"] = "wrong-synthetic-reauth-password"
+    assert send("ACTIVE", 0).status_code == 403
+    assert credentials["password"] not in caplog.text
+    assert not OwnerCommandReceipt.objects.filter(owner=owner).exists()
+    credentials["password"] = PASSWORD
+    assert (
+        browser.post(
+            path,
+            {"status": "ACTIVE", "reauth": credentials},
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY=grant_key,
+        ).status_code
+        == 428
+    )
     assert send("ACTIVE", 12).status_code == 412
     accepted = send("ACTIVE", 0)
     assert accepted.status_code == 200, accepted.content
     assert send("ACTIVE", 0).json() == accepted.json()
     assert send("DISABLED", 1).status_code == 409
     receipt = OwnerCommandReceipt.objects.get(owner=owner)
-    assert PASSWORD not in str(receipt.result) and credentials["code"] not in str(receipt.result)
+    assert PASSWORD not in str(receipt.result)
     assert target.platformsupportgrant.events.count() == 1
+    for revision, status in enumerate(("DISABLED", "REVOKED", "ACTIVE"), start=1):
+        grant_key = str(uuid4())
+        assert send(status, revision).status_code == 200
+    assert target.platformsupportgrant.events.count() == 4
     flush_constraints()
 
 
 @pytest.mark.usefixtures("serviceflow_db", "ticket_budgets")
 def test_owner_can_read_every_directory_and_dashboard(owner_environment):
-    owner, totp, stamp = owner_environment
-    browser, login = owner_login(owner, totp.at(stamp))
+    owner, stamp = owner_environment
+    browser, login = owner_login(owner)
     assert login.status_code == 200
     customer = account()
     tenant = Tenant.objects.create(name="Synthetic business")
@@ -295,26 +348,30 @@ def scope_assignment(monkeypatch):
     return restrict
 
 
-def test_concurrent_totp_accepts_a_step_once_and_replacement_invalidates_it(
+def test_concurrent_login_and_password_change_invalidate_old_credentials(
     committed_tickets, owner_environment
 ):
-    owner, totp, stamp = owner_environment
+    owner, _ = owner_environment
+    replacement = "replacement-synthetic-password"
 
     def authenticate():
         try:
-            return owner_auth.login(
-                SimpleNamespace(COOKIES={}), owner.username, PASSWORD, totp.at(stamp)
-            )[1]
+            return owner_auth.login(SimpleNamespace(COOKIES={}), owner.username, PASSWORD)[1]
         except AccountError as failure:
-            return failure.code
+            assert failure.code == "invalid_credentials"
+            return None
 
-    first, second = race(authenticate, authenticate)
-    assert [first, second].count("owner_code_reused") == 1
-    key = second if first == "owner_code_reused" else first
-    replacement = pyotp.TOTP(pyotp.random_base32())
-    owner_auth.enroll(owner.pk, PASSWORD, replacement.secret, replacement.at(stamp), replace=True)
-    with pytest.raises(PermissionDenied):
-        owner_auth.require_session(SimpleNamespace(COOKIES={owner_auth.COOKIE: key}))
+    def change_password():
+        current = User.objects.get(pk=owner.pk)
+        current.set_password(replacement)
+        current.save(update_fields=["password"])
+
+    key, _ = race(authenticate, change_password)
+    if key:
+        with pytest.raises(PermissionDenied):
+            owner_auth.require_session(SimpleNamespace(COOKIES={owner_auth.COOKIE: key}))
+    assert owner_login(owner)[1].status_code == 403
+    assert owner_login(owner, password=replacement)[1].status_code == 200
 
 
 def test_committed_assignment_and_unassigned_submission_failures(
@@ -349,8 +406,8 @@ def test_reassignment_and_old_case_context_are_serialized(
 ):
     from tests.reports.test_reports import tenant_for
 
-    owner, totp, stamp = owner_environment
-    manager, accepted = owner_login(owner, totp.at(stamp))
+    owner, stamp = owner_environment
+    manager, accepted = owner_login(owner)
     assert accepted.status_code == 200
     previous, first = support_browser(settings, owner)
     current, second = support_browser(settings, owner)
@@ -377,7 +434,7 @@ def test_reassignment_and_old_case_context_are_serialized(
             OWNER + f"tickets/{identifier}/assignment/",
             {
                 "support_member_id": second.pk,
-                "reauth": {"password": PASSWORD, "code": totp.at(stamp + timedelta(seconds=30))},
+                "reauth": {"password": PASSWORD},
             },
             content_type="application/json",
             HTTP_IF_MATCH='"1"',
@@ -500,8 +557,8 @@ def test_owner_can_review_identity_and_verify_payout_without_disclosing_evidence
     from tests.accounts.test_owner_identity import synthetic_id
     from tests.wallets.test_wallets import synthetic_sheba
 
-    owner, totp, stamp = owner_environment
-    browser, logged_in = owner_login(owner, totp.at(stamp))
+    owner, stamp = owner_environment
+    browser, logged_in = owner_login(owner)
     assert logged_in.status_code == 200
     customer = account()
     tenant = Tenant.objects.create(name="Synthetic business")
@@ -521,14 +578,13 @@ def test_owner_can_review_identity_and_verify_payout_without_disclosing_evidence
     )
     root = OWNER + f"tenants/{tenant.pk}/"
 
-    def review(path, offset, **data):
+    def review(path, **data):
         return browser.post(
             root + path,
             {
                 **data,
                 "reauth": {
                     "password": PASSWORD,
-                    "code": totp.at(stamp + timedelta(seconds=offset)),
                 },
             },
             content_type="application/json",
@@ -536,7 +592,7 @@ def test_owner_can_review_identity_and_verify_payout_without_disclosing_evidence
             HTTP_IDEMPOTENCY_KEY=str(uuid4()),
         )
 
-    identity = review("owner-identity-review/", 30, decision="approve")
+    identity = review("owner-identity-review/", decision="approve")
     assert identity.status_code == 200 and identity.json()["status"] == "APPROVED"
     assert OwnerIdentityReviewAudit.objects.filter(owner=customer, outcome="approve").count() == 1
     assert identifier.encode() not in identity.content
@@ -550,9 +606,9 @@ def test_owner_can_review_identity_and_verify_payout_without_disclosing_evidence
         HTTP_IF_MATCH='"0"',
     )
     assert submitted.status_code == 200
-    invalid = review("payout-review/", 60, decision="VERIFIED", evidence_sheba=synthetic_sheba(911))
+    invalid = review("payout-review/", decision="VERIFIED", evidence_sheba=synthetic_sheba(911))
     assert invalid.status_code == 400
-    verified = review("payout-review/", 60, decision="VERIFIED", evidence_sheba=sheba)
+    verified = review("payout-review/", decision="VERIFIED", evidence_sheba=sheba)
     assert verified.status_code == 200 and verified.json()["status"] == "VERIFIED"
     assert TenantPayoutReviewAudit.objects.filter(reviewer=owner, decision="VERIFIED").count() == 1
     detail = browser.get(root)
@@ -561,3 +617,89 @@ def test_owner_can_review_identity_and_verify_payout_without_disclosing_evidence
     assert identifier.encode() not in detail.content
     assert detail.json()["payout"]["masked_sheba"].endswith("0910")
     flush_constraints()
+
+
+@pytest.mark.usefixtures("serviceflow_db")
+@pytest.mark.parametrize("change", ["expired", "version", "inactive", "retired"])
+def test_owner_session_checks_current_account_and_fixed_expiry(
+    owner_environment, monkeypatch, change
+):
+    owner, stamp = owner_environment
+    browser, accepted = owner_login(owner)
+    assert accepted.status_code == 200
+    assert int(accepted.cookies[owner_auth.COOKIE]["max-age"]) == 900
+    if change == "expired":
+        monkeypatch.setattr(owner_auth, "now_db", lambda: stamp + timedelta(seconds=900))
+    elif change == "version":
+        User.objects.filter(pk=owner.pk).update(security_version=owner.security_version + 1)
+    else:
+        changes = {"is_active": False}
+        if change == "retired":
+            changes = {
+                "retired_at": stamp,
+                "is_active": False,
+                "is_staff": False,
+                "is_superuser": False,
+                "email": None,
+                "phone_number": None,
+            }
+        User.objects.filter(pk=owner.pk).update(**changes)
+        assert owner_login(owner)[1].status_code == 403
+    assert browser.get(OWNER + "session/").status_code == 403
+
+
+@pytest.mark.usefixtures("serviceflow_db", "ticket_budgets")
+def test_maintenance_distinguishes_waiting_actionable_and_disabled_assignments(settings):
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    def maintenance():
+        output = StringIO()
+        call_command("maintain_tickets", limit=1, stdout=output)
+        return dict(field.split("=") for field in output.getvalue().split())
+
+    owner = site_owner(settings)
+    settings.PLATFORM_SUPPORT_ENABLED = True
+    assert maintenance()["due_work_remaining"] == "false"
+    ticket_ids = [post_ticket(public_session(account())).json()["id"] for _ in range(2)]
+    waiting = maintenance()
+    assert waiting["unassigned_tickets"] == waiting["assignment_waiting"] == "2"
+    assert waiting["due_work_remaining"] == "false"
+    _, member = support_browser(settings, owner)
+    first = maintenance()
+    assert first["assignment_changes"] == first["actionable_assignments"] == "1"
+    assert first["due_work_remaining"] == "true"
+    assert Ticket.objects.filter(pk__in=ticket_ids, assigned_grant_id=member.pk).count() == 1
+    support.set_grant(owner, member.pk, "REVOKED", PASSWORD)
+    settings.PLATFORM_SUPPORT_ENABLED = False
+    disabled = maintenance()
+    assert disabled["assignment_enabled"] == "false"
+    assert disabled["invalid_assignments"] == "1"
+    assert disabled["actionable_assignments"] == "0"
+    settings.PLATFORM_SUPPORT_ENABLED = True
+    recovered = maintenance()
+    assert recovered["assignment_changes"] == "1"
+    assert recovered["assignment_waiting"] == "2"
+    assert recovered["actionable_assignments"] == "0"
+    assert TicketAssignmentEvent.objects.filter(ticket_id__in=ticket_ids).count() == 2
+
+
+@pytest.mark.usefixtures("serviceflow_db")
+def test_owner_password_rate_limit_and_redis_outage(
+    owner_environment, settings, monkeypatch, isolated_redis
+):
+    from apps.accounts.security import request_budgets
+
+    owner, _ = owner_environment
+    settings.RATE_LIMIT_HMAC_KEY = b"r" * 32
+    monkeypatch.setattr("apps.backoffice.session_api.consume", request_budgets.consume)
+    monkeypatch.setattr(request_budgets, "redis_client", lambda _: None)
+    assert owner_login(owner)[1].status_code == 503
+    with isolated_redis("security") as repository:
+        monkeypatch.setattr(request_budgets, "redis_client", lambda _: repository.client)
+        for _ in range(5):
+            assert owner_login(owner, password="synthetic-wrong-password")[1].status_code == 403
+        result = owner_login(owner)[1]
+        assert result.status_code == 429
+        assert int(result.headers["Retry-After"]) > 0

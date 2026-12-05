@@ -296,7 +296,7 @@ function Conversation({ id }: { id: string }) {
           const form = event.currentTarget
           const data = new FormData(form)
           assignmentKey.current ??= crypto.randomUUID()
-          void mutate('assignment/', { support_member_id: Number(data.get('member')), reauth: { password: data.get('password'), code: data.get('code') } },
+          void mutate('assignment/', { support_member_id: Number(data.get('member')), reauth: { password: data.get('password') } },
             assignmentKey.current, ticket.assignment_revision).then(success => { if (success) { assignmentKey.current = undefined; form.reset() } })
         }}>
           <h2>{t('reassign')}</h2>

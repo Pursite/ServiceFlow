@@ -22,3 +22,8 @@ Staff performance follows authored replies and actual closure events.
 Assignment workload has its own metric. Financial workspaces display
 provenance and balances with no new financial mutation authority. Withdrawal
 and bank settlement development remains deferred at the developer's request.
+
+The owner signs in with the configured Django Admin Account's existing
+username and password. Management sessions remain independent, and
+sensitive operations require password confirmation. Support continues to
+use email OTP elevation.

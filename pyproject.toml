@@ -16,7 +16,6 @@ dependencies = [
     "billiard==4.3.2",
     "redis==8.2.0",
     "cryptography==50.0.2",
-    "PyOTP==2.12.4",
     "Pillow==13.0.0",
 ]
 

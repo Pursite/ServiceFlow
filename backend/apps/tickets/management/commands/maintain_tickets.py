@@ -2,7 +2,7 @@ from time import monotonic
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.tickets.assignment import try_assignment
+from apps.tickets.assignment import assignment_backlog, try_assignment
 from apps.tickets.media import clean_one
 from apps.tickets.models import Status, Ticket, TicketAttachment
 from apps.tickets.policy import now_db
@@ -42,7 +42,11 @@ class Command(BaseCommand):
         media_due = TicketAttachment.objects.filter(
             ticket__isnull=True, reclaim_at__lte=now
         ).exists()
+        backlog = assignment_backlog(now)
+        assignment_due = bool(backlog["actionable_assignments"])
+        fields = " ".join(f"{key}={str(value).lower()}" for key, value in backlog.items())
         self.stdout.write(
             f"closed={closed} removed={removed} deferred={deferred} assignment_changes={assigned} "
-            f"due_work_remaining={str(overdue or media_due).lower()}"
+            f"{fields} closure_due={str(overdue).lower()} media_due={str(media_due).lower()} "
+            f"due_work_remaining={str(overdue or media_due or assignment_due).lower()}"
         )

@@ -23,7 +23,7 @@ that snapshot.
 A transaction-scoped advisory lock serializes assignment choices. Take it
 before Account and Grant locks, then lock the Ticket and recheck eligibility,
 assignment revision and exact-deadline closure. Manual actions also verify the
-owner factor and session in the transaction. Support mutations lock Account,
+current owner password and session in the transaction. Support mutations lock Account,
 public session, Grant, support session and Ticket. Grant changes never acquire
 the assignment advisory lock. Closure workers acquire only the Ticket lock.
 An authority check held through response construction defines the sensitive

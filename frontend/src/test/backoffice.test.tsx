@@ -50,7 +50,7 @@ describe('Backoffice', () => {
       if (path === '/api/v1/account/auth/session/') return json(200, anonymous)
       if (path === '/api/v1/account/auth/csrf/') return json(200, { csrf_token: 'masked' })
       if (path === owner + 'session/login/') {
-        expect(JSON.parse(String(init?.body))).toEqual({ username: 'operator-test', password: 'synthetic-password', code: '123456' })
+        expect(JSON.parse(String(init?.body))).toEqual({ username: 'operator-test', password: 'synthetic-password' })
         expect((init?.headers as Record<string, string>)['X-CSRFToken']).toBe('masked')
         elevated = true
         return json(200, { role: 'SITE_OWNER', account_id: 1, expires_at, capabilities: ['management'] })
@@ -63,7 +63,7 @@ describe('Backoffice', () => {
     renderAt('/backoffice/owner/customers/')
     fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'operator-test' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'synthetic-password' } })
-    fireEvent.change(screen.getByLabelText('Authenticator code'), { target: { value: '123456' } })
+    expect(screen.queryByLabelText('Authenticator code')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByRole('link', { name: 'Customers' })).toBeInTheDocument()
     expect(await screen.findByText('Total')).toBeInTheDocument()

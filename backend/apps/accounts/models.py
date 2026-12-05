@@ -787,24 +787,6 @@ class PlatformSupportGrantEvent(models.Model):
         ]
 
 
-class OwnerAuthenticator(models.Model):
-    owner = models.OneToOneField(User, primary_key=True, on_delete=models.PROTECT)
-    ciphertext = models.BinaryField()
-    key_id = models.CharField(max_length=32)
-    nonce = models.BinaryField(max_length=12)
-    generation = models.PositiveBigIntegerField(default=1)
-    last_step = models.PositiveBigIntegerField()
-    enrolled_at = models.DateTimeField()
-
-    class Meta:
-        default_permissions = ()
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(generation__gte=1), name="accounts_owner_factor_generation_ck"
-            ),
-        ]
-
-
 class SupportAssignmentPreference(models.Model):
     grant = models.OneToOneField(
         PlatformSupportGrant,

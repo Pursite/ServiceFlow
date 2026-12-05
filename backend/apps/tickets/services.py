@@ -217,7 +217,7 @@ def locked_ticket(identifier, *, customer=None):
 
 def _staff_ticket(request, identifier, expected_assignment, *, owner=False):
     if owner:
-        actor, _, _ = owner_auth.require_session(request, lock=True)
+        actor, _ = owner_auth.require_session(request, lock=True)
         return actor, locked_ticket(identifier)
     actor, grant, _ = require_session(request)
     ticket = support_ticket(grant, identifier, lock=True)

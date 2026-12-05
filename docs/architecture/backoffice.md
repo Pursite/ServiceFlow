@@ -8,15 +8,15 @@ duplicate operational records.
 
 | Location | Responsibility |
 | --- | --- |
-| `apps/accounts/owner_auth.py` | Owner factor, replay fence, independent sessions and fresh authentication |
+| `apps/accounts/owner_auth.py` | Owner password validation, independent sessions and fresh authentication |
 | `apps/accounts/support.py` | Existing support grant, verified email elevation, revocation and session binding |
 | `apps/backoffice/session_api.py` and `authentication.py` | HTTP entry points, scoped cookie and capability policy |
-| `apps/backoffice/commands.py` | Explicit owner action composition, fresh-factor checks and exact command replay |
+| `apps/backoffice/commands.py` | Explicit owner action composition, fresh-password checks and exact command replay |
 | `apps/tickets/assignment.py` and `notices.py` | Assignment transaction, effective workload and acknowledgment |
 | `apps/reports/platform.py` and `apps/backoffice/directories.py` | Current platform and support counts, authorized directories and records |
 | `frontend/src/features/backoffice/` | Layout, role-specific sign-in, ticket workspace, management, performance and bounded refresh |
 
-An Account has at most one owner factor and one support grant. A grant has at
+An Account has at most one support grant. A grant has at
 most one assignment preference and can be referenced by many tickets. A Ticket
 has zero or one current assignment and zero or more immutable assignment
 events. The assigned grant revision binds current authority. The separate

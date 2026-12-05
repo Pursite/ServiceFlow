@@ -18,7 +18,6 @@ OWNER_CAPABILITIES = ("tickets", "investigation", "management", "all_performance
 
 class FreshCredentials(serializers.Serializer):
     password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
-    code = serializers.RegexField(r"^[0-9]{6}$", trim_whitespace=False, write_only=True)
 
     def to_internal_value(self, data):
         if isinstance(data, dict) and set(data) - set(self.fields):
@@ -68,7 +67,7 @@ class Login(OwnerEntryAPI):
         try:
             owner, key, expires = owner_auth.login(request, **strict_data(request, LoginInput))
         except AccountError as error:
-            if error.code in ("invalid_credentials", "owner_code_reused"):
+            if error.code == "invalid_credentials":
                 audit(None, "backoffice_owner_login_rejected", "backoffice", outcome="denied")
             raise
         response = Response(projection(owner, expires))

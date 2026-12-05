@@ -32,3 +32,12 @@ Use the inactive `serviceflow-ticket-maintenance` unit and timer templates. Set 
 Backoffice uses the existing maintenance command for assignment as well as
 closure and private media. See [assignment and recovery](ticket-assignment.md)
 for eligibility, the fairness order, and recovery after a grant change.
+
+Maintenance reports `closure_due` and `media_due` separately. It also
+reports whether assignment is enabled and counts active unassigned tickets,
+invalid assignments, tickets with a candidate, and unassigned tickets
+waiting for a candidate. `actionable_assignments` includes invalid
+assignments that need clearing and tickets eligible for assignment, and is
+zero when assignment is disabled. `due_work_remaining` combines actionable
+assignment, overdue closure, and media work. A false value can coexist with
+tickets waiting for a candidate.

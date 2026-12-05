@@ -36,7 +36,7 @@ function SignIn({ role }: { role: Role }) {
     try {
       if (privileged) {
         await api.tenantRequest(root + 'session/login/', {
-          method: 'POST', body: { username: values.get('username'), password, code },
+          method: 'POST', body: { username: values.get('username'), password },
         })
       } else if (challenge) {
         await api.tenantRequest(root + 'session/verify/', {
@@ -65,10 +65,9 @@ function SignIn({ role }: { role: Role }) {
       : <form onSubmit={event => void submit(event)}>
           {privileged && <label>{t('username')}<input name="username" required autoComplete="username" maxLength={150} /></label>}
           {!challenge && <label>{t('password')}<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>}
-          {(privileged || challenge) && <label>{t(privileged ? 'authenticator_code' : 'email_code')}
+          {challenge && <label>{t('email_code')}
             <input name="code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} dir="ltr" />
           </label>}
-          {privileged && <p>{t('code_hint')}</p>}
           {challenge && <p>{t('email_hint')}</p>}
           <button disabled={pending}>{t(challenge || privileged ? 'sign_in' : 'send_code')}</button>
           {challenge && <button type="button" disabled={pending} onClick={() => { setChallenge(undefined); setError('') }}>{t('start_again')}</button>}

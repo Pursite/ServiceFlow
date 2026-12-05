@@ -149,5 +149,4 @@ See [ticket conversations](../architecture/ticket-conversations.md) and [reporti
 
 The Backoffice authorization tests use the isolated PostgreSQL and Security
 fixtures. Its committed assignment, support-context, and owner replay races
-use the dedicated Tickets database and independent connections. Owner
-authenticator tests use synthetic factors without enabling a durable owner.
+use the dedicated Tickets database and independent connections. Owner password and session tests use synthetic Accounts on isolated targets.
