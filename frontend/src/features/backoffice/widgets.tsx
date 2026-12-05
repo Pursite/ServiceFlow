@@ -6,8 +6,6 @@ import type { Row } from './api'
 export function SecretFields() {
   return <>
     <label>{t('password')}<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>
-    <label>{t('authenticator_code')}<input name="code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} dir="ltr" /></label>
-    <p>{t('code_hint')}</p>
   </>
 }
 

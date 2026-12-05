@@ -253,7 +253,24 @@ Further development of tenant withdrawals and bank settlement has been intention
 ## Backoffice
 
 The [Backoffice workspace](docs/architecture/backoffice.md) serves the
-configured site owner and platform support at `/backoffice/`. Owner
-enrollment and privileged activation follow the
+configured site owner and platform support at `/backoffice/`. Owner activation follows the
 [owner authentication runbook](docs/engineering/owner-authentication.md).
 Existing Django Admin access remains configured-owner-only.
+
+## Backend feature freeze
+
+The current feature phase covers Accounts and Authentication, Locations,
+Tenants and Memberships, Catalog and Staff Services, Notifications,
+Scheduling and Availability, Bookings, Wallets Foundation, Payments Foundation,
+Tickets and Conversations, Reports and Analytics, Platform Support
+Authorization, and Backoffice Foundation. Final Backend Hardening closes
+this phase after verification and review.
+
+1. Frontend and UX Finalization
+2. Comprehensive Code Review and Developer Learning
+3. Production Infrastructure
+4. Production Security and Release
+
+Production review includes stronger privileged-access controls, operational
+security and live payment prerequisites. Withdrawal and bank settlement
+development remains deferred pending explicit developer approval.

@@ -24,7 +24,6 @@ export function isDenied(error: unknown) {
 }
 export function message(error: unknown) {
   if (error instanceof AuthApiError && error.code === 'invalid_credentials') return t('invalid_credentials')
-  if (error instanceof AuthApiError && error.code === 'owner_code_reused') return t('code_used')
   return errorMessage(error)
 }
 export function pageURL(path: string, cursor: string) {

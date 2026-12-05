@@ -1,9 +1,4 @@
-import { Reports } from '../features/reports/Reports'
-import { TicketDetail, TicketHome } from '../features/tickets/Tickets'
-import { PaymentResult } from '../features/payments/Payments'
-import { PersonalWallet } from '../features/wallets/Wallet'
 import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
-import { Appointments } from '../features/bookings/Appointments'
 import { tr } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { lazy, Suspense, useEffect } from 'react'
@@ -16,10 +11,19 @@ import { SessionProvider } from '../features/auth/hooks/SessionProvider'
 import { useSession } from '../features/auth/hooks/session-context'
 import { AppPage } from '../features/auth/pages/AppPage'
 import { AuthPage } from '../features/auth/pages/AuthPage'
-import { BusinessList, BusinessWorkspace, InvitationInbox } from '../features/tenants/pages'
 import { allowedDestination, authDestination, returnPath } from './return-path'
-import { CustomerDirectory, PublicServiceMenu } from '../features/tenants/services'
 
+const Reports = lazy(() => import('../features/reports/Reports').then(module => ({ default: module.Reports })))
+const TicketDetail = lazy(() => import('../features/tickets/Tickets').then(module => ({ default: module.TicketDetail })))
+const TicketHome = lazy(() => import('../features/tickets/Tickets').then(module => ({ default: module.TicketHome })))
+const PaymentResult = lazy(() => import('../features/payments/Payments').then(module => ({ default: module.PaymentResult })))
+const PersonalWallet = lazy(() => import('../features/wallets/Wallet').then(module => ({ default: module.PersonalWallet })))
+const Appointments = lazy(() => import('../features/bookings/Appointments').then(module => ({ default: module.Appointments })))
+const BusinessList = lazy(() => import('../features/tenants/pages').then(module => ({ default: module.BusinessList })))
+const BusinessWorkspace = lazy(() => import('../features/tenants/pages').then(module => ({ default: module.BusinessWorkspace })))
+const InvitationInbox = lazy(() => import('../features/tenants/pages').then(module => ({ default: module.InvitationInbox })))
+const CustomerDirectory = lazy(() => import('../features/tenants/services').then(module => ({ default: module.CustomerDirectory })))
+const PublicServiceMenu = lazy(() => import('../features/tenants/services').then(module => ({ default: module.PublicServiceMenu })))
 const Backoffice = lazy(() => import('../features/backoffice/Backoffice'))
 
 function SessionStatus() {
@@ -68,6 +72,7 @@ export function AppRouter() {
   const { pathname } = useLocation()
   return (
     <LocalizedApplication workspaceLanguage={/^\/backoffice(?:\/|$)/.test(pathname)}><SessionProvider>
+      <Suspense fallback={<p role="status">{tr('common:one_moment')}</p>}>
       <Routes>
         <Route element={<LayoutRoute />}>
           <Route element={<AnonymousRoutes />}>
@@ -115,6 +120,7 @@ export function AppRouter() {
         <Route path="/backoffice/*" element={<Suspense fallback={<p role="status">{tr('common:one_moment')}</p>}><Backoffice /></Suspense>} />
         <Route path="*" element={<ErrorScreen />} />
       </Routes>
+      </Suspense>
     </SessionProvider></LocalizedApplication>
   )
 }

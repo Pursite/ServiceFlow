@@ -234,3 +234,7 @@ Backoffice composes explicit owner and support workspaces. Accounts owns
 privileged sessions, Tickets owns assignments and in-app acknowledgment,
 and Reports owns authoritative projections. See the
 [Backoffice architecture](docs/architecture/backoffice.md).
+
+The backend feature roadmap is in [README.md](README.md#backend-feature-freeze).
+Owner Backoffice shares the configured Django Admin Account credentials and
+uses its own isolated privileged session. Support uses password and email OTP.
