@@ -39,6 +39,11 @@ class Ticket(models.Model):
     fingerprint_key_id = models.CharField(max_length=32, editable=False)
     fingerprint_version = models.PositiveSmallIntegerField(default=1, editable=False)
     has_attachment = models.BooleanField(default=False)
+    assigned_grant = models.ForeignKey(
+        "accounts.PlatformSupportGrant", null=True, on_delete=models.PROTECT, related_name="tickets"
+    )
+    assigned_grant_revision = models.PositiveBigIntegerField(null=True)
+    assignment_revision = models.PositiveBigIntegerField(default=0)
 
     class Meta:
         default_permissions = ("view",)
@@ -48,6 +53,15 @@ class Ticket(models.Model):
             ("close_ticket", "Can close support tickets"),
         ]
         indexes = [
+            models.Index(
+                fields=["assigned_grant", "assigned_grant_revision", "-created_at", "-id"],
+                name="tickets_assignment_scope_idx",
+            ),
+            models.Index(
+                fields=["created_at", "id"],
+                condition=models.Q(assigned_grant__isnull=True) & ~models.Q(status=Status.CLOSED),
+                name="tickets_unassigned_queue_idx",
+            ),
             models.Index(
                 fields=["submitted_by", "-created_at", "-id"], name="tickets_owner_page_idx"
             ),
@@ -59,6 +73,21 @@ class Ticket(models.Model):
             ),
         ]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(assigned_grant__isnull=True, assigned_grant_revision__isnull=True)
+                    | (
+                        models.Q(
+                            assigned_grant__isnull=False,
+                            assigned_grant_revision__isnull=False,
+                            assigned_grant_revision__gte=1,
+                            assignment_revision__gte=1,
+                        )
+                        & ~models.Q(assigned_grant=models.F("submitted_by"))
+                    )
+                ),
+                name="tickets_assignment_shape_ck",
+            ),
             models.UniqueConstraint(
                 fields=["submitted_by", "submission_key"], name="tickets_replay_uniq"
             ),
@@ -255,5 +284,89 @@ class TicketMessage(models.Model):
                     fingerprint_key_id__regex=r"^[a-zA-Z0-9_-]{1,32}$",
                 ),
                 name="tickets_message_fingerprint_ck",
+            ),
+        ]
+
+
+class TicketAssignmentEvent(models.Model):
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="assignment_events")
+    revision = models.PositiveBigIntegerField()
+    previous_grant = models.ForeignKey(
+        "accounts.PlatformSupportGrant", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    previous_grant_revision = models.PositiveBigIntegerField(null=True)
+    next_grant = models.ForeignKey(
+        "accounts.PlatformSupportGrant", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    next_grant_revision = models.PositiveBigIntegerField(null=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    request_key = models.UUIDField(null=True)
+    occurred_at = models.DateTimeField()
+    correlation_id = models.UUIDField()
+
+    class Meta:
+        default_permissions = ()
+        indexes = [
+            models.Index(
+                fields=["next_grant", "-occurred_at", "-id"], name="tickets_assignment_fair_idx"
+            )
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ticket", "revision"], name="tickets_assignment_event_uq"
+            ),
+            models.UniqueConstraint(
+                fields=["ticket", "actor", "request_key"], name="tickets_assignment_replay_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(revision__gte=1)
+                & (
+                    models.Q(actor__isnull=True, request_key__isnull=True)
+                    | models.Q(
+                        actor__isnull=False, request_key__isnull=False, next_grant__isnull=False
+                    )
+                ),
+                name="tickets_assignment_event_origin_ck",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(previous_grant__isnull=True, previous_grant_revision__isnull=True)
+                    | models.Q(
+                        previous_grant__isnull=False,
+                        previous_grant_revision__isnull=False,
+                        previous_grant_revision__gte=1,
+                    )
+                )
+                & (
+                    models.Q(next_grant__isnull=True, next_grant_revision__isnull=True)
+                    | models.Q(
+                        next_grant__isnull=False,
+                        next_grant_revision__isnull=False,
+                        next_grant_revision__gte=1,
+                    )
+                ),
+                name="tickets_assignment_event_shape_ck",
+            ),
+        ]
+
+
+class TicketReadState(models.Model):
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="read_states")
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    audience = models.CharField(max_length=8, choices=AuthorRole)
+    assignment_revision = models.PositiveBigIntegerField(default=0)
+    lifecycle_revision = models.PositiveSmallIntegerField(default=0)
+    message_count = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ticket", "account", "audience"], name="tickets_read_state_uq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(audience=AuthorRole.CUSTOMER, assignment_revision=0)
+                | models.Q(audience=AuthorRole.SUPPORT, assignment_revision__gte=1),
+                name="tickets_read_state_scope_ck",
             ),
         ]

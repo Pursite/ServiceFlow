@@ -27,3 +27,8 @@ No routine retention or erasure policy exists yet for Ticket content. Account re
 See [conversations and review deadlines](../architecture/ticket-conversations.md).
 
 Use the inactive `serviceflow-ticket-maintenance` unit and timer templates. Set the private volume path in the service sandbox to the verified Ticket storage root. The command `maintain_tickets --limit 100` shares a 100-item and ten-second budget between due closures and detached files. Monitor `closed`, `removed`, `deferred` and `due_work_remaining`. Processing every minute limits recording latency. The deadline is authoritative even when maintenance is stopped. Preserve the PostgreSQL dump and a coordinated media snapshot together. Forward migrations preserve existing attachment and history facts.
+
+
+Backoffice uses the existing maintenance command for assignment as well as
+closure and private media. See [assignment and recovery](ticket-assignment.md)
+for eligibility, the fairness order, and recovery after a grant change.

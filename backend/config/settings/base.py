@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     "apps.payments",
     "apps.tickets.apps.TicketsConfig",
     "apps.reports",
+    "apps.backoffice",
 ]
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["apps.accounts.auth_backends.AccountsBackend"]
@@ -133,6 +134,8 @@ CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "PasswordReauthPurpose": ["change_phone"],
+        "SupportGrantStatus": ["ACTIVE", "DISABLED", "REVOKED"],
+        "TicketStatus": ["OPEN", "IN_REVIEW", "CLOSED"],
         "PhoneReauthPurpose": ["change_phone", "set_password"],
         "BookingState": ["HELD", "CONFIRMED", "EXPIRED", "CANCELLED"],
         "BookingChangeState": [
@@ -334,6 +337,7 @@ def _security_keys(env, *, mandatory):
         ("AUTH_DELIVERY_KEYS", "AUTH_DELIVERY_ACTIVE_KEY_ID", mandatory),
         ("NOTIFICATIONS_DEDUPE_KEYS", "NOTIFICATIONS_DEDUPE_ACTIVE_KEY_ID", False),
         ("TICKETS_FINGERPRINT_KEYS", "TICKETS_FINGERPRINT_ACTIVE_KEY_ID", False),
+        ("BACKOFFICE_TOTP_KEYS", "BACKOFFICE_TOTP_ACTIVE_KEY_ID", False),
         (
             "OWNER_IDENTITY_KEYS",
             "OWNER_IDENTITY_ACTIVE_KEY_ID",
@@ -490,6 +494,7 @@ def runtime_settings(env, *, mode, broker_default="", security_default=""):
     return {
         "SITE_OWNER_USER_ID": int(owner_id) if owner_id else None,
         "PLATFORM_SUPPORT_ENABLED": support_enabled,
+        "BACKOFFICE_OWNER_ENABLED": env.bool("BACKOFFICE_OWNER_ENABLED", default=False),
         "PAYMENTS": load_payments(env, mode=mode),
         "BOOKINGS_PREVIEW_HOLDS": not production
         and env.bool("BOOKINGS_PREVIEW_HOLDS", default=False),

@@ -24,6 +24,12 @@ class SupportSessionOutput(serializers.Serializer):
     expires_at = serializers.DateTimeField()
 
 
+class SupportStatusOutput(SupportSessionOutput):
+    role = serializers.CharField()
+    account_id = serializers.IntegerField()
+    capabilities = serializers.ListField(child=serializers.CharField())
+
+
 class ChallengeOutput(serializers.Serializer):
     challenge_id = serializers.UUIDField()
     expires_in = serializers.IntegerField()
@@ -68,11 +74,20 @@ class Verify(PrivateAPI):
 
 
 class Session(PrivateAPI):
-    @extend_schema(responses={200: SupportSessionOutput})
+    @extend_schema(responses={200: SupportStatusOutput})
     def get(self, request):
         with transaction.atomic():
-            _, _, row = support.require_session(request)
-            return Response(SupportSessionOutput({"expires_at": row.expire_date}).data)
+            actor, _, row = support.require_session(request)
+            return Response(
+                SupportStatusOutput(
+                    {
+                        "expires_at": row.expire_date,
+                        "role": "PLATFORM_SUPPORT",
+                        "account_id": actor.pk,
+                        "capabilities": ["tickets", "investigation", "own_performance"],
+                    }
+                ).data
+            )
 
 
 class Logout(PrivateAPI):

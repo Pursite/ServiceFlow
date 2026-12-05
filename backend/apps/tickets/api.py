@@ -101,9 +101,11 @@ def ticket_state(ticket, now=None):
     }
 
 
-def detail_output(ticket, *, support=False):
-    now = now_db()
+def detail_output(ticket, *, support=False, now=None):
+    now = now or now_db()
     result = output(ticket, now) | ticket_state(ticket, now)
+    if support and result["status"] == "CLOSED":
+        result["attachment"] = None
     if support and result["attachment"]:
         result["attachment"]["url"] = reverse("support-ticket-attachment", args=[ticket.pk])
     return serializers.TicketDetailOutput(result).data
@@ -262,17 +264,36 @@ class TicketList(PrivateView):
 
     @extend_schema(responses={200: serializers.TicketOutput(many=True), **API_ERRORS})
     def get(self, request):
-        page = self.paginate_queryset(own_tickets(request.user))
+        from .notices import unread_rows
+
         now = now_db()
-        return self.get_paginated_response(
-            serializers.TicketOutput([output(t, now) for t in page], many=True).data
+        rows = unread_rows(own_tickets(request.user), request.user, "CUSTOMER", now)
+        page = self.paginate_queryset(rows)
+        response = self.get_paginated_response(
+            [
+                dict(serializers.TicketOutput(output(ticket, now)).data, unread=ticket.unread)
+                for ticket in page
+            ]
         )
+        response.data["unread_count"] = rows.filter(unread=True).count()
+        return response
 
 
 class TicketDetail(PrivateView):
     @extend_schema(responses={200: serializers.TicketDetailOutput, **API_ERRORS})
     def get(self, request, ticket_id):
-        return Response(detail_output(get_object_or_404(own_tickets(request.user), pk=ticket_id)))
+        from .notices import acknowledgment
+
+        ticket = get_object_or_404(own_tickets(request.user), pk=ticket_id)
+        now = now_db()
+        return Response(
+            detail_output(ticket, now=now)
+            | {
+                "acknowledgment": acknowledgment(
+                    ticket, now, "CUSTOMER", request.user, presented_state=True
+                )
+            }
+        )
 
 
 class TicketImage(PrivateView):

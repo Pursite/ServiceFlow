@@ -35,7 +35,7 @@ function isControl(target: EventTarget): target is Control {
     target instanceof HTMLTextAreaElement
 }
 
-export function LocalizedApplication({ children }: { children: ReactNode }) {
+export function LocalizedApplication({ children, workspaceLanguage = false }: { children: ReactNode; workspaceLanguage?: boolean }) {
   const invalid = useRef(new WeakSet<Control>())
 
   function onInvalid(event: FormEvent<HTMLDivElement>) {
@@ -51,7 +51,7 @@ export function LocalizedApplication({ children }: { children: ReactNode }) {
   }
 
   return <div onInvalidCapture={onInvalid} onInputCapture={onInput} onChangeCapture={onInput}>
-    <div className="site-language"><LanguageSwitcher /></div>
+    {!workspaceLanguage && <div className="site-language"><LanguageSwitcher /></div>}
     <RenderBoundary>{children}</RenderBoundary>
   </div>
 }

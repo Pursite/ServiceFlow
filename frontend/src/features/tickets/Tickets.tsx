@@ -26,10 +26,12 @@ type Ticket = {
   status: 'OPEN' | 'IN_REVIEW' | 'CLOSED'
   created_at: string
   updated_at: string
+  unread?: boolean
+  acknowledgment?: string
   attachment: { url: string; content_type: 'image/webp'; byte_size: number } | null
 }
 
-type Page = { next: string | null; previous: string | null; results: Ticket[] }
+type Page = { next: string | null; previous: string | null; results: Ticket[]; unread_count?: number }
 
 function accessLost(error: unknown) {
   return error instanceof AuthApiError && (
@@ -198,11 +200,13 @@ export function TicketHome() {
     {recorded && <p role="status">{t('recorded')} <Link to={'/app/tickets/' + recorded}>{t('details')}</Link></p>}
     <section className="tenant-panel">
       <h2>{t('history')}</h2>
+      {!!page?.unread_count && <p>{tr('backoffice:unread_count')} <bdi>{formatCount(page.unread_count)}</bdi></p>}
       {error && <p role="alert">{error} <button type="button" onClick={() => navigatePage(path)}>{tr('common:try_again')}</button></p>}
       {!page && !error && <p role="status">{t('loading')}</p>}
       {page?.results.length === 0 && <p>{t('empty')}</p>}
       {page?.results.map((ticket) => <article key={ticket.id}>
         <TicketSummary ticket={ticket} />
+        {ticket.unread && <p>{tr('backoffice:unread')}</p>}
         <Link to={'/app/tickets/' + ticket.id}>{t('details')}</Link>
       </article>)}
       <div className="tenant-actions">
@@ -226,7 +230,7 @@ type TicketState = {
 
 type ConversationTicket = Ticket & TicketState
 type Message = { id: string; author_role: 'CUSTOMER' | 'SUPPORT'; body: string; created_at: string }
-type MessagePage = { results: Message[]; next: string | null }
+type MessagePage = { results: Message[]; next: string | null; acknowledgment?: string }
 type Reply = { message: Message; ticket_state: TicketState }
 
 function ordered(messages: Message[]) {
@@ -252,6 +256,9 @@ function TicketDetails({ ticketId }: { ticketId: string }) {
   const identity = useRef<string>(undefined)
   const pauseUntil = useRef(0)
   const refresh = useRef<() => void>(() => undefined)
+  const latestSnapshot = useRef<string>(undefined)
+  const olderSnapshots = useRef<string[]>([])
+  const acknowledgment = useRef<AbortController>(undefined)
   const endpoint = base + ticketId + '/'
 
   useEffect(() => {
@@ -266,6 +273,7 @@ function TicketDetails({ ticketId }: { ticketId: string }) {
         setError('')
         const page = await authApi.tenantRequest<MessagePage>(endpoint + 'messages/', { signal: controller.signal })
         if (controller.signal.aborted) return
+        latestSnapshot.current = page?.acknowledgment
         setMessages((items) => ordered([...items, ...(page?.results ?? [])]))
         if (olderRequest.current === undefined) setOlder((current) => current ?? page?.next ?? null)
       }).catch((failure: unknown) => {
@@ -288,6 +296,7 @@ function TicketDetails({ ticketId }: { ticketId: string }) {
       read.current?.abort(); read.current = undefined
       submission.current?.abort(); submission.current = undefined
       olderRequest.current?.abort(); olderRequest.current = undefined
+      acknowledgment.current?.abort(); acknowledgment.current = undefined
       window.clearInterval(poll)
       window.removeEventListener('focus', load)
       document.removeEventListener('visibilitychange', load)
@@ -308,12 +317,34 @@ function TicketDetails({ ticketId }: { ticketId: string }) {
     try {
       const page = await authApi.tenantRequest<MessagePage>(older, { signal: controller.signal })
       if (controller.signal.aborted) return
+      if (page.acknowledgment) olderSnapshots.current.unshift(page.acknowledgment)
       setMessages((items) => ordered([...page.results, ...items]))
       setOlder(page.next)
     } catch (failure) {
       if (!controller.signal.aborted) setReplyError(errorMessage(failure))
     } finally {
       if (olderRequest.current === controller) olderRequest.current = undefined
+    }
+  }
+
+  async function acknowledgeUpdates() {
+    if (acknowledgment.current || !ticket) return
+    const controller = new AbortController()
+    acknowledgment.current = controller
+    setReplyError('')
+    try {
+      for (const snapshot of [ticket.acknowledgment, ...olderSnapshots.current, latestSnapshot.current]) {
+        if (snapshot) await authApi.tenantRequest(endpoint + 'acknowledge/', {
+          method: 'POST', body: { snapshot }, signal: controller.signal,
+        })
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        if (accessLost(failure)) void refreshSession()
+        setReplyError(errorMessage(failure))
+      }
+    } finally {
+      if (acknowledgment.current === controller) acknowledgment.current = undefined
     }
   }
 
@@ -369,6 +400,7 @@ function TicketDetails({ ticketId }: { ticketId: string }) {
         alt={t('submitted_image')} onError={() => setImageError(true)} />}
       {imageError && <p role="alert">{t('image_unavailable')}</p>}
       <h2>{t('conversation')}</h2>
+      {ticket.acknowledgment && <button type="button" onClick={() => void acknowledgeUpdates()}>{tr('backoffice:acknowledge')}</button>}
       {older && <button type="button" onClick={() => void loadOlder()}>{t('older_replies')}</button>}
       <ol className="ticket-messages">
         {messages.map((message) => <li key={message.id} className={message.author_role === 'SUPPORT' ? 'ticket-support-message' : undefined}>

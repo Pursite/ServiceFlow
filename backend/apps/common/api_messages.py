@@ -7,6 +7,10 @@ MESSAGES = {
     "ticket_media_unavailable": _("The ticket image is temporarily unavailable."),
     "ticket_invalid_multipart": _("Send valid ticket form data."),
     "ticket_multipart_required": _("Send the ticket using multipart form data."),
+    "owner_code_reused": _(
+        "This authenticator code has already been used. Wait for the next code."
+    ),
+    "ticket_stale_assignment": _("The ticket assignment has changed. Refresh and try again."),
     "ticket_stale_revision": _("The ticket status has changed. Refresh and try again."),
     "ticket_closed": _("This ticket is closed."),
     "payment_unavailable": _("Payment is temporarily unavailable."),

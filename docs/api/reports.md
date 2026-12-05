@@ -37,3 +37,8 @@ A GET accepts an approved purpose where applicable. Use `PAYMENT_REVIEW`, `BOOKI
 The owner can filter by `support_member_id`. Both surfaces support period, `category`, effective `status`, and exact `ticket_id`. History additionally accepts `date_basis=reply|opened|first_response|closed`. Append `{ticket_id}/conversation/` to a history route to obtain the original description, opening time, category title, first/latest support response, retained deadline and effective closure details together with a page of actual messages. The owner sees actual reply and manual closure actors. The member's performance view shows their own authored replies and the corresponding customer replies. Use the normal case queue for a case conversation. Summary reply and first-response counts use message time; human closure counts use recorded event time. An automatic closure contributes no human closure credit.
 
 History rows return the effective `status`, `closed_at`, and `closure_reason`. At deadline equality, a ticket can remain stored as `IN_REVIEW` while the `CLOSED` filter and projection agree on effective closure. `INACTIVITY` uses the support deadline as `closed_at`, even after maintenance records the event. `MANUAL` uses the human closure event time. Open rows return null closure fields. Each response uses one PostgreSQL evaluation timestamp and reads create no lifecycle events.
+
+Backoffice binds investigation contexts to the current assignment revision.
+Sensitive attachment and investigation access ends at effective closure.
+Owner Backoffice performance uses independent owner authentication. See the
+[Backoffice API](backoffice.md).

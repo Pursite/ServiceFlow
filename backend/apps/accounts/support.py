@@ -53,7 +53,7 @@ def eligible(actor):
 
 @sensitive_variables()
 @transaction.atomic
-def set_grant(actor, user_id, status, password):
+def set_grant(actor, user_id, status, password, *, expected=None, authorize=None):
     users = {
         user.pk: user
         for user in User.objects.select_for_update()
@@ -65,6 +65,8 @@ def set_grant(actor, user_id, status, password):
         owner.get_session_auth_hash(), actor.get_session_auth_hash()
     ):
         raise PermissionDenied
+    if authorize is not None:
+        authorize(owner)
     if not check_password(password, owner.password):
         raise AccountError("invalid_credentials", 403)
     if target is None or status not in SupportGrantStatus.values:
@@ -72,6 +74,8 @@ def set_grant(actor, user_id, status, password):
     if status == SupportGrantStatus.ACTIVE and not eligible(target):
         raise AccountError("invalid_transition", 409)
     current = PlatformSupportGrant.objects.select_for_update().filter(pk=target.pk).first()
+    if expected is not None and expected != (current.revision if current else 0):
+        raise AccountError("stale_revision", 412)
     previous = current.status if current else ""
     if status == previous:
         return current

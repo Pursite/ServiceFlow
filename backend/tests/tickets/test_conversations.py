@@ -9,7 +9,16 @@ from django.db import IntegrityError, transaction
 from tests.bookings.test_bookings import flush_constraints
 from tests.tenants.test_tenants_postgresql import account, public_session
 
-from .support_helpers import SUPPORT, command, message, owner_browser, site_owner, support_browser
+from .support_helpers import (
+    SUPPORT,
+    assign_fixture,
+    assignment_header,
+    command,
+    message,
+    owner_browser,
+    site_owner,
+    support_browser,
+)
 from .test_tickets import API, post_ticket
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db", "ticket_budgets")]
@@ -19,6 +28,7 @@ def test_customer_activity_does_not_start_or_extend_support_window(settings):
     customer = public_session(account())
     support, actor = support_browser(settings)
     identifier = post_ticket(customer).json()["id"]
+    assign_fixture(identifier, actor)
     assert message(customer, identifier, "بله").status_code == 201
     assert command(support, identifier, "review", 1).status_code == 200
     assert customer.get(f"{API}{identifier}/").json()["auto_close_at"] is None
@@ -63,14 +73,16 @@ def extend(browser, identifier, stamp, hours, *, owner=False):
         f"{base}tickets/{identifier}/deadline/",
         {"hours": hours, "support_reply_at": stamp},
         content_type="application/json",
+        **({} if owner else assignment_header(identifier)),
     )
 
 
 def test_extension_is_absolute_owner_supported_and_new_reply_resets(settings):
     customer = public_session(account())
     owner = site_owner(settings)
-    support, _ = support_browser(settings, owner)
+    support, actor = support_browser(settings, owner)
     identifier = post_ticket(customer).json()["id"]
+    assign_fixture(identifier, actor)
     result = message(support, identifier, "Hi", staff=True).json()["ticket_state"]
     stamp = result["last_support_reply_at"]
     assert extend(support, identifier, stamp, 2).status_code == 400
@@ -99,8 +111,9 @@ def test_extension_is_absolute_owner_supported_and_new_reply_resets(settings):
 
 def test_expiry_equality_replay_and_committed_system_close(settings, monkeypatch):
     customer = public_session(account())
-    support, _ = support_browser(settings)
+    support, actor = support_browser(settings)
     identifier = post_ticket(customer).json()["id"]
+    assign_fixture(identifier, actor)
     key = uuid4()
     assert message(support, identifier, "Reply", staff=True, key=key).status_code == 201
     row = Ticket.objects.get(pk=identifier)
@@ -128,6 +141,7 @@ def test_open_ticket_manual_close_has_human_actor_and_no_deadline(settings):
     customer = public_session(account())
     support, actor = support_browser(settings)
     identifier = post_ticket(customer).json()["id"]
+    assign_fixture(identifier, actor)
     assert command(support, identifier, "close", 1).status_code == 200
     row = Ticket.objects.get(pk=identifier)
     assert (row.status, row.revision, row.auto_close_at) == ("CLOSED", 2, None)

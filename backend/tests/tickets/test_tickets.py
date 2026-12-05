@@ -13,7 +13,15 @@ from django.test import Client
 from tests.bookings.test_bookings import flush_constraints
 from tests.tenants.test_tenants_postgresql import account, public_session
 
-from .support_helpers import PASSWORD, SUPPORT, command, owner_browser, site_owner, support_browser
+from .support_helpers import (
+    PASSWORD,
+    SUPPORT,
+    assign_fixture,
+    command,
+    owner_browser,
+    site_owner,
+    support_browser,
+)
 from .test_unit import TEXT, upload
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.usefixtures("serviceflow_db", "ticket_budgets")]
@@ -71,7 +79,7 @@ def test_only_owner_can_read_ticket_and_stream_image(ticket_media):
     }
     assert payload["attachment"]["content_type"] == "image/webp"
     assert Ticket.objects.get(pk=payload["id"]).revision == 1
-    assert client.get(API + "me/").json()["results"] == [payload]
+    assert client.get(API + "me/").json()["results"] == [payload | {"unread": False}]
     detail = client.get(API + payload["id"] + "/").json()
     assert {key: detail[key] for key in payload} == payload
     assert detail["auto_close_at"] is None and detail["can_reply"]
@@ -120,7 +128,8 @@ def test_idempotent_replays_use_current_state_and_retained_hmac(ticket_media, se
     client = public_session(account())
     key = uuid4()
     first = post_ticket(client, key=key, image=upload()).json()
-    reviewer, _ = support_browser(settings)
+    reviewer, actor = support_browser(settings)
+    assign_fixture(first["id"], actor)
     assert command(reviewer, first["id"], "review", 1).status_code == 200
     settings.TICKETS_FINGERPRINT_ACTIVE_KEY_ID = "new"
     replay = post_ticket(client, key=key, image=upload())
@@ -164,9 +173,12 @@ def test_staff_permissions_revision_and_retirement(ticket_media, settings):
     assert admin.post(detail, {"action": "review", "revision": 1}).status_code == 403
     reviewer, first_actor = support_browser(settings, owner)
     closer, closing_actor = support_browser(settings, owner)
+    assign_fixture(identifier, first_actor)
     assert reviewer.get(detail).status_code == 302
     assert command(reviewer, identifier, "review", 1).status_code == 200
     assert command(reviewer, identifier, "review", 1).status_code == 412
+    assert command(closer, identifier, "close", 2).status_code == 404
+    assign_fixture(identifier, closing_actor)
     closer.handler.enforce_csrf_checks = True
     assert command(closer, identifier, "close", 2).status_code == 403
     closer.handler.enforce_csrf_checks = False

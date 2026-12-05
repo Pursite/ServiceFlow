@@ -149,6 +149,8 @@ export class AuthClient {
     body?: object
     revision?: number | string
     idempotencyKey?: string
+    assignmentRevision?: number
+    investigationContext?: string
     signal?: AbortSignal
   } = {}): Promise<T> {
     const url = new URL(path, window.location.origin)
@@ -164,12 +166,17 @@ export class AuthClient {
     ).test(url.pathname)
     const wallet = !options.method && /^\/api\/v1\/wallets\/me\/(?:transactions\/|compensations\/|notices\/)?$/.test(url.pathname)
     const ticketMessages = new RegExp(`^/api/v1/tickets/${bookingId}/messages/$`, 'i').test(url.pathname)
+    const ticketNotice = /^\/api\/v1\/tickets\/me\/unread\/$/.test(url.pathname)
+      || new RegExp(`^/api/v1/tickets/${bookingId}/acknowledge/$`, 'i').test(url.pathname)
+    const privileged = /^\/api\/v1\/(backoffice\/owner|support)\/[a-z0-9/-]+\/$/.test(url.pathname)
+    const investigation = new RegExp(`^/api/v1/support/tickets/${bookingId}/investigation/tenant(?:/records/[a-z-]+)?/$`, 'i').test(url.pathname)
+    if (options.investigationContext && !investigation) throw new AuthApiError('invalid_request')
     const tickets = options.method === 'POST'
       ? url.pathname === '/api/v1/tickets/' || ticketMessages
       : !options.method && (ticketMessages || new RegExp(`^/api/v1/tickets/(?:me|${bookingId})/$`, 'i').test(url.pathname))
     const reports = !options.method && /^\/api\/v1\/reports\/me\/(customer|provider)\/(history\/)?$/.test(url.pathname)
     const accountSettings = ['/api/v1/account/me/owner-identity/', '/api/v1/locations/me/'].includes(url.pathname)
-    if (url.origin !== window.location.origin || (!tenant && !booking && !payments && !wallet && !tickets && !reports && !accountSettings && (
+    if (url.origin !== window.location.origin || (!tenant && !booking && !payments && !wallet && !tickets && !ticketNotice && !privileged && !reports && !accountSettings && (
       options.method || !/^\/api\/v1\/(catalog|locations)\//.test(url.pathname)
     ))) throw new AuthApiError('invalid_request')
 
@@ -179,6 +186,8 @@ export class AuthClient {
       if (options.method) headers['X-CSRFToken'] = this.csrfToken ?? ''
       if (options.revision !== undefined) headers['If-Match'] = '"' + options.revision + '"'
       if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
+      if (options.assignmentRevision !== undefined) headers['If-Assignment-Match'] = '"' + options.assignmentRevision + '"'
+      if (options.investigationContext) headers['X-Investigation-Context'] = options.investigationContext
       const multipart = options.body instanceof FormData
       if (options.body && !multipart) headers['Content-Type'] = 'application/json'
       let response: Response

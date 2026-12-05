@@ -785,3 +785,58 @@ class PlatformSupportGrantEvent(models.Model):
                 name="accounts_support_history_shape_ck",
             ),
         ]
+
+
+class OwnerAuthenticator(models.Model):
+    owner = models.OneToOneField(User, primary_key=True, on_delete=models.PROTECT)
+    ciphertext = models.BinaryField()
+    key_id = models.CharField(max_length=32)
+    nonce = models.BinaryField(max_length=12)
+    generation = models.PositiveBigIntegerField(default=1)
+    last_step = models.PositiveBigIntegerField()
+    enrolled_at = models.DateTimeField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(generation__gte=1), name="accounts_owner_factor_generation_ck"
+            ),
+        ]
+
+
+class SupportAssignmentPreference(models.Model):
+    grant = models.OneToOneField(
+        PlatformSupportGrant,
+        primary_key=True,
+        on_delete=models.PROTECT,
+        related_name="assignment_preference",
+    )
+    accepting_tickets = models.BooleanField(default=True)
+    revision = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(revision__gte=1), name="accounts_assignment_preference_revision_ck"
+            ),
+        ]
+
+
+class OwnerCommandReceipt(models.Model):
+    """Retry identity and the safe result of a completed owner command."""
+
+    owner = models.ForeignKey(User, on_delete=models.PROTECT)
+    key = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+    created_at = models.DateTimeField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "key"], name="accounts_owner_command_replay_uq"
+            ),
+        ]

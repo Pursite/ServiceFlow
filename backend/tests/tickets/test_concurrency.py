@@ -10,7 +10,7 @@ from django.core.files.storage import storages
 from django.db import DatabaseError, connection, connections, transaction
 from tests.tenants.test_tenants_postgresql import account, public_session
 
-from .support_helpers import command, site_owner, support_browser
+from .support_helpers import assign_fixture, command, site_owner, support_browser
 from .test_tickets import post_ticket
 from .test_unit import upload
 
@@ -60,8 +60,9 @@ def test_same_key_has_one_committed_ticket_attachment_and_event(committed_ticket
 def test_simultaneous_review_has_one_committed_transition(committed_tickets, settings):
     identifier = post_ticket(public_session(account())).json()["id"]
     owner = site_owner(settings)
-    first, _ = support_browser(settings, owner)
-    second, _ = support_browser(settings, owner)
+    first, actor = support_browser(settings, owner)
+    second, _ = support_browser(settings, owner, actor)
+    assign_fixture(identifier, actor)
     result = race(
         lambda: command(first, identifier, "review", 1).status_code,
         lambda: command(second, identifier, "review", 1).status_code,
@@ -128,7 +129,8 @@ def test_committed_duplicate_reply_and_manual_close_race(committed_tickets, sett
     )
     assert sorted(result) == [200, 201]
     owner = site_owner(settings)
-    reviewer, _ = support_browser(settings, owner)
+    reviewer, actor = support_browser(settings, owner)
+    assign_fixture(identifier, actor)
     first, second = race(
         lambda: message(browsers[0], identifier, "Another message").status_code,
         lambda: command(reviewer, identifier, "close", 1).status_code,
@@ -151,7 +153,8 @@ def test_concurrent_due_workers_save_one_system_close(committed_tickets, setting
     monkeypatch.setattr(services, "now_db", lambda: stamp)
     identifier = post_ticket(public_session(account())).json()["id"]
     owner = site_owner(settings)
-    reviewer, _ = support_browser(settings, owner)
+    reviewer, actor = support_browser(settings, owner)
+    assign_fixture(identifier, actor)
     assert message(reviewer, identifier, "Reply", staff=True).status_code == 201
     monkeypatch.setattr(services, "now_db", now_db)
     result = race(services.close_next, services.close_next)
@@ -262,7 +265,8 @@ def test_extension_races_with_due_worker_at_original_deadline(
     monkeypatch.setattr(services, "now_db", lambda: getattr(chosen_time, "stamp", None) or now_db())
     identifier = post_ticket(public_session(account())).json()["id"]
     owner = site_owner(settings)
-    reviewer, _ = support_browser(settings, owner)
+    reviewer, actor = support_browser(settings, owner)
+    assign_fixture(identifier, actor)
     support_reply = message(reviewer, identifier, "A new deadline", staff=True).json()[
         "ticket_state"
     ]

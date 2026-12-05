@@ -179,7 +179,7 @@ def audit_review(reviewer, row, outcome):
 
 
 @transaction.atomic
-def review(reviewer, user_id, revision, decision, reason=""):
+def review(reviewer, user_id, revision, decision, reason="", *, authorize=None):
     actors = {
         user.pk: user
         for user in User.objects.select_for_update()
@@ -189,6 +189,8 @@ def review(reviewer, user_id, revision, decision, reason=""):
     reviewer = actors.get(reviewer.pk)
     if reviewer is None or not reviewer_allowed(reviewer):
         raise AccountError("forbidden", 403)
+    if authorize is not None:
+        authorize(reviewer)
     row = OwnerIdentity.objects.select_for_update().filter(user_id=user_id).first()
     if row is None:
         raise AccountError("not_found", 404)

@@ -51,13 +51,18 @@ ServiceFlow/
 ├── backend/
 │   ├── apps/
 │   │   ├── accounts/
+│   │   ├── backoffice/
 │   │   ├── bookings/
 │   │   ├── catalog/
 │   │   ├── common/
 │   │   ├── locations/
 │   │   ├── notifications/
+│   │   ├── payments/
+│   │   ├── reports/
 │   │   ├── scheduling/
-│   │   └── tenants/
+│   │   ├── tenants/
+│   │   ├── tickets/
+│   │   └── wallets/
 │   ├── config/
 │   ├── templates/
 │   └── manage.py
@@ -70,7 +75,7 @@ ServiceFlow/
 
 ## Development Status
 
-**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, Global Catalog, Tenant onboarding, provider Scheduling, and Bookings**
+**Status: Authentication SPA, Accounts API, Notifications outbox, Locations, Global Catalog, Tenant onboarding, Scheduling, Bookings, Wallets, Payments, Tickets, Reports, and Backoffice**
 
 Public Accounts workflows use Django sessions, explicit CSRF, Redis-first
 OTP, and the PostgreSQL Notifications outbox. Email/password signup and login
@@ -244,3 +249,11 @@ activation requires separate approval. See [Payment operations](docs/engineering
 Tickets lets eligible authenticated users submit and track private support reports. Authorized support uses the scoped support API for review and conversation. Django Admin belongs to the configured site owner. Tickets is informational and does not change bookings, business eligibility, or financial records. See the [Reports architecture](docs/architecture/reports.md), the [support authorization guide](docs/engineering/support-authorization.md), and the [Tickets architecture](docs/architecture/tickets.md) and [operations](docs/engineering/ticket-operations.md).
 
 Further development of tenant withdrawals and bank settlement has been intentionally deferred at the developer's request. Existing Wallets and Payments functionality remains unchanged. Development must not resume without explicit developer approval.
+
+## Backoffice
+
+The [Backoffice workspace](docs/architecture/backoffice.md) serves the
+configured site owner and platform support at `/backoffice/`. Owner
+enrollment and privileged activation follow the
+[owner authentication runbook](docs/engineering/owner-authentication.md).
+Existing Django Admin access remains configured-owner-only.
