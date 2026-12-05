@@ -107,7 +107,8 @@ def active_grant(actor, *, lock=False):
         raise PermissionDenied
     rows = PlatformSupportGrant.objects
     if lock:
-        rows = rows.select_for_update()
+        # Serialize grant changes while allowing assignment-history foreign key checks.
+        rows = rows.select_for_update(no_key=True)
     grant = rows.filter(pk=actor.pk, status=SupportGrantStatus.ACTIVE).first()
     if grant is None:
         raise PermissionDenied
