@@ -1,4 +1,5 @@
 from datetime import timedelta
+from threading import Event
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -401,9 +402,13 @@ def test_committed_assignment_and_unassigned_submission_failures(
     assert TicketAssignmentEvent.objects.filter(ticket=row).count() == 1
 
 
+@pytest.mark.parametrize(
+    "commit_first", [False, True], ids=["natural-race", "commit-while-grant-locked"]
+)
 def test_reassignment_and_old_case_context_are_serialized(
-    committed_tickets, owner_environment, settings, scope_assignment
+    committed_tickets, owner_environment, settings, scope_assignment, monkeypatch, commit_first
 ):
+    from apps.reports import support as support_reports
     from tests.reports.test_reports import tenant_for
 
     owner, stamp = owner_environment
@@ -444,8 +449,32 @@ def test_reassignment_and_old_case_context_are_serialized(
     def read_case():
         return previous.get(url, **headers).status_code
 
-    moved, read = race(lambda: move().status_code, read_case)
+    if commit_first:
+        grant_locked = Event()
+        reassignment_finished = Event()
+        support_ticket = support_reports.support_ticket
+
+        def wait_before_ticket_lock(*args, **kwargs):
+            # Investigation already holds the grant lock from require_session().
+            grant_locked.set()
+            assert reassignment_finished.wait(timeout=10)
+            return support_ticket(*args, **kwargs)
+
+        def reassign_while_grant_is_locked():
+            assert grant_locked.wait(timeout=10)
+            try:
+                return move().status_code
+            finally:
+                reassignment_finished.set()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(support_reports, "support_ticket", wait_before_ticket_lock)
+            moved, read = race(reassign_while_grant_is_locked, read_case)
+    else:
+        moved, read = race(lambda: move().status_code, read_case)
     assert moved == 200 and read in (200, 404)
+    if commit_first:
+        assert read == 404
     assert read_case() == 404
     assert message(previous, identifier, "Stale assignee", staff=True).status_code == 404
     assert message(current, identifier, "New assignee", staff=True).status_code == 201
