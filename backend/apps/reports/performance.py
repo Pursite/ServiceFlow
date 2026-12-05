@@ -173,6 +173,7 @@ class PerformanceOutput(serializers.Serializer):
 class Performance(PrivateAPI):
     owner = False
     kind = "summary"
+    workspace = False
 
     @extend_schema(parameters=[PeriodInput], responses={200: PerformanceOutput})
     def get(self, request, ticket_id=None):
@@ -238,6 +239,19 @@ class Performance(PrivateAPI):
                 result = page_data(request, queryset, "user_id", bound_scope=key)
                 metrics = member_summary([r["id"] for r in result["results"]], period, rows)
                 result["results"] = [r | metrics[r["id"]] for r in result["results"]]
+                if self.workspace:
+                    from apps.tickets.assignment import eligible_grants, workload
+
+                    counts = dict(
+                        workload(
+                            eligible_grants().filter(
+                                pk__in=[item["id"] for item in result["results"]]
+                            ),
+                            now,
+                        ).values_list("pk", "active_workload")
+                    )
+                    for row in result["results"]:
+                        row["active_workload"] = counts.get(row["id"], 0)
             else:
                 basis = params.get("date_basis", "reply")
                 if basis not in ("reply", "opened", "first_response", "closed"):

@@ -191,7 +191,9 @@ def reviewer_allowed(actor):
 
 @transaction.atomic
 @sensitive_variables()
-def review(reviewer, tenant_id, revision, decision, reason="", evidence_sheba=""):
+def review(
+    reviewer, tenant_id, revision, decision, reason="", evidence_sheba="", *, authorize=None
+):
     snapshot = TenantPayoutAccount.objects.filter(pk=tenant_id).values("owner_id").first()
     if snapshot is None:
         fail("not_found", 404)
@@ -204,6 +206,8 @@ def review(reviewer, tenant_id, revision, decision, reason="", evidence_sheba=""
     reviewer = users.get(reviewer.pk)
     if reviewer is None or not reviewer_allowed(reviewer) or reviewer.pk == snapshot["owner_id"]:
         fail("forbidden", 403)
+    if authorize is not None:
+        authorize(reviewer)
     identity_revision = approved_revision(snapshot["owner_id"], locked=True)
     tenant = Tenant.objects.select_for_update().get(pk=tenant_id)
     membership = _members(tenant_id).select_for_update().first()

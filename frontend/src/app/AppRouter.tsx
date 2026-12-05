@@ -6,7 +6,7 @@ import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
 import { Appointments } from '../features/bookings/Appointments'
 import { tr } from '../i18n'
 import { useTranslation } from 'react-i18next'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { AuthLayout } from '../components/auth/AuthLayout'
@@ -19,6 +19,8 @@ import { AuthPage } from '../features/auth/pages/AuthPage'
 import { BusinessList, BusinessWorkspace, InvitationInbox } from '../features/tenants/pages'
 import { allowedDestination, authDestination, returnPath } from './return-path'
 import { CustomerDirectory, PublicServiceMenu } from '../features/tenants/services'
+
+const Backoffice = lazy(() => import('../features/backoffice/Backoffice'))
 
 function SessionStatus() {
   useTranslation()
@@ -63,8 +65,9 @@ function PageTitle({ title }: { title: string }) {
 
 export function AppRouter() {
   useTranslation()
+  const { pathname } = useLocation()
   return (
-    <LocalizedApplication><SessionProvider>
+    <LocalizedApplication workspaceLanguage={/^\/backoffice(?:\/|$)/.test(pathname)}><SessionProvider>
       <Routes>
         <Route element={<LayoutRoute />}>
           <Route element={<AnonymousRoutes />}>
@@ -109,6 +112,7 @@ export function AppRouter() {
         <Route element={<PageTitle title={tr('landing:businesses')} />}>
           <Route path="/businesses" element={<ProtectedRoute><CustomerDirectory /></ProtectedRoute>} />
         </Route>
+        <Route path="/backoffice/*" element={<Suspense fallback={<p role="status">{tr('common:one_moment')}</p>}><Backoffice /></Suspense>} />
         <Route path="*" element={<ErrorScreen />} />
       </Routes>
     </SessionProvider></LocalizedApplication>

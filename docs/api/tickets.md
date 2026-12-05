@@ -27,3 +27,7 @@ Descriptions are plain Unicode text with 10 meaningful characters minimum and 3,
 Platform support performs revision-checked review and closure through the dedicated support API. See the [product policy](../product/tickets.md) and [operational configuration](../engineering/ticket-operations.md).
 
 See [conversations and review deadlines](../architecture/ticket-conversations.md).
+
+Backoffice operational support requires current assignment. Support writes
+also supply the observed assignment revision. See
+[Backoffice API](backoffice.md) for effective closure and in-app read markers.

@@ -23,7 +23,7 @@ from apps.tenants.api import query_params
 from apps.tenants.models import Membership, Role, Tenant
 from apps.tenants.publication import publishable_tenants
 from apps.tickets.models import Ticket
-from apps.tickets.selectors import effective_status
+from apps.tickets.selectors import effective_status, support_ticket
 from apps.wallets.models import Wallet
 from apps.wallets.selectors import balances
 
@@ -45,7 +45,7 @@ PURPOSES = (
     "BUSINESS_COMPLAINT",
     "TECHNICAL_REVIEW",
 )
-SALT = "serviceflow.support.investigation.v1"
+SALT = "serviceflow.support.investigation.v2"
 
 
 class ContextInput(serializers.Serializer):
@@ -92,6 +92,7 @@ def signed_context(ticket, tenant_id, purpose, actor, grant, session):
     return signing.dumps(
         {
             "ticket": str(ticket.pk),
+            "assignment": ticket.assignment_revision,
             "tenant": str(tenant_id),
             "purpose": purpose,
             "actor": actor.pk,
@@ -114,6 +115,7 @@ def context_tenant(request, ticket, actor, grant, session, purpose):
         data = signing.loads(token, salt=SALT, max_age=900)
         if (
             data["ticket"] != str(ticket.pk)
+            or data["assignment"] != ticket.assignment_revision
             or data["actor"] != actor.pk
             or data["revision"] != grant.revision
             or data["purpose"] != purpose
@@ -137,8 +139,8 @@ class TenantCandidates(PrivateAPI):
         purpose_from(params)
         report_budget(request, "support-discovery", (6, 30, 120))
         with transaction.atomic():
-            require_session(request)
-            ticket = get_object_or_404(Ticket, pk=ticket_id)
+            _, grant, _ = require_session(request)
+            ticket = support_ticket(grant, ticket_id, active=True)
             related = case_tenants(ticket)
             tenant_id = uuid_filter(params, "tenant_id")
             name = params.get("name", "").strip()
@@ -165,7 +167,7 @@ class TenantContext(PrivateAPI):
         data = strict_data(request, ContextInput)
         with transaction.atomic():
             actor, grant, session = require_session(request)
-            ticket = get_object_or_404(Ticket, pk=ticket_id)
+            ticket = support_ticket(grant, ticket_id, active=True)
             target = get_object_or_404(Tenant, pk=data["tenant_id"])
             return Response(
                 ContextOutput(
@@ -305,7 +307,7 @@ class Investigation(PrivateAPI):
         report_budget(request, "support-investigation", (12, 60, 300))
         with transaction.atomic():
             actor, grant, session = require_session(request)
-            ticket = get_object_or_404(Ticket.objects.select_related("submitted_by"), pk=ticket_id)
+            ticket = support_ticket(grant, ticket_id, active=True)
             now = now_db()
             period = period_from(params, now)
             if self.tenant_context:

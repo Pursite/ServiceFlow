@@ -534,7 +534,7 @@ def registration(tenant, actor, command):
 
 
 @transaction.atomic
-def moderate(actor, tenant_id, decision, revision, *, reason="", note=""):
+def moderate(actor, tenant_id, decision, revision, *, reason="", note="", authorize=None):
     medical.lock_catalog_policy()
     actor_id = actor.pk
     owner_ids = list(
@@ -551,6 +551,8 @@ def moderate(actor, tenant_id, decision, revision, *, reason="", note=""):
     actor = actors.get(actor_id)
     if not is_site_owner(actor) or not actor.has_perm("tenants.moderate_tenant"):
         fail("forbidden", 403)
+    if authorize is not None:
+        authorize(actor)
     tenant = Tenant.objects.select_for_update().get(pk=tenant_id)
     check_revision(tenant, revision)
     options = {

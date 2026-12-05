@@ -34,7 +34,7 @@ return 0
 """
 
 
-def consume(request, *, namespace, operation, limits, window=60):
+def consume(request, *, namespace, operation, limits, window=60, subject=None):
     # Use the trusted immediate address. Forwarded client information belongs at ingress.
     client = (
         redis_client(settings.REDIS_SECURITY) if settings.ACCOUNTS_REDIS_SECURITY_ENABLED else None
@@ -42,7 +42,7 @@ def consume(request, *, namespace, operation, limits, window=60):
     if client is None:
         raise SecurityUnavailable()
     prefix = f"serviceflow:security:v1:{namespace}:v1:{operation}"
-    actor = digest(f"{namespace}-actor", request.user.pk)
+    actor = digest(f"{namespace}-actor", request.user.pk if subject is None else subject)
     address = digest(f"{namespace}-address", request.META.get("REMOTE_ADDR") or "unknown")
     try:
         retry_ms = client.register_script(CONSUME)(

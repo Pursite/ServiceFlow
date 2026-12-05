@@ -9,6 +9,7 @@ from tests.bookings.test_bookings import flush_constraints
 from tests.tenants.test_tenants_postgresql import account, public_session
 from tests.tickets.support_helpers import (
     SUPPORT,
+    assign_fixture,
     command,
     message,
     owner_browser,
@@ -94,10 +95,12 @@ def test_customer_provider_tenant_scopes_and_empty_current_wallet(reporting):
 def test_support_context_is_case_scoped_and_leaves_no_read_records(reporting, settings):
     applicant = public_session(account())
     owner = site_owner(settings)
-    first, _ = support_browser(settings, owner)
+    first, assigned = support_browser(settings, owner)
     second, _ = support_browser(settings, owner)
     ticket = post_ticket(applicant).json()["id"]
     other_ticket = post_ticket(applicant).json()["id"]
+    assign_fixture(ticket, assigned)
+    assign_fixture(other_ticket, assigned)
     tenant = tenant_for(account())
     context = first.post(
         f"{SUPPORT}tickets/{ticket}/investigation/tenant-context/",
@@ -135,8 +138,10 @@ def test_performance_uses_original_replies_and_manual_actor(reporting, settings)
     first, member = support_browser(settings, owner)
     second, other = support_browser(settings, owner)
     ticket = post_ticket(applicant).json()["id"]
+    assign_fixture(ticket, member)
     assert message(first, ticket, "First response", staff=True).status_code == 201
     assert message(applicant, ticket, "Customer message").status_code == 201
+    assign_fixture(ticket, other)
     assert message(second, ticket, "Follow-up", staff=True).status_code == 201
     key = uuid4()
     assert message(second, ticket, "Again", key=key, staff=True).status_code == 201
@@ -249,10 +254,12 @@ def test_effective_closure_is_consistent_across_reads_before_and_after_maintenan
 
     applicant = public_session(account())
     owner = site_owner(settings)
-    reviewer, _ = support_browser(settings, owner)
+    reviewer, assigned = support_browser(settings, owner)
     admin = owner_browser(owner)
     identifiers = [post_ticket(applicant).json()["id"] for _ in range(3)]
     elapsed, extended, unanswered = identifiers
+    for identifier in identifiers:
+        assign_fixture(identifier, assigned)
     assert message(reviewer, elapsed, "First response", staff=True).status_code == 201
     extension = message(reviewer, extended, "Support is looking into this", staff=True)
     assert extension.status_code == 201
@@ -284,6 +291,7 @@ def test_effective_closure_is_consistent_across_reads_before_and_after_maintenan
         "apps.reports.support",
         "apps.tickets.api",
         "apps.tickets.conversation_api",
+        "apps.tickets.policy",
     ):
         monkeypatch.setattr(f"{reader}.now_db", evaluation_time)
 
@@ -332,7 +340,9 @@ def test_effective_closure_is_consistent_across_reads_before_and_after_maintenan
         assert detail["status"] == "CLOSED"
         assert datetime.fromisoformat(detail["closed_at"]) == deadline
         assert not detail["can_reply"]
-    records = reviewer.get(investigation, {"purpose": "ACCOUNT_REVIEW"}).json()["results"]
+    assert reviewer.get(investigation, {"purpose": "ACCOUNT_REVIEW"}).status_code == 404
+    active_case = investigation.replace(elapsed, extended)
+    records = reviewer.get(active_case, {"purpose": "ACCOUNT_REVIEW"}).json()["results"]
     assert {row["id"]: row["status"] for row in records} == {
         elapsed: "CLOSED",
         extended: "IN_REVIEW",
@@ -377,6 +387,7 @@ def test_investigation_context_expires_and_cannot_be_substituted(
     owner = site_owner(settings)
     reviewer, actor = support_browser(settings, owner)
     ticket = post_ticket(applicant).json()["id"]
+    assign_fixture(ticket, actor)
     tenant = tenant_for(account())
     target = f"{SUPPORT}tickets/{ticket}/investigation/tenant/"
     context = reviewer.post(
@@ -429,6 +440,7 @@ def test_investigation_context_expires_and_cannot_be_substituted(
         support.set_grant(owner, actor.pk, "REVOKED", PASSWORD)
         assert reviewer.get(target, query, **headers).status_code == 403
         reviewer, _ = support_browser(settings, owner, actor)
+        assign_fixture(ticket, actor)
 
     denied = reviewer.get(target, query, **headers)
     assert denied.status_code == expected, denied.content

@@ -43,3 +43,28 @@ def status_filter(rows, status, now):
     if status == Status.IN_REVIEW:
         return rows.filter(status=status).exclude(due_closure(now))
     return rows.filter(status=status)
+
+
+def active_tickets(rows, now):
+    return rows.filter(status__in=(Status.OPEN, Status.IN_REVIEW)).exclude(due_closure(now))
+
+
+def support_tickets(grant):
+    return Ticket.objects.filter(
+        assigned_grant=grant, assigned_grant_revision=grant.revision
+    ).exclude(submitted_by_id=grant.user_id)
+
+
+def support_ticket(grant, identifier, *, active=False, lock=False):
+    rows = support_tickets(grant)
+    if lock or active:
+        rows = rows.select_for_update(of=("self",))
+    ticket = get_object_or_404(rows, pk=identifier)
+    if active:
+        from .policy import now_db
+
+        if effective_status(ticket.status, ticket.auto_close_at, now_db()) == Status.CLOSED:
+            from django.http import Http404
+
+            raise Http404
+    return ticket

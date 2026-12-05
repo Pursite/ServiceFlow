@@ -2,8 +2,12 @@ from datetime import timedelta
 from uuid import uuid4
 
 from apps.accounts import support
-from apps.accounts.models import SupportGrantStatus, User
+from apps.accounts.models import PlatformSupportGrant, SupportGrantStatus, User
+from apps.tickets import assignment
+from apps.tickets.models import Ticket
+from apps.tickets.policy import now_db
 from django.contrib.sessions.backends.db import SessionStore
+from django.db import transaction
 from django.test import Client
 from django.utils import timezone
 from tests.tenants.test_tenants_postgresql import public_session
@@ -45,12 +49,27 @@ def support_browser(settings, owner=None, actor=None):
     return client, actor
 
 
+@transaction.atomic
+def assign_fixture(ticket_id, actor):
+    """Set up an assigned case without bypassing the assignment history constraints."""
+    ticket = Ticket.objects.select_for_update().get(pk=ticket_id)
+    grant = PlatformSupportGrant.objects.get(user=actor)
+    if (ticket.assigned_grant_id, ticket.assigned_grant_revision) != (grant.pk, grant.revision):
+        assignment._record(ticket, grant, now_db())
+
+
+def assignment_header(ticket_id):
+    revision = Ticket.objects.get(pk=ticket_id).assignment_revision
+    return {"HTTP_IF_ASSIGNMENT_MATCH": f'"{revision}"'}
+
+
 def command(client, ticket_id, action, revision):
     return client.post(
         f"{SUPPORT}tickets/{ticket_id}/{action}/",
         {},
         content_type="application/json",
         HTTP_IF_MATCH=f'"{revision}"',
+        **assignment_header(ticket_id),
     )
 
 
@@ -61,6 +80,7 @@ def message(client, ticket_id, body, *, staff=False, key=None):
         {"body": body},
         content_type="application/json",
         HTTP_IDEMPOTENCY_KEY=str(key or uuid4()),
+        **(assignment_header(ticket_id) if staff else {}),
     )
 
 

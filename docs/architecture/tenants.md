@@ -149,3 +149,8 @@ Financial restriction and existing publication state are independent. See
 An established owner Membership cannot be replaced or removed. See [ADR 0021](../adr/0021-permanent-tenant-ownership.md).
 
 See [ticket conversations](../architecture/ticket-conversations.md) and [reporting and authorization](../architecture/reports.md) for the corresponding API, localization, and verification contracts.
+
+
+Backoffice composes the existing moderation, owner identity and payout review
+services under the configured owner's dedicated session. Decisions retain the
+existing business rules and audit. See the [Backoffice architecture](backoffice.md).

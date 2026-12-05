@@ -1,0 +1,86 @@
+.backoffice-shell, .backoffice-signin {
+  --bo-background: #f3f6f7;
+  --bo-surface: #fff;
+  --bo-border: #d3dddf;
+  --bo-ink: #172f34;
+  --bo-accent: #1c6168;
+  color: var(--bo-ink);
+  background: var(--bo-background);
+  min-block-size: 100vh;
+}
+
+.backoffice-shell {
+  display: grid;
+  grid-template: auto 1fr / 14rem minmax(0, 1fr);
+}
+
+.backoffice-shell > header {
+  grid-column: 1 / -1;
+  background: #193d42;
+  color: #fff;
+  padding: .8rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.backoffice-shell > aside {
+  border-inline-end: 1px solid var(--bo-border);
+  background: var(--bo-surface);
+  padding: 1rem;
+}
+
+.backoffice-shell nav { display: grid; gap: .35rem; }
+.backoffice-shell nav a { display: block; padding: .5rem; }
+.backoffice-shell main { inline-size: min(100%, 94rem); padding: clamp(1rem, 3vw, 2rem); }
+.backoffice-shell a, .backoffice-signin a { color: var(--bo-accent); text-underline-offset: .2em; }
+.backoffice-shell header a, .backoffice-shell header button { color: inherit; }
+.backoffice-session, .backoffice-filters, .backoffice-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.backoffice-shell form, .backoffice-actions { margin-block: .8rem; }
+.backoffice-shell label, .backoffice-signin label { display: grid; gap: .25rem; margin-block: .35rem; }
+.backoffice-shell label.backoffice-check { display: flex; align-items: center; gap: .5rem; }
+.backoffice-shell input, .backoffice-shell select, .backoffice-shell textarea,
+.backoffice-signin input, .backoffice-signin button, .backoffice-shell button {
+  font: inherit;
+  border: 1px solid var(--bo-border);
+  border-radius: .35rem;
+  padding: .45rem .65rem;
+  max-inline-size: 100%;
+}
+.backoffice-shell button, .backoffice-signin button { color: #fff; background: var(--bo-accent); }
+.backoffice-shell button:disabled, .backoffice-signin button:disabled { opacity: .6; }
+.backoffice-shell button[aria-pressed=true] { outline: 2px solid var(--bo-accent); outline-offset: 2px; }
+.backoffice-signin { padding: clamp(1rem, 6vw, 4rem); display: grid; justify-items: start; align-content: start; gap: .8rem; }
+.backoffice-signin form { inline-size: min(100%, 27rem); display: grid; gap: .5rem; }
+.backoffice-card, .backoffice-message, .backoffice-table {
+  border: 1px solid var(--bo-border);
+  border-radius: .6rem;
+  background: var(--bo-surface);
+  margin-block: .8rem;
+  padding: .9rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.backoffice-message p { white-space: pre-wrap; }
+.backoffice-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem; }
+.backoffice-table { overflow-x: auto; }
+.backoffice-table table { inline-size: 100%; border-collapse: collapse; }
+.backoffice-table th, .backoffice-table td { text-align: start; padding: .65rem; border-block-end: 1px solid var(--bo-border); }
+.backoffice-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
+.backoffice-values dt { font-weight: 650; }
+.backoffice-values dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.backoffice-records, .backoffice-conversation { padding: 0; list-style: none; }
+.backoffice-records li { padding: .55rem; border-block-end: 1px solid var(--bo-border); }
+.backoffice-pill { display: inline-block; margin-inline-start: .45rem; color: var(--bo-accent); font-weight: 650; }
+.backoffice-attachment { display: block; max-inline-size: min(100%, 36rem); margin-block: .8rem; }
+
+@media (max-width: 760px) {
+  .backoffice-shell { grid-template: auto auto 1fr / minmax(0, 1fr); }
+  .backoffice-shell nav { display: flex; flex-wrap: wrap; }
+  .backoffice-shell > aside { border-inline-end: 0; border-block-end: 1px solid var(--bo-border); }
+}
+.backoffice-chart { list-style: none; padding: 0; max-block-size: 19rem; overflow: auto; }
+.backoffice-chart li { display: grid; grid-template-columns: minmax(7rem, auto) 1fr 3rem; align-items: center; gap: .75rem; margin-block: .35rem; }
+.backoffice-chart meter { inline-size: 100%; }

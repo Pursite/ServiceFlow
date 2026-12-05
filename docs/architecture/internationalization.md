@@ -93,3 +93,9 @@ before Django `collectstatic` to package the site's local fonts.
 Tickets uses the `tickets` React namespace and backend gettext for category, status, and error labels. Submitted descriptions are preserved as plain text in their original language. See the [Tickets API](../api/tickets.md).
 
 See [ticket conversations](../architecture/ticket-conversations.md) and [reporting and authorization](../architecture/reports.md) for the corresponding API, localization, and verification contracts.
+
+
+Backoffice includes a separate React locale namespace for management
+interfaces. Ticket category and conversation role labels reuse Tickets
+strings. Use Tehran reporting boundaries and preserve the original direction
+of customer and support text.

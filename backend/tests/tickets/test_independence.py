@@ -5,7 +5,7 @@ import pytest
 from apps.bookings import api as bookings_api
 from apps.bookings import services as bookings
 from apps.payments.models import PaymentIntent, Purpose
-from apps.tickets.models import Category
+from apps.tickets.models import Category, Ticket
 from apps.wallets import eligibility
 from apps.wallets.models import CompensationObligation, DepositReservation, Wallet
 from apps.wallets.policy import now_db
@@ -26,7 +26,7 @@ def snapshot():
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND "
-            "split_part(tablename, '_', 1) IN ('bookings', 'payments', 'tenants', 'wallets') "
+            "split_part(tablename, '_', 1) IN ('bookings', 'notifications', 'payments', 'tenants', 'wallets') "
             "ORDER BY tablename"
         )
         tables = [name for (name,) in cursor.fetchall()]
@@ -71,7 +71,7 @@ def test_informational_reports_preserve_live_financial_state(
     assert DepositReservation.objects.filter(booking=held).exists()
     assert CompensationObligation.objects.exists()
     assert eligibility.is_restricted(studio[0].pk, now=now_db())
-    support, _ = support_browser(settings)
+    support, actor = support_browser(settings)
     flush_constraints()
     before = snapshot()
 
@@ -81,11 +81,25 @@ def test_informational_reports_preserve_live_financial_state(
     assert browser.get(API + result["id"] + "/").status_code == 200
     assert browser.get(result["attachment"]["url"]).status_code == 200
     identifier = result["id"]
+    from apps.tickets.assignment import assign_next
+
+    assert assign_next(identifier)
+    assert Ticket.objects.get(pk=identifier).assigned_grant_id == actor.pk
     assert command(support, identifier, "review", 1).status_code == 200
     assert message(browser, identifier, "Thanks.").status_code == 201
     assert message(support, identifier, "Please check your history.", staff=True).status_code == 201
     case = SUPPORT + f"tickets/{identifier}/investigation/customer/?purpose=PAYMENT_REVIEW"
     assert support.get(case).status_code == 200
+    assert support.get(SUPPORT + "workspace/").status_code == 200
+    detail = browser.get(API + identifier + "/").json()
+    assert (
+        browser.post(
+            API + identifier + "/acknowledge/",
+            {"snapshot": detail["acknowledgment"]},
+            content_type="application/json",
+        ).status_code
+        == 204
+    )
     assert browser.get("/api/v1/reports/me/customer/").status_code == 200
     assert command(support, identifier, "close", 2).status_code == 200
     flush_constraints()

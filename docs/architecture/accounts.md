@@ -328,3 +328,11 @@ request and final delivery guard enforce the same market rule. Email/password
 and verified email recovery keep their existing contracts.
 
 Tickets uses the full public session for submission and personal access. Platform support uses owner-managed grants, verified-email elevation, and short-lived scoped sessions. The configured site owner alone uses Django Admin. Tenant roles do not grant support access. See the [Tickets authorization boundary](tickets.md).
+
+
+## Owner Backoffice session
+
+The configured owner uses a distinct database-backed session after password
+and TOTP verification. Factor enrollment and recovery are operator commands.
+Permission checks preserve the unrelated owner-only Django Admin session.
+See the [owner authentication guide](../engineering/owner-authentication.md).

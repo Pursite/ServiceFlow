@@ -74,6 +74,8 @@ def uuid_filter(params, field):
 def _position(value, field):
     if field in ("author_id", "user_id"):
         return int(value)
+    if field == "uuid_id":
+        return UUID(value)
     return parse_datetime(value)
 
 
@@ -85,7 +87,7 @@ def page_data(request, rows, position, *, bound_scope, project=None):
         request.user.pk,
         sorted([key, value] for key, value in request.query_params.items() if key != "cursor"),
     ]
-    descending = position not in ("author_id", "user_id")
+    descending = position not in ("author_id", "user_id", "uuid_id")
     key = "id" if descending else position
     if token is not None:
         try:

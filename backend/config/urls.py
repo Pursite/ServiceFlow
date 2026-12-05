@@ -11,14 +11,15 @@ Class-based views
     1. Add an import:  from other_app.views import Home
     2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
 Including another URLconf
-    1. Import the include() function: from django.urls import include, path
+    1. Import the include() function: from django.urls import include, path, re_path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from apps.backoffice.workspace import SupportWorkspace
 from apps.tickets.conversation_api import OwnerExtendDeadline
 from django.conf import settings
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView
 
 from .views import development_spa, landing, localized_landing, robots, set_language, sitemap
@@ -36,6 +37,8 @@ urlpatterns = [
     path("robots.txt", robots, name="robots"),
     path("sitemap.xml", sitemap, name="sitemap"),
     path("admin/", admin.site.urls),
+    path("api/v1/backoffice/owner/", include("apps.backoffice.urls")),
+    path("api/v1/support/workspace/", SupportWorkspace.as_view(), name="support-workspace"),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path("api/v1/", include("apps.reports.urls")),
     path("api/v1/", include("apps.reports.performance")),
@@ -60,6 +63,7 @@ urlpatterns = [
 if not (settings.PRODUCTION or settings.TESTING):
     urlpatterns += [
         path("login", development_spa),
+        re_path(r"^backoffice(?:/.*)?$", development_spa),
         path("businesses", development_spa),
         path("businesses/<uuid:tenant_id>/services", development_spa),
     ]

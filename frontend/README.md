@@ -170,3 +170,7 @@ logical CSS properties for new screens. Keep technical inputs and identifiers
 LTR and preserve authored text. Run `npm run check:i18n` with the existing
 frontend checks. See the
 [internationalization guide](../docs/architecture/internationalization.md).
+
+Backoffice routes under `/backoffice/` use the same Vite application and
+same-origin API proxy. Role-specific sign-in and privileged cookies are
+described in the [Backoffice operations guide](../docs/engineering/backoffice-operations.md).

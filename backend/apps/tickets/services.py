@@ -10,6 +10,7 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.views.decorators.debug import sensitive_variables
 
+from apps.accounts import owner_auth
 from apps.accounts.models import User
 from apps.accounts.services.authentication import lock_public_session
 from apps.accounts.services.errors import AccountError
@@ -17,7 +18,7 @@ from apps.accounts.site_owner import is_site_owner
 from apps.accounts.support import require_session
 from apps.common.images import ImageTooLarge, InvalidImage, read_image, sanitize_image
 
-from . import media
+from . import assignment, media
 from .models import (
     AuthorRole,
     Category,
@@ -29,7 +30,7 @@ from .models import (
 )
 from .policy import DEFAULT_TIMEOUT_HOURS, MAX_TIMEOUT_HOURS, now_db, reply_text
 from .policy import description as normalize_description
-from .selectors import own_tickets
+from .selectors import own_tickets, support_ticket
 
 LOCAL_KEY_ID = "local-v1"
 FINGERPRINT_VERSION = 1
@@ -162,6 +163,8 @@ def finalize(request, key, category, description, key_id, digest, terms, staged,
         occurred_at=now,
         correlation_id=correlation_id,
     )
+    if settings.PLATFORM_SUPPORT_ENABLED:
+        transaction.on_commit(lambda: assignment.try_assignment(ticket.pk), robust=True)
     return ticket, False
 
 
@@ -212,12 +215,33 @@ def locked_ticket(identifier, *, customer=None):
     return get_object_or_404(rows, pk=identifier)
 
 
-def transition(request, identifier, *, revision, action, correlation_id=None):
+def _staff_ticket(request, identifier, expected_assignment, *, owner=False):
+    if owner:
+        actor, _, _ = owner_auth.require_session(request, lock=True)
+        return actor, locked_ticket(identifier)
+    actor, grant, _ = require_session(request)
+    ticket = support_ticket(grant, identifier, lock=True)
+    if expected_assignment is None:
+        raise AccountError("revision_required", 428)
+    if expected_assignment != ticket.assignment_revision:
+        raise AccountError("ticket_stale_assignment", 412)
+    return actor, ticket
+
+
+def transition(
+    request,
+    identifier,
+    *,
+    revision,
+    action,
+    expected_assignment=None,
+    owner=False,
+    correlation_id=None,
+):
     if action not in ("review", "close"):
         raise AccountError("invalid_transition", 409)
     with transaction.atomic():
-        actor, _, _ = require_session(request)
-        ticket = locked_ticket(identifier)
+        actor, ticket = _staff_ticket(request, identifier, expected_assignment, owner=owner)
         now = now_db()
         expired = close_if_due(ticket, now, correlation_id)
         if not expired:
@@ -235,7 +259,15 @@ def transition(request, identifier, *, revision, action, correlation_id=None):
 
 
 def extend_deadline(
-    request, identifier, *, hours, support_reply_at, owner=False, correlation_id=None
+    request,
+    identifier,
+    *,
+    hours,
+    support_reply_at,
+    owner=False,
+    backoffice_owner=False,
+    expected_assignment=None,
+    correlation_id=None,
 ):
     if type(hours) is not int or not DEFAULT_TIMEOUT_HOURS <= hours <= MAX_TIMEOUT_HOURS:
         raise AccountError("validation_error", 400)
@@ -247,9 +279,11 @@ def extend_deadline(
                 or actor.get_session_auth_hash() != request.user.get_session_auth_hash()
             ):
                 raise PermissionDenied
+            ticket = locked_ticket(identifier)
         else:
-            require_session(request)
-        ticket = locked_ticket(identifier)
+            _, ticket = _staff_ticket(
+                request, identifier, expected_assignment, owner=backoffice_owner
+            )
         expired = close_if_due(ticket, now_db(), correlation_id)
         if not expired:
             if ticket.status == Status.CLOSED:
@@ -280,15 +314,29 @@ def extend_deadline(
 
 
 @sensitive_variables("body", "terms")
-def reply(request, identifier, key, body, *, support=False, correlation_id=None):
+def reply(
+    request,
+    identifier,
+    key,
+    body,
+    *,
+    support=False,
+    owner=False,
+    expected_assignment=None,
+    correlation_id=None,
+):
     try:
         body = reply_text(body)
     except ValueError:
         raise AccountError("validation_error", 400) from None
     with transaction.atomic():
-        actor = require_session(request)[0] if support else lock_public_session(request)
-        role = AuthorRole.SUPPORT if support else AuthorRole.CUSTOMER
-        ticket = locked_ticket(identifier, customer=None if support else actor)
+        if support or owner:
+            actor, ticket = _staff_ticket(request, identifier, expected_assignment, owner=owner)
+            role = AuthorRole.SUPPORT
+        else:
+            actor = lock_public_session(request)
+            ticket = locked_ticket(identifier, customer=actor)
+            role = AuthorRole.CUSTOMER
         terms = json.dumps(
             ["ticket-reply", FINGERPRINT_VERSION, str(identifier), actor.pk, role, str(key), body],
             ensure_ascii=False,
@@ -326,12 +374,12 @@ def reply(request, identifier, key, body, *, support=False, correlation_id=None)
                 if not expired:
                     raise
             if not expired:
-                if support and ticket.status == Status.OPEN:
+                if role == AuthorRole.SUPPORT and ticket.status == Status.OPEN:
                     change_status(
                         ticket, Status.IN_REVIEW, now, actor=actor, correlation_id=correlation_id
                     )
                 ticket.last_message_at = now
-                if support:
+                if role == AuthorRole.SUPPORT:
                     ticket.last_support_reply_at = now
                     ticket.timeout_hours = DEFAULT_TIMEOUT_HOURS
                     ticket.auto_close_at = now + timedelta(hours=DEFAULT_TIMEOUT_HOURS)
