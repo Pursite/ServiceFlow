@@ -2,17 +2,17 @@ import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
 import { tr } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { lazy, Suspense, useEffect } from 'react'
-import type { ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
-import { AuthLayout } from '../components/auth/AuthLayout'
 import { Notice, PrimaryButton } from '../components/auth/controls'
 import { FormHeader } from '../features/auth/components/content'
 import { SessionProvider } from '../features/auth/hooks/SessionProvider'
 import { useSession } from '../features/auth/hooks/session-context'
-import { AppPage } from '../features/auth/pages/AppPage'
-import { AuthPage } from '../features/auth/pages/AuthPage'
+import { ProductShell } from './ProductShell'
 import { allowedDestination, authDestination, returnPath } from './return-path'
 
+const AuthLayout = lazy(() => import('../components/auth/AuthLayout').then(module => ({ default: module.AuthLayout })))
+const AppPage = lazy(() => import('../features/auth/pages/AppPage').then(module => ({ default: module.AppPage })))
+const AuthPage = lazy(() => import('../features/auth/pages/AuthPage').then(module => ({ default: module.AuthPage })))
 const Reports = lazy(() => import('../features/reports/Reports').then(module => ({ default: module.Reports })))
 const TicketDetail = lazy(() => import('../features/tickets/Tickets').then(module => ({ default: module.TicketDetail })))
 const TicketHome = lazy(() => import('../features/tickets/Tickets').then(module => ({ default: module.TicketHome })))
@@ -54,12 +54,17 @@ function AnonymousRoutes() {
   return session.state === 'authenticated' ? <Navigate to={appPath} replace /> : <Outlet />
 }
 
-function ProtectedRoute({ children }: { children?: ReactNode }) {
+function ProtectedRoute() {
   const { session } = useSession()
   const { pathname } = useLocation()
   if (!session) return <SessionStatus />
-  if (session.state === 'anonymous') return <Navigate to={authDestination("/login", children ? allowedDestination(pathname) : undefined)} replace />
-  return children ?? <AppPage profileComplete={session.profile_complete} />
+  if (session.state === 'anonymous') return <Navigate to={authDestination('/login', allowedDestination(pathname))} replace />
+  return <ProductShell />
+}
+
+function CustomerHome() {
+  const { session } = useSession()
+  return <AppPage profileComplete={session?.state === 'authenticated' && session.profile_complete} />
 }
 
 function PageTitle({ title }: { title: string }) {
@@ -70,56 +75,65 @@ function PageTitle({ title }: { title: string }) {
 export function AppRouter() {
   useTranslation()
   const { pathname } = useLocation()
+  const workspace = /^\/(?:app|businesses|backoffice)(?:\/|$)/.test(pathname)
   return (
-    <LocalizedApplication workspaceLanguage={/^\/backoffice(?:\/|$)/.test(pathname)}><SessionProvider>
-      <Suspense fallback={<p role="status">{tr('common:one_moment')}</p>}>
-      <Routes>
-        <Route element={<LayoutRoute />}>
-          <Route element={<AnonymousRoutes />}>
-            <Route element={<PageTitle title={tr('common:sign_in')} />}>
-              <Route path="/login" element={<AuthPage key="login" route="login" />} />
-            </Route>
-            <Route element={<PageTitle title={tr('common:create_account')} />}>
-              <Route path="/signup" element={<AuthPage key="signup" route="signup" />} />
-            </Route>
-            <Route element={<PageTitle title={tr('common:forgot_password')} />}>
-              <Route path="/forgot-password" element={<AuthPage key="recovery" route="recovery" />} />
+    <LocalizedApplication workspaceLanguage={workspace}><SessionProvider>
+      <Suspense fallback={<p role="status" className="sf-route-loading">{tr('common:one_moment')}</p>}>
+        <Routes>
+          <Route element={<LayoutRoute />}>
+            <Route element={<AnonymousRoutes />}>
+              <Route element={<PageTitle title={tr('common:sign_in')} />}>
+                <Route path="/login" element={<AuthPage key="login" route="login" />} />
+              </Route>
+              <Route element={<PageTitle title={tr('common:create_account')} />}>
+                <Route path="/signup" element={<AuthPage key="signup" route="signup" />} />
+              </Route>
+              <Route element={<PageTitle title={tr('common:forgot_password')} />}>
+                <Route path="/forgot-password" element={<AuthPage key="recovery" route="recovery" />} />
+              </Route>
             </Route>
           </Route>
-          <Route element={<PageTitle title={tr('common:your_account')} />}>
-            <Route path="/app" element={<ProtectedRoute />} />
+          <Route element={<ProtectedRoute />}>
+            <Route element={<PageTitle title={tr('workspace:overview')} />}>
+              <Route path="/app" element={<CustomerHome />} />
+            </Route>
+            <Route element={<PageTitle title={tr('payments:payment_details')} />}>
+              <Route path="/app/payments/:paymentId" element={<PaymentResult />} />
+            </Route>
+            <Route element={<PageTitle title={tr('wallets:wallet')} />}>
+              <Route path="/app/wallet" element={<PersonalWallet />} />
+            </Route>
+            <Route element={<PageTitle title={tr('bookings:appointments')} />}>
+              <Route path="/app/appointments/:bookingId?" element={<Appointments />} />
+            </Route>
+            <Route element={<PageTitle title={tr('tenants:your_businesses')} />}>
+              <Route path="/app/businesses" element={<BusinessList />} />
+            </Route>
+            <Route element={<PageTitle title={tr('tickets:title')} />}>
+              <Route path="/app/tickets" element={<TicketHome />} />
+              <Route path="/app/tickets/:ticketId" element={<TicketDetail />} />
+            </Route>
+            <Route element={<PageTitle title={tr('reports:title')} />}>
+              <Route path="/app/reports/customer" element={<Reports mode="customer" />} />
+              <Route path="/app/reports/provider" element={<Reports mode="provider" />} />
+              <Route path="/app/businesses/:workspaceId/reports" element={<Reports mode="tenant" />} />
+            </Route>
+            <Route element={<PageTitle title={tr('tenants:business_workspace')} />}>
+              <Route path="/app/businesses/:workspaceId" element={<BusinessWorkspace />} />
+            </Route>
+            <Route element={<PageTitle title={tr('common:service_menu')} />}>
+              <Route path="/businesses/:tenantId/services" element={<PublicServiceMenu />} />
+            </Route>
+            <Route element={<PageTitle title={tr('tenants:business_invitations')} />}>
+              <Route path="/app/invitations" element={<InvitationInbox />} />
+            </Route>
+            <Route element={<PageTitle title={tr('landing:businesses')} />}>
+              <Route path="/businesses" element={<CustomerDirectory />} />
+            </Route>
           </Route>
-        </Route>
-        <Route element={<PageTitle title={tr('tenants:your_businesses')} />}>
-          <Route path="/app/payments/:paymentId" element={<ProtectedRoute><PaymentResult /></ProtectedRoute>} />
-          <Route path="/app/wallet" element={<ProtectedRoute><PersonalWallet /></ProtectedRoute>} />
-          <Route path="/app/appointments/:bookingId?" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
-          <Route path="/app/businesses" element={<ProtectedRoute><BusinessList /></ProtectedRoute>} />
-        </Route>
-        <Route element={<PageTitle title={tr('tickets:title')} />}>
-          <Route path="/app/tickets" element={<ProtectedRoute><TicketHome /></ProtectedRoute>} />
-          <Route path="/app/tickets/:ticketId" element={<ProtectedRoute><TicketDetail /></ProtectedRoute>} />
-        </Route>
-        <Route element={<PageTitle title={tr('reports:title')} />}>
-          <Route path="/app/reports/customer" element={<ProtectedRoute><Reports mode="customer" /></ProtectedRoute>} />
-          <Route path="/app/reports/provider" element={<ProtectedRoute><Reports mode="provider" /></ProtectedRoute>} />
-          <Route path="/app/businesses/:workspaceId/reports" element={<ProtectedRoute><Reports mode="tenant" /></ProtectedRoute>} />
-        </Route>
-        <Route element={<PageTitle title={tr('tenants:business_workspace')} />}>
-          <Route path="/app/businesses/:workspaceId" element={<ProtectedRoute><BusinessWorkspace /></ProtectedRoute>} />
-        </Route>
-        <Route path="/businesses/:tenantId/services" element={<PageTitle title={tr('common:service_menu')} />}>
-          <Route index element={<ProtectedRoute><PublicServiceMenu /></ProtectedRoute>} />
-        </Route>
-        <Route element={<PageTitle title={tr('tenants:business_invitations')} />}>
-          <Route path="/app/invitations" element={<ProtectedRoute><InvitationInbox /></ProtectedRoute>} />
-        </Route>
-        <Route element={<PageTitle title={tr('landing:businesses')} />}>
-          <Route path="/businesses" element={<ProtectedRoute><CustomerDirectory /></ProtectedRoute>} />
-        </Route>
-        <Route path="/backoffice/*" element={<Suspense fallback={<p role="status">{tr('common:one_moment')}</p>}><Backoffice /></Suspense>} />
-        <Route path="*" element={<ErrorScreen />} />
-      </Routes>
+          <Route path="/backoffice/*" element={<Backoffice />} />
+          <Route path="*" element={<ErrorScreen />} />
+        </Routes>
       </Suspense>
     </SessionProvider></LocalizedApplication>
   )

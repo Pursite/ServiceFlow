@@ -1,4 +1,4 @@
-import { Component, useRef } from 'react'
+import { Component, useRef, useSyncExternalStore } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -35,6 +35,21 @@ function isControl(target: EventTarget): target is Control {
     target instanceof HTMLTextAreaElement
 }
 
+function subscribeNetwork(change: () => void) {
+  window.addEventListener('online', change)
+  window.addEventListener('offline', change)
+  return () => {
+    window.removeEventListener('online', change)
+    window.removeEventListener('offline', change)
+  }
+}
+
+function OfflineNotice() {
+  useTranslation()
+  const offline = useSyncExternalStore(subscribeNetwork, () => !navigator.onLine)
+  return offline && <p className="sf-offline" role="status">{tr('workspace:offline')}</p>
+}
+
 export function LocalizedApplication({ children, workspaceLanguage = false }: { children: ReactNode; workspaceLanguage?: boolean }) {
   const invalid = useRef(new WeakSet<Control>())
 
@@ -52,6 +67,7 @@ export function LocalizedApplication({ children, workspaceLanguage = false }: { 
 
   return <div onInvalidCapture={onInvalid} onInputCapture={onInput} onChangeCapture={onInput}>
     {!workspaceLanguage && <div className="site-language"><LanguageSwitcher /></div>}
+    <OfflineNotice />
     <RenderBoundary>{children}</RenderBoundary>
   </div>
 }

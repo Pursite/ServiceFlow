@@ -2,7 +2,9 @@ import { WalletPayments } from '../payments/Payments'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Banknote, Clock3, Landmark, Wallet } from 'lucide-react'
+import { PageIntro } from '../../components/ui/PageIntro'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { tr } from '../../i18n'
 import { formatCount } from '../../i18n/format'
 import { AuthApiError, AuthClient } from '../auth/api/client'
@@ -31,7 +33,7 @@ function Due({ value }: { value: string }) {
 function Funds({ summary }: { summary: Personal | Tenant }) {
   const tenant = 'financially_restricted' in summary ? summary : undefined
   const lines: [string, string][] = [
-    ['funded', summary.funded_tomans], ['available', summary.available_tomans],
+    ['available', summary.available_tomans], ['funded', summary.funded_tomans],
   ]
   if (tenant) lines.push(
     ['unreserved', tenant.unreserved_tomans], ['reserved', tenant.reserved_tomans],
@@ -48,7 +50,10 @@ function Funds({ summary }: { summary: Personal | Tenant }) {
     {tenant?.next_due_at && <p>{label('next_due')} <Due value={tenant.next_due_at} />
       {typeof minutes === 'number' && minutes > 0 && <> · {tr('wallets:minutes_at_refresh', { minutes: formatCount(minutes) })}</>}
     </p>}
-    <dl>{lines.map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd><bdi>{money(value)}</bdi></dd></div>)}</dl>
+    <dl className="wallet-balances">{lines.map(([key, value]) => <div key={key} data-balance={key}>
+      <dt>{key === 'available' && <Wallet size={19} aria-hidden="true" />}{label(key)}</dt>
+      <dd><bdi>{money(value)}</bdi></dd>
+    </div>)}</dl>
   </>
 }
 
@@ -66,6 +71,7 @@ export function WalletPanel({ tenantId }: { tenantId?: string }) {
   const [status, setStatus] = useState('')
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [settlement, setSettlement] = useState<Obligation>()
   const pending = useRef(false)
   const replay = useRef<{ id: string; revision: string; key: string } | undefined>(undefined)
   const generation = useRef({ value: 0 })
@@ -152,22 +158,24 @@ export function WalletPanel({ tenantId }: { tenantId?: string }) {
     return page?.next && <button type="button" disabled={busy} onClick={() => more(page, setPage)}>{label('more')}</button>
   }
 
-  return <section className="tenant-panel" aria-label={label('wallet')}>
+  return <section className="tenant-panel wallet-panel" aria-label={label('wallet')}>
+    {settlement && <ConfirmDialog title={label('settle')} message={tr('wallets:confirm_settlement', { amount: money(settlement.amount_tomans) })}
+      dismiss={() => setSettlement(undefined)} confirm={() => { setSettlement(undefined); settle(settlement) }} />}
     {error && <p role="alert">{error} <button type="button" disabled={busy} onClick={() => {
       setError(''); setReload((value) => value + 1)
     }}>{tr('common:try_again')}</button></p>}
     {status && <p role="status">{status}</p>}
     {summary ? <Funds summary={summary} /> : !error && <p role="status">{tr('landing:loading')}</p>}
     <WalletPayments key={tenantId ?? 'personal'} tenantId={tenantId} />
-    <h2>{label('obligations')}</h2>
+    <h2 className="sf-icon-heading"><Clock3 size={20} aria-hidden="true" />{label('obligations')}</h2>
     {obligations && !obligations.results.length && <p>{label('empty')}</p>}
     <ul className="tenant-list">{obligations?.results.map((row) => <li key={row.id}>
       <div><bdi>{money(row.amount_tomans)}</bdi> · {label(row.status)} · <Due value={row.due_at} /></div>
       {tenantId && row.status !== 'SETTLED' && <button type="button" disabled={busy}
-        onClick={() => settle(row)}>{label('settle')}</button>}
+        onClick={() => setSettlement(row)}>{label('settle')}</button>}
     </li>)}</ul>
     {nextPage(obligations, setObligations)}
-    <h2>{label('history')}</h2>
+    <h2 className="sf-icon-heading"><Banknote size={20} aria-hidden="true" />{label('history')}</h2>
     {history && !history.results.length && <p>{label('empty')}</p>}
     <ul className="tenant-list">{history?.results.map((row) => <li key={row.id}>
       {label(row.kind)} · <bdi>{money(row.amount_tomans)}</bdi> · <Due value={row.recorded_at} />
@@ -178,7 +186,7 @@ export function WalletPanel({ tenantId }: { tenantId?: string }) {
       {nextPage(notices, setNotices)}
     </>}
     {payout && <section>
-      <h2>{label('payout')}</h2>
+      <h2 className="sf-icon-heading"><Landmark size={20} aria-hidden="true" />{label('payout')}</h2>
       <p>{label(payout.status)} {payout.masked_sheba && <bdi>{payout.masked_sheba}</bdi>}</p>
       {payout.decision_reason && <p>{label(payout.decision_reason)}</p>}
       {payout.submission_enabled && <form onSubmit={submitPayout} autoComplete="off">
@@ -191,9 +199,8 @@ export function WalletPanel({ tenantId }: { tenantId?: string }) {
 
 export function PersonalWallet() {
   useTranslation()
-  return <main className="tenant-shell">
-    <Link to="/app">{tr('common:your_account')}</Link>
-    <h1>{label('wallet')}</h1>
+  return <main className="tenant-shell wallet-page">
+    <PageIntro title={label('wallet')} />
     <WalletPanel />
   </main>
 }

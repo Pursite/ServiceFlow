@@ -1,0 +1,28 @@
+:root {
+  --sf-brand: #34502c;
+  --sf-deep: #183b2b;
+  --sf-accent: #426339;
+  --sf-soft: #eaf2e8;
+  --sf-bg: #f7f9f6;
+  --sf-white: #fff;
+  --sf-ink: #132019;
+  --sf-muted: #59645b;
+  --sf-border: #dce5da;
+  --sf-control-border: #8a9b88;
+  --sf-danger: #9d251f;
+  --sf-danger-bg: #fff1ef;
+  --sf-warning: #744700;
+  --sf-warning-bg: #fff4dc;
+  --sf-info: #275776;
+  --sf-info-bg: #eaf2f8;
+  --sf-space-1: .25rem;
+  --sf-space-2: .5rem;
+  --sf-space-3: .75rem;
+  --sf-space-4: 1rem;
+  --sf-space-5: 1.5rem;
+  --sf-space-6: 2rem;
+  --sf-radius: .65rem;
+  --sf-radius-panel: 1rem;
+  --sf-shadow: 0 .45rem 1.3rem rgb(24 59 43 / 9%);
+  --sf-motion: 160ms ease;
+}

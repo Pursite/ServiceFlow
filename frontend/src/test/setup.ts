@@ -1,11 +1,14 @@
-import { applyLanguage } from "../i18n"
+import { applyLanguage, preloadLanguage, translationsReady } from "../i18n"
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 
-beforeEach(() => {
+await translationsReady
+await Promise.all([preloadLanguage('en'), preloadLanguage('fa')])
+
+beforeEach(async () => {
   document.cookie = "serviceflow_language=; Path=/; Max-Age=0"
-  applyLanguage("en")
+  await applyLanguage("en")
 })
 
 afterEach(() => {

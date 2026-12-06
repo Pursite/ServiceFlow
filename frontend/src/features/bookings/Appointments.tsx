@@ -4,6 +4,9 @@ import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { language, tr } from '../../i18n'
+import { CalendarDays } from 'lucide-react'
+import { PageIntro } from '../../components/ui/PageIntro'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { formatCount } from '../../i18n/format'
 import { AuthApiError } from '../auth/api/client'
 import { useSession } from '../auth/hooks/session-context'
@@ -28,7 +31,10 @@ type Change = {
 }
 
 function Window({ item }: {item: Summary}) {
-  return <p><bdi>{formatTehran(item.starts_at)} – {formatTehran(item.ends_at)}</bdi> · {t(item.phase.toLowerCase())}</p>
+  return <div className="appointment-window"><CalendarDays size={16} aria-hidden="true" />
+    <bdi>{formatTehran(item.starts_at)} – {formatTehran(item.ends_at)}</bdi>
+    <span className="sf-status" data-status={item.state}>{t(item.phase.toLowerCase())}</span>
+  </div>
 }
 
 function Pages({ page, move, disabled }: {page: Page<unknown>; move: (path: string) => void; disabled: boolean}) {
@@ -46,6 +52,7 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
   const [result, setResult] = useState<{ scope: string; page: Page<Appointment | Summary> }>()
   const [failure, setFailure] = useState<{ scope: string; message: string }>()
   const [working, setWorking] = useState(false)
+  const [recovery, setRecovery] = useState<Summary>()
   const [loading, setLoading] = useState(false)
   const [range, setRange] = useState({ from: '', to: '', provider: '' })
   const post = useBookingCommand()
@@ -87,7 +94,7 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
 
   async function recover(item: Summary) {
     const requests = sequence.current
-    if (requests.writing || !window.confirm(t('confirm_cancel'))) return
+    if (requests.writing) return
     requests.writing = true
     const attempt = requests.latest
     setWorking(true)
@@ -104,7 +111,9 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
     } finally { requests.writing = false; setWorking(false) }
   }
 
-  return <section className="tenant-panel">
+  return <section className="tenant-panel appointment-list">
+    {recovery && <ConfirmDialog title={t('recover')} message={t('confirm_cancel')} dismiss={() => setRecovery(undefined)}
+      confirm={() => { setRecovery(undefined); void recover(recovery) }} />}
     <h2>{t(tenantId ? 'business' : 'appointments')}</h2>
     {!tenantId && <div className="tenant-actions">
       <button type="button" aria-pressed={role === 'customer'} onClick={() => {setRole('customer'); setView('upcoming')}}>{t('customer_view')}</button>
@@ -135,7 +144,7 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
         {!tenantId && role === 'provider' && 'participant_role' in item && item.participant_role === 'PROVIDER'
           && item.customer_name && <span>{t('customer_name')} <bdi>{item.customer_name}</bdi></span>}
         <Window item={item} />
-        {tenantId ? item.can_recover && <button type="button" disabled={working} onClick={() => void recover(item)}>{t('recover')}</button>
+        {tenantId ? item.can_recover && <button type="button" disabled={working} onClick={() => setRecovery(item)}>{t('recover')}</button>
           : <Link to={appointmentPath + '/' + item.id}>{t('details')}</Link>}
       </li>)}</ul>
       <Pages page={page} move={(path) => void load(path)} disabled={loading || working} />
@@ -170,6 +179,7 @@ function AppointmentDetail({ id }: {id: string}) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const [kind, setKind] = useState<'CANCEL' | 'RESCHEDULE'>('RESCHEDULE')
   const post = useBookingCommand()
   const path = bookingPath + id + '/'
@@ -282,7 +292,9 @@ function AppointmentDetail({ id }: {id: string}) {
   if (!appointment) return error
     ? <p role="alert">{error} <button type="button" onClick={refresh}>{t('refresh')}</button></p>
     : <p role="status">{t('loading')}</p>
-  return <section className="tenant-panel">
+  return <section className="tenant-panel appointment-detail">
+    {confirmCancel && <ConfirmDialog title={t('cancel_unilateral')} message={t('confirm_cancel')}
+      dismiss={() => setConfirmCancel(false)} confirm={() => { setConfirmCancel(false); void mutate('cancel/') }} />}
     <h2><bdi>{appointment.tenant_label}</bdi></h2>
     {error && <p role="alert">{error} <button type="button" disabled={busy} onClick={refresh}>{t('refresh')}</button></p>}
     {notice && <p role="status">{notice}</p>}
@@ -292,20 +304,18 @@ function AppointmentDetail({ id }: {id: string}) {
     <Window item={appointment} />
     <p>{t('original_time')} <bdi>{formatTehran(appointment.original_starts_at)}</bdi></p>
     <h3>{t('accepted_services')}</h3>
-    <ol>{appointment.items.map((item, index) => <li key={index}>
+    <ol className="appointment-items">{appointment.items.map((item, index) => <li key={index}>
       <strong><bdi>{item.name}</bdi></strong>
       {item.description && <p dir="auto">{item.description}</p>}
       <span><bdi>{formatCount(item.duration_minutes)}</bdi> {t('minutes')} · <bdi>{formatCount(BigInt(item.price_tomans))}</bdi> {tr('catalog:toman')}</span>
     </li>)}</ol>
-    <p>{t('total')} <bdi>{formatCount(BigInt(appointment.total_tomans))}</bdi> {tr('catalog:toman')}</p>
+    <p className="booking-total">{t('total')} <strong><bdi>{formatCount(BigInt(appointment.total_tomans))} {tr('catalog:toman')}</bdi></strong></p>
     {appointment.hold_expires_at && (appointment.checkout_supported
       ? <BookingPayment key={appointment.id} bookingId={appointment.id} refresh={refresh} />
       : <><HoldCountdown expires={appointment.hold_expires_at} refresh={refresh} /><p>{t('preview_hold')}</p></>)}
     <div className="tenant-actions">
       {appointment.allowed_actions.includes('release') && <button type="button" disabled={busy} onClick={() => void mutate('release/')}>{t('release')}</button>}
-      {appointment.allowed_actions.includes('cancel') && <button type="button" disabled={busy} onClick={() => {
-        if (window.confirm(t('confirm_cancel'))) void mutate('cancel/')
-      }}>{t('cancel_unilateral')}</button>}
+      {appointment.allowed_actions.includes('cancel') && <button type="button" disabled={busy} onClick={() => setConfirmCancel(true)}>{t('cancel_unilateral')}</button>}
     </div>
     {appointment.has_request_history && <>
       <h3>{t('requests')}</h3>
@@ -340,8 +350,9 @@ function AppointmentDetail({ id }: {id: string}) {
 export function Appointments() {
   useTranslation()
   const { bookingId } = useParams()
-  return <main className="tenant-shell">
-    <nav><Link to="/app">{tr('tenants:account')}</Link><Link to={appointmentPath}>{t('appointments')}</Link></nav>
-    {bookingId ? <AppointmentDetail key={bookingId + ':' + language()} id={bookingId} /> : <AppointmentList />}
+  return <main className="tenant-shell appointments-page">
+    <PageIntro title={t(bookingId ? 'details' : 'appointments')}
+      actions={bookingId && <Link to={appointmentPath}>{t('appointments')}</Link>} />
+    {bookingId ? <AppointmentDetail key={bookingId} id={bookingId} /> : <AppointmentList />}
   </main>
 }

@@ -1,0 +1,17 @@
+import auth from './auth.json'
+import backoffice from './backoffice.json'
+import bookings from './bookings.json'
+import catalog from './catalog.json'
+import common from './common.json'
+import errors from './errors.json'
+import landing from './landing.json'
+import locations from './locations.json'
+import payments from './payments.json'
+import reports from './reports.json'
+import scheduling from './scheduling.json'
+import tenants from './tenants.json'
+import tickets from './tickets.json'
+import wallets from './wallets.json'
+import workspace from './workspace.json'
+
+export default { auth, backoffice, bookings, catalog, common, errors, landing, locations, payments, reports, scheduling, tenants, tickets, wallets, workspace }

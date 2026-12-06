@@ -147,7 +147,7 @@ describe('email and session routes', () => {
     })
     const user = userEvent.setup()
     open('/app')
-    expect(await screen.findByRole('heading', { name: 'Welcome to ServiceFlow' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Your next appointment starts here.' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Sign Out' }))
     expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeVisible()
     expect(api.calls.map(({ path }) => path)).toEqual(['session', 'session', 'csrf', 'logout', 'csrf', 'session'])

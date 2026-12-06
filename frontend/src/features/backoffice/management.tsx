@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useOutletContext, useParams } from 'react-router'
@@ -88,7 +89,7 @@ function BookingSeries({ rows }: { rows: Row[] }) {
   const high = Math.max(1, ...rows.map(row => Number(row.count)))
   return <article className="backoffice-card">
     <h2>{t('appointment_trend')}</h2>
-    {!rows.length ? <p>{t('empty')}</p> : <ul className="backoffice-chart">
+    {!rows.length ? <p>{t('empty')}</p> : <ul className="backoffice-chart" tabIndex={0} aria-label={t('appointment_trend')}>
       {rows.map(row => <li key={String(row.date)}>
         <bdi>{formatDate(String(row.date) + 'T12:00:00Z')}</bdi>
         <meter min={0} max={high} value={Number(row.count)} aria-label={t('appointment_count')} />
@@ -145,7 +146,7 @@ function DirectoryPage({ resource }: { resource: string }) {
     </form>
     <ReadState loading={!result.data} error={result.error} />
     {result.data?.results.length === 0 && <p>{t('empty')}</p>}
-    {!!result.data?.results.length && <div className="backoffice-table"><table>
+    {!!result.data?.results.length && <div className="backoffice-table" role="region" aria-label={t(resource)} tabIndex={0}><table>
       <thead><tr>{listFields[resource].map(key => <th scope="col" key={key}>{fieldLabel(key)}</th>)}</tr></thead>
       <tbody>{result.data.results.map(row => <tr key={String(row.id)}>{listFields[resource].map(key => <td key={key}>
         {key === 'id' ? <Link to={String(row.id)}><bdi>{String(row.id)}</bdi></Link> : <bdi>{scalar(key, row[key])}</bdi>}
@@ -321,6 +322,7 @@ function TenantActions({ root, row, refresh, denied }: CommandProps) {
 
 function SupportActions({ root, row, refresh, denied }: CommandProps) {
   const [busy, setBusy] = useState(false)
+  const [confirmAvailability, setConfirmAvailability] = useState(false)
   const [error, setError] = useState('')
   const running = useRef<AbortController>(undefined)
   useEffect(() => () => running.current?.abort(), [])
@@ -348,9 +350,12 @@ function SupportActions({ root, row, refresh, denied }: CommandProps) {
   return <>
     <CommandForm key={'grant-' + row.revision} root={root} operation="grant" label="grant_management" revision={Number(row.revision)}
       choices={options(choices)} refresh={refresh} denied={denied} />
-    {row.status === 'ACTIVE' && <button disabled={busy} onClick={() => { if (window.confirm(t('confirm_availability'))) void change() }}>
+    {row.status === 'ACTIVE' && <button disabled={busy} onClick={() => setConfirmAvailability(true)}>
       {t(row.accepting_tickets === false ? 'resume_assignment' : 'pause_assignment')}
     </button>}
+    {confirmAvailability && <ConfirmDialog title={t(row.accepting_tickets === false ? 'resume_assignment' : 'pause_assignment')}
+      message={t('confirm_availability')} dismiss={() => setConfirmAvailability(false)}
+      confirm={() => { setConfirmAvailability(false); void change() }} />}
     {error && <p role="alert">{error}</p>}
   </>
 }

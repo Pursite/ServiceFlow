@@ -257,6 +257,13 @@ configured site owner and platform support at `/backoffice/`. Owner activation f
 [owner authentication runbook](docs/engineering/owner-authentication.md).
 Existing Django Admin access remains configured-owner-only.
 
+## Frontend workspaces
+
+ServiceFlow provides customer booking, business operations, and role-specific
+Backoffice workspaces in Persian and English. The public marketing pages are
+server-rendered. See the [frontend guide](frontend/README.md) for the layouts,
+shared design system, local startup, and browser verification.
+
 ## Backend feature freeze
 
 The current feature phase covers Accounts and Authentication, Locations,

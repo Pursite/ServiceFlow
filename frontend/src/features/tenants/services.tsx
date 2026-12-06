@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { ArrowDown, Building2, Check, Clock3, MapPin, Scissors, UserRound } from 'lucide-react'
+import { PageIntro } from '../../components/ui/PageIntro'
 import { AuthApiError, AuthClient } from '../auth/api/client'
 import { errorMessage, firstFieldMessage } from '../auth/api/errors'
 import { useSession } from '../auth/hooks/session-context'
@@ -433,29 +435,51 @@ function PublicServiceList({ path, stale, tenantId, providerId }: {
   const [selected, setSelected] = useState<PublicOffering[]>([])
   if (error) return <p role="alert">{feedback(apiFeedback(error))} <button type="button" onClick={stale}>{tr('catalog:refresh_providers')}</button></p>
   if (!page) return <p role="status">{tr('catalog:loading_services')}</p>
+  const total = selected.reduce((amount, row) => amount + BigInt(row.price_tomans), 0n)
   return <>
-    {page.results.length === 0 && <p>{tr('catalog:this_provider_currently_has_no_public_offerings')}</p>}
-    <ul className="tenant-list">{page.results.map((row) => <li key={row.id}>
-      <strong><bdi>{row.name}</bdi></strong>
-      {row.description && <p dir="auto">{row.description}</p>}
-      <span>{isolated(formatCount(BigInt(row.price_tomans)))} {tr('catalog:toman')} · {minutes(row.duration_minutes)}</span>
-      <button type="button" aria-pressed={selected.some((item) => item.id === row.id)}
-        disabled={selected.length >= 5 && !selected.some((item) => item.id === row.id)}
-        onClick={() => setSelected((previous) => previous.some((item) => item.id === row.id)
-          ? previous.filter((item) => item.id !== row.id) : [...previous, row])}>
-        {tr('scheduling:select_service', { name: isolated(row.name) })}
-      </button>
-    </li>)}</ul>
-    <PageButtons page={page} onMove={(url) => void move(url)} />
-    {selected.length > 0 && <>
-      <h3>{tr('scheduling:service_order')}</h3>
-      <ol>{selected.map((item) => <li key={item.id}><bdi>{item.name}</bdi> <button type="button"
-        onClick={() => setSelected(selected.filter((row) => row.id !== item.id))}>{tr('scheduling:remove')}</button></li>)}</ol>
-      <AdvisoryTimes key={selected.map((row) => row.id + ':' + row.configuration_revision).join(',')}
+    <div className="booking-selection">
+      <div>
+        {page.results.length === 0 && <p>{tr('catalog:this_provider_currently_has_no_public_offerings')}</p>}
+        <ul className="tenant-list booking-services">{page.results.map((row) => {
+          const included = selected.some(item => item.id === row.id)
+          return <li key={row.id}>
+            <div><strong><bdi>{row.name}</bdi></strong>
+              {row.description && <p dir="auto">{row.description}</p>}
+              <span className="booking-facts"><Clock3 size={15} aria-hidden="true" />{minutes(row.duration_minutes)}
+                <bdi>{formatCount(BigInt(row.price_tomans))} {tr('catalog:toman')}</bdi></span>
+            </div>
+            <button type="button" aria-pressed={included} disabled={selected.length >= 5 && !included}
+              onClick={() => setSelected(previous => {
+                if (previous.some(item => item.id === row.id)) return previous.filter(item => item.id !== row.id)
+                return previous.length < 5 ? [...previous, row] : previous
+              })}>
+              {included && <Check size={16} aria-hidden="true" />}
+              {tr('scheduling:select_service', { name: isolated(row.name) })}
+            </button>
+          </li>
+        })}</ul>
+        <PageButtons page={page} onMove={(url) => void move(url)} />
+      </div>
+      <aside className="booking-summary" aria-label={tr('workspace:booking_review')}>
+        <h3>{tr('workspace:selected_services')}</h3>
+        {selected.length === 0 && <p>{tr('workspace:no_services_selected')}</p>}
+        {selected.length > 0 && <>
+          <ol>{selected.map(item => <li key={item.id}><bdi>{item.name}</bdi>
+            <button type="button" onClick={() => setSelected(previous => previous.filter(row => row.id !== item.id))}>
+              {tr('scheduling:remove')}
+            </button></li>)}</ol>
+          <div className="booking-total"><span>{tr('workspace:review_total')}</span>
+            <strong><bdi>{formatCount(total)} {tr('catalog:toman')}</bdi></strong>
+          </div>
+          <a className="sf-button" href="#booking-times">{tr('workspace:skip_to_booking')} <ArrowDown size={16} aria-hidden="true" /></a>
+        </>}
+      </aside>
+    </div>
+    {selected.length > 0 && <div id="booking-times" className="booking-times" tabIndex={-1}>
+      <AdvisoryTimes key={selected.map(row => row.id + ':' + row.configuration_revision).join(',')}
         tenantId={tenantId} providerId={providerId} refresh={stale}
         offerings={selected.map(({ id, configuration_revision }) => ({ id, configuration_revision }))} />
-    </>}
-
+    </div>}
   </>
 }
 
@@ -468,11 +492,12 @@ function ProviderMenu({ tenantId, refresh }: { tenantId: string; refresh: () => 
   const [selected, setSelected] = useState<Provider>()
   const currentProvider = page?.results.find((provider) => provider.id === selected?.id)
   return <>
+    <h2>{tr('workspace:booking_provider')}</h2>
     {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
     {!page && !error && <p role="status">{tr('catalog:loading_providers')}</p>}
     {page?.results.length === 0 && <p>{tr('catalog:this_business_has_no_public_service_providers')}</p>}
-    <ul className="tenant-list">{page?.results.map((provider) => <li key={provider.id}>
-      <button type="button" aria-pressed={selected?.id === provider.id} onClick={() => setSelected(provider)}><bdi>{provider.display_name}</bdi></button>
+    <ul className="tenant-list booking-providers">{page?.results.map((provider) => <li key={provider.id}>
+      <button type="button" aria-pressed={selected?.id === provider.id} onClick={() => setSelected(provider)}><UserRound size={18} aria-hidden="true" /><bdi>{provider.display_name}</bdi></button>
       {provider.biography && <p dir="auto">{provider.biography}</p>}
       {provider.professions.length > 0 && <span>{formatList(provider.professions.map((item) => isolated(item.display_name)))}</span>}
     </li>)}</ul>
@@ -492,12 +517,12 @@ export function PublicServiceMenu() {
 function CheckedServiceMenu({ tenantId }: { tenantId: string }) {
   useTranslation()
   const [load, setLoad] = useState(0)
-  const [publication, setPublication] = useState<{ attempt: number; name?: string; unavailable?: boolean }>()
+  const [publication, setPublication] = useState<{ attempt: number; business?: PublicBusiness; unavailable?: boolean }>()
   const locale = language()
   useEffect(() => {
     let active = true
-    void get<{ name: string }>(`/api/v1/tenants/public/${tenantId}/?lang=${locale}`).then(
-      (result) => { if (active) setPublication({ attempt: load, name: result.name }) },
+    void get<PublicBusiness>(`/api/v1/tenants/public/${tenantId}/?lang=${locale}`).then(
+      (result) => { if (active) setPublication({ attempt: load, business: result }) },
       (error: unknown) => {
         if (active) setPublication({ attempt: load, unavailable: error instanceof AuthApiError && error.status === 404 })
       },
@@ -505,11 +530,24 @@ function CheckedServiceMenu({ tenantId }: { tenantId: string }) {
     return () => { active = false }
   }, [tenantId, locale, load])
   const refresh = useCallback(() => setLoad((current) => current + 1), [])
-  return <main className="tenant-shell">
-    <Link to="/businesses">{tr('landing:businesses')}</Link>
-    <h1>{tr('catalog:service_menu')}{publication?.name && <> · <bdi>{publication.name}</bdi></>}</h1>
+  const business = publication?.business
+  return <main className="tenant-shell booking-page">
+    <PageIntro title={business?.name ? <bdi>{business.name}</bdi> : tr('catalog:service_menu')}
+      actions={<Link className="sf-button" data-variant="outline" to="/businesses">{tr('landing:businesses')}</Link>} />
     {publication?.attempt !== load ? <p role="status">{tr('landing:loading')}</p>
-      : publication.name ? <>
+      : business ? <>
+        {(business.category_name || business.description || business.location || business.cover_image) && <div className="booking-business">
+          <div>
+            {business.category_name && <strong><bdi>{business.category_name}</bdi></strong>}
+            {business.location && <p className="booking-facts"><MapPin size={17} aria-hidden="true" /><bdi>{business.location.city_name}</bdi>
+              {business.location.address && <bdi>{business.location.address}</bdi>}</p>}
+            {business.description && <p dir="auto">{business.description}</p>}
+          </div>
+          {business.cover_image && <img src={business.cover_image.content_url} alt="" width="360" height="240" />}
+        </div>}
+        <ol className="booking-steps" aria-label={tr('catalog:service_menu')}>
+          {['workspace:booking_provider', 'workspace:booking_services', 'workspace:booking_time', 'workspace:booking_review'].map(step => <li key={step}>{tr(step)}</li>)}
+        </ol>
         <p>{tr('catalog:choose_a_provider_to_see_their_services_prices')}</p>
         <ProviderMenu key={load} tenantId={tenantId} refresh={refresh} />
       </> : publication.unavailable ? <p role="alert">{tr('landing:unavailable')}</p>
@@ -517,9 +555,15 @@ function CheckedServiceMenu({ tenantId }: { tenantId: string }) {
   </main>
 }
 
+type PublicBusiness = {
+  name: string; category_name?: string; description?: string
+  location?: { city_name: string; administrative_area: string; address: string }
+  cover_image?: { content_url: string } | null
+}
+
 type BusinessCard = {
   id: string; name: string; category: string; city: string; description: string
-  cover_url: string | null; is_demo: boolean
+  cover_url: string | null; cover_width?: number | null; cover_height?: number | null; is_demo: boolean
 }
 
 export function CustomerDirectory() {
@@ -527,17 +571,18 @@ export function CustomerDirectory() {
   const path = '/api/v1/tenants/directory/?lang=' + language()
   const { page, error, move } = useCatalogPage<BusinessCard>(path)
   return <main className="tenant-shell">
-    <h1>{tr('landing:businesses')}</h1>
-    <a href="/">{tr('landing:home')}</a>
+    <PageIntro title={tr('landing:businesses')} description={tr('workspace:welcome_description')} />
     {error && <p role="alert">{feedback(error)} <button onClick={() => void move(path)}>{tr('common:try_again')}</button></p>}
     {!page && !error && <p role="status">{tr('landing:loading')}</p>}
     {page?.results.length === 0 && <p>{tr('landing:empty')}</p>}
     <ul className="tenant-list customer-businesses">
       {page?.results.map((business) => <li key={business.id}>
-        {business.cover_url && <img src={business.cover_url} alt="" loading="lazy" width="240" height="160" />}
+        {business.cover_url ? <img src={business.cover_url} alt="" loading="lazy"
+          width={business.cover_width ?? 360} height={business.cover_height ?? 240} />
+          : <div className="business-cover-fallback"><Building2 size={37} strokeWidth={1.3} aria-hidden="true" /></div>}
         <div>
           <h2><bdi>{business.name}</bdi></h2>
-          <p><bdi>{business.category}</bdi> · <bdi>{business.city}</bdi>{business.is_demo && <> · {tr('landing:demo')}</>}</p>
+          <p className="booking-facts"><Scissors size={15} aria-hidden="true" /><bdi>{business.category}</bdi><MapPin size={15} aria-hidden="true" /><bdi>{business.city}</bdi>{business.is_demo && <span>{tr('landing:demo')}</span>}</p>
           {business.description && <p dir="auto">{business.description}</p>}
           <Link to={`/businesses/${business.id}/services`}>{tr('landing:view_services', { business: isolated(business.name) })}</Link>
         </div>

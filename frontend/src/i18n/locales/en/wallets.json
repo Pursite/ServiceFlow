@@ -49,5 +49,6 @@
   "insufficient_evidence": "Insufficient evidence",
   "account_mismatch": "Account did not match the evidence",
   "resubmit": "Resubmit details",
-  "BOOKING_RETURN": "Verified appointment payment credited to wallet"
+  "BOOKING_RETURN": "Verified appointment payment credited to wallet",
+  "confirm_settlement": "Confirm crediting {{amount}} to the customer from the business wallet."
 }

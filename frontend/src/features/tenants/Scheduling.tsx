@@ -160,18 +160,26 @@ export function MySchedule({ tenantId, enabled }: { tenantId: string; enabled: b
         }}>
           <h3>{label('weekly_hours')}</h3>
           <p>{label('overnight')}</p>
-          {weekdays.map((day) => <details key={day}>
-            <summary>{label(`weekday_${day}`)}</summary>
-            {(['WORK', 'BREAK'] as const).map((kind) => {
-              const rows = weekly.filter((row) => row.weekday === day && row.kind === kind)
-              return <fieldset key={kind}>
-                <legend>{label(kind === 'WORK' ? 'working_hours' : 'recurring_breaks')}</legend>
-                <IntervalEditor intervals={rows} onChange={(next) => updateDay(day, kind, next)}
-                  onAdd={() => updateDay(day, kind, [...rows, { ...blankInterval, weekday: day, kind }])} />
-                {kind === 'WORK' && rows.length === 0 && <p>{label('closed')}</p>}
-              </fieldset>
-            })}
-          </details>)}
+          {weekdays.map(day => {
+            const intervals = weekly.filter(row => row.weekday === day)
+            const working = intervals.filter(row => row.kind === 'WORK')
+            return <details className="schedule-day" key={day}>
+              <summary>
+                <strong>{label(`weekday_${day}`)}</strong>
+                <span>{working.length === 0 ? label('closed') : working.map((row, index) =>
+                  <bdi key={index}>{row.start}–{row.end}</bdi>)}</span>
+              </summary>
+              {(['WORK', 'BREAK'] as const).map(kind => {
+                const rows = intervals.filter(row => row.kind === kind)
+                return <fieldset key={kind}>
+                  <legend>{label(kind === 'WORK' ? 'working_hours' : 'recurring_breaks')}</legend>
+                  <IntervalEditor intervals={rows} onChange={next => updateDay(day, kind, next)}
+                    onAdd={() => updateDay(day, kind, [...rows, { ...blankInterval, weekday: day, kind }])} />
+                  {kind === 'WORK' && rows.length === 0 && <p>{label('closed')}</p>}
+                </fieldset>
+              })}
+            </details>
+          })}
           <button type="submit">{label('save_week')}</button>
         </form>
       </fieldset>}

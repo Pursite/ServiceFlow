@@ -100,14 +100,14 @@ describe('tenant workspace', () => {
   })
 
   it('warns before a published profile edit is saved', async () => {
-    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const fetch = open('/app/businesses/biz', endpoints({ [root + 'biz/']: { ...tenant, status: 'APPROVED' } }), () => undefined)
     const form = (await screen.findByRole('button', { name: 'Save business details' })).closest('form')
     expect(form).not.toBeNull()
     fireEvent.submit(form!)
-    expect(confirmation).toHaveBeenCalledWith(expect.stringContaining('temporarily hides'))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('temporarily hides')
+    expect(screen.getByRole('button', { name: 'Go back' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
     expect(fetch.mock.calls.some(([path, init]) => path.endsWith('/profile/') && init?.method === 'PATCH')).toBe(false)
-    confirmation.mockRestore()
   })
 
   it('uses the existing session and CSRF when explicitly accepting an invitation', async () => {
@@ -304,10 +304,12 @@ describe('provider services', () => {
     const first = await screen.findByRole('button', { name: 'Provider A' })
     expect(fetch.mock.calls.some(([path]) => path.includes('/services/'))).toBe(false)
     fireEvent.click(first)
-    expect(await screen.findByText('20 toman · 30 min')).toBeInTheDocument()
+    expect(await screen.findByText('20 toman')).toBeInTheDocument()
+    expect(screen.getByText('30 min')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Provider B' }))
-    expect(await screen.findByText('30 toman · 40 min')).toBeInTheDocument()
-    expect(screen.queryByText('20 toman · 30 min')).not.toBeInTheDocument()
+    expect(await screen.findByText('30 toman')).toBeInTheDocument()
+    expect(screen.getByText('40 min')).toBeInTheDocument()
+    expect(screen.queryByText('20 toman')).not.toBeInTheDocument()
   })
 })
 
@@ -351,7 +353,7 @@ describe('localized workspaces', () => {
     await screen.findByRole('alert')
     fireEvent.click(screen.getByLabelText('Language · English'))
     fireEvent.click(screen.getByRole('button', { name: 'فارسی' }))
-    fireEvent.click(screen.getByRole('button', { name: 'ثبت دعوت‌نامه‌ها' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'ثبت دعوت‌نامه‌ها' }))
     await waitFor(() => expect(fetch.mock.calls.filter(([url, init]) => url === path && init?.method === 'POST')).toHaveLength(2))
     const [first, retry] = fetch.mock.calls.filter(([url, init]) => url === path && init?.method === 'POST')
     expect(first[1]?.body).toBe(retry[1]?.body)

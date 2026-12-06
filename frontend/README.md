@@ -174,3 +174,42 @@ frontend checks. See the
 Backoffice routes under `/backoffice/` use the same Vite application and
 same-origin API proxy. Role-specific sign-in and privileged cookies are
 described in the [Backoffice operations guide](../docs/engineering/backoffice-operations.md).
+
+## Interface architecture
+
+The customer and business routes use the product shell. Its navigation links
+to existing workspaces and settings. Business sections use a capability-checked
+`section` query parameter so refresh and browser history keep the selected
+section. Backoffice uses its own role-specific shell and preserves the existing
+owner and support sessions. Django serves the localized marketing pages with
+templates and static assets. Django Admin stays on its separate hostname.
+
+The shared design tokens live in
+[`design-tokens.css`](../backend/static/serviceflow/design-tokens.css).
+Reusable page headers, the wordmark and confirmation dialogs live in
+[`src/components/ui`](src/components/ui). Feature components still own data,
+forms and mutations. Keep semantic colors and status text together, use
+logical spacing, and check keyboard interaction at narrow widths.
+
+Vite loads screens and language catalogs on demand. The active catalog is
+ready before the application renders. Switching languages keeps the current
+route and mounted form. Use the existing Tehran and money formatters for
+dates and amounts returned by the API.
+
+### Interface verification
+
+```bash
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend run check:i18n
+npm --prefix frontend test
+npm --prefix frontend run build
+npm --prefix frontend audit --audit-level=high
+make check
+```
+
+Open the development app at `http://127.0.0.1:5173/` and technical Admin at
+`http://localhost:8001/admin/`. Check both languages, narrow and wide layouts,
+keyboard focus, cancellation confirmations, direct entry and browser history.
+Use only disposable PostgreSQL targets and synthetic fixtures for mutations,
+privileged test sessions and fake payments.

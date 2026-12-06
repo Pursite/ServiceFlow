@@ -1,11 +1,11 @@
-import { i18n, tr } from '../../i18n'
+import { i18n, language, tr } from '../../i18n'
 import { formatCount, formatDateTime } from '../../i18n/format'
 import { t } from './api'
 import type { Row } from './api'
 
 export function SecretFields() {
   return <>
-    <label>{t('password')}<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>
+    <label>{t('password')}<input name="password" type="password" dir="ltr" required autoComplete="current-password" maxLength={128} /></label>
   </>
 }
 
@@ -14,7 +14,7 @@ export function fieldLabel(key: string) {
     const candidate = namespace + ':' + key
     if (i18n.exists(candidate)) return tr(candidate)
   }
-  return key.replaceAll('__', ' / ').replaceAll('_', ' ')
+  return language() === 'fa' ? t('record_field') : key.replaceAll('__', ' / ').replaceAll('_', ' ')
 }
 
 export function scalar(key: string, value: unknown) {
