@@ -9,7 +9,7 @@ dependencies = [
     "djangorestframework==3.18.3",
     "psycopg[binary]==3.3.9",
     "django-environ==0.14.0",
-    "phonenumbers==9.0.44",
+    "phonenumbers==9.0.45",
     "drf-spectacular==0.30.0",
     "celery[redis]==5.7.0",
     "kombu==5.7.0",
