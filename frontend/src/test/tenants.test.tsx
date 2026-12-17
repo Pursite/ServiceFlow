@@ -48,6 +48,22 @@ function open(path: string, responses: Record<string, unknown>, action: (path: s
 afterEach(() => vi.unstubAllGlobals())
 
 describe('tenant workspace', () => {
+  it('retries the failed workspace page and appends it to the existing results', async () => {
+    const list = root + 'me/workspaces/'
+    const next = list + '?cursor=fixture'
+    let pages = 0
+    const fetch = open('/app/businesses', endpoints({
+      [list]: { results: [tenant], next },
+    }), path => {
+      if (path === next) return ++pages === 1 ? reply({ error: { code: 'security_unavailable' } }, 503)
+        : reply({ results: [{ ...tenant, id: 'second', name: 'Second workspace' }], next: null })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'More businesses' }, { timeout: 3000 }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Try Again' }))
+    expect(await screen.findByRole('link', { name: 'Second workspace' })).toBeVisible()
+    expect(screen.getByRole('link', { name: tenant.name })).toBeVisible()
+    expect(fetch.mock.calls.filter(([url]) => url === list || url === next).map(([url]) => url)).toEqual([list, next, next])
+  })
   it('retries list reads and draft creation independently, reusing the draft key', async () => {
     const list = root + 'me/workspaces/'
     const drafts = root + 'drafts/'

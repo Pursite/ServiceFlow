@@ -6,7 +6,7 @@ export type SessionEffect = 'authenticate' | 'anonymous' | 'fresh-anonymous'
 
 export type SessionContextValue = {
   session?: AuthSession
-  sessionError?: string
+  sessionError?: { cause: unknown }
   busy: boolean
   isBusy: () => boolean
   refreshSession: () => Promise<void>

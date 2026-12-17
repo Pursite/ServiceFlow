@@ -14,7 +14,8 @@ const configuredPhoneAvailability = authAvailability.phoneOtpPublicEnabled
 afterEach(() => { authAvailability.phoneOtpPublicEnabled = configuredPhoneAvailability })
 
 function RoutePath() {
-  return <output aria-label="Current route">{useLocation().pathname}</output>
+  const { pathname, search } = useLocation()
+  return <output aria-label="Current route">{pathname + search}</output>
 }
 
 function authView(path: string) {
@@ -52,6 +53,40 @@ function pasteCode(value = '012345', index = 0) {
 }
 
 describe('email and session routes', () => {
+  const workspaceId = 'cf2c09f0-0bda-44a9-9d27-b95c21fd4528'
+  const workspace = '/app/businesses/' + workspaceId
+  it.each([
+    ['/app?section=settings', 'Settings'],
+    [workspace + '?section=wallet', 'Synthetic business'],
+  ])('returns to %s after sign-in and keeps the workspace access check', async (destination, heading) => {
+    const api = mockAuth()
+    api.reply('login/email', () => {
+      api.setSession(authenticated)
+      return json(200, authenticated)
+    })
+    const fetch = vi.mocked(globalThis.fetch)
+    const auth = fetch.getMockImplementation()!
+    const tenantPath = '/api/v1/tenants/' + workspaceId + '/'
+    fetch.mockImplementation(async (input, init) => {
+      if (input === tenantPath) return json(200, { id: workspaceId, name: 'Synthetic business', status: 'APPROVED',
+        role: 'MANAGER', capabilities: [], membership_id: 'member' })
+      if (input === tenantPath + 'members/member/') return json(200, { id: 'member' })
+      return auth(input, init)
+    })
+    const user = userEvent.setup()
+    open(destination)
+    await screen.findByRole('heading', { name: 'Sign In' }, { timeout: 3000 })
+    expect(screen.getByLabelText('Current route').textContent).toBe('/login?' + new URLSearchParams({ returnTo: destination }))
+    await fillEmail(user)
+    await user.click(screen.getByRole('button', { name: 'Sign In' }))
+    expect(await screen.findByRole('heading', { name: heading }, { timeout: 3000 })).toBeVisible()
+    expect(screen.getByLabelText('Current route').textContent).toBe(destination)
+    if (destination.startsWith(workspace)) {
+      expect(screen.getByRole('button', { name: 'Business details' })).toHaveAttribute('aria-pressed', 'true')
+      expect(fetch.mock.calls.some(([url]) => String(url).includes('/wallet'))).toBe(false)
+    }
+  })
+
   it('signs in with the real contract, rotates the token and waits for session confirmation', async () => {
     const api = mockAuth()
     const confirmation = Promise.withResolvers<Response>()

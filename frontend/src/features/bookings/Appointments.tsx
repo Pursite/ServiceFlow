@@ -50,7 +50,7 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
   const [role, setRole] = useState('customer')
   const [view, setView] = useState('upcoming')
   const [result, setResult] = useState<{ scope: string; page: Page<Appointment | Summary> }>()
-  const [failure, setFailure] = useState<{ scope: string; message: string }>()
+  const [failure, setFailure] = useState<{ scope: string; cause: unknown; retryPath: string }>()
   const [working, setWorking] = useState(false)
   const [recovery, setRecovery] = useState<Summary>()
   const [loading, setLoading] = useState(false)
@@ -63,7 +63,7 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
   const endpoint = base + '?' + query
   const scope = endpoint + ':' + locale
   const page = result?.scope === scope ? result.page : undefined
-  const error = failure?.scope === scope ? failure.message : ''
+  const error = failure?.scope === scope ? failure : undefined
 
   const load = useCallback(async (path: string) => {
     const requests = sequence.current
@@ -76,15 +76,16 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
       if (attempt === requests.latest) { setResult({ scope, page: result }); setFailure(undefined) }
     } catch (failure) {
       if (attempt !== requests.latest) return
-      if (bookingAccessLost(failure)) {
+      const accessLost = bookingAccessLost(failure)
+      if (accessLost) {
         setResult(undefined)
         void refreshSession()
       }
-      setFailure({ scope, message: bookingError(failure) })
+      setFailure({ scope, cause: failure, retryPath: accessLost ? endpoint : path })
     } finally {
       if (attempt === requests.latest) { requests.pagePath = ''; setLoading(false) }
     }
-  }, [scope, refreshSession])
+  }, [endpoint, scope, refreshSession])
 
   useEffect(() => {
     const counter = sequence.current
@@ -107,7 +108,7 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
         setResult(undefined)
         void refreshSession()
       }
-      setFailure({ scope, message: bookingError(failure) })
+      setFailure({ scope, cause: failure, retryPath: endpoint })
     } finally { requests.writing = false; setWorking(false) }
   }
 
@@ -134,7 +135,7 @@ export function AppointmentList({ tenantId }: {tenantId?: string}) {
       {tenantId && <label>{t('provider_reference')}<input name="provider" maxLength={36} dir="ltr" /></label>}
       <button type="submit">{t('apply_filters')}</button>
     </form>
-    {error && <p role="alert">{error} <button type="button" onClick={() => void load(endpoint)}>{t('refresh')}</button></p>}
+    {error && <p role="alert">{bookingError(error.cause)} <button type="button" onClick={() => void load(error.retryPath)}>{t('refresh')}</button></p>}
     {!page && !error && <p role="status">{t('loading')}</p>}
     {page && <>
       {page.results.length === 0 && <p>{t('empty')}</p>}
@@ -172,26 +173,28 @@ function HoldCountdown({ expires, refresh }: {expires: string; refresh: () => vo
 
 function AppointmentDetail({ id }: {id: string}) {
   useTranslation()
+  const locale = language()
   const { refreshSession } = useSession()
   const [appointment, setAppointment] = useState<Appointment>()
   const [changes, setChanges] = useState<Page<Change>>()
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [failure, setFailure] = useState<{ kind: 'time' } | { kind: 'request'; cause: unknown }>()
+  const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState(false)
-  const [confirmCancel, setConfirmCancel] = useState(false)
+  const [cancelIntent, setCancelIntent] = useState<Pick<Appointment, 'id' | 'revision'>>()
   const [kind, setKind] = useState<'CANCEL' | 'RESCHEDULE'>('RESCHEDULE')
   const post = useBookingCommand()
   const path = bookingPath + id + '/'
-  const sequence = useRef({ latest: 0, pagePath: '', writing: false, active: true })
+  const sequence = useRef({ latest: 0, pagePath: '', writing: false, active: true, detailLocale: '' })
   const reportFailure = useCallback((failure: unknown) => {
     if (bookingAccessLost(failure)) {
       setAppointment(undefined)
       setChanges(undefined)
-      setNotice('')
+      setSaved(false)
+      setCancelIntent(undefined)
       void refreshSession()
     }
-    setError(bookingError(failure))
+    setFailure({ kind: 'request', cause: failure })
   }, [refreshSession])
   const load = useCallback(async () => {
     const requests = sequence.current
@@ -199,20 +202,26 @@ function AppointmentDetail({ id }: {id: string}) {
     requests.pagePath = ''
     setReading(true)
     try {
-      for (let retry = 0; retry < 2; retry++) {
+      let mismatches = 0
+      while (attempt === requests.latest) {
+        const requestLocale = requests.detailLocale = language()
         const current = await bookingClient.tenantRequest<Appointment>(path)
         if (attempt !== requests.latest) return false
         const history = current.has_request_history
           ? await bookingClient.tenantRequest<Page<Change>>(path + 'change-requests/')
           : undefined
         if (attempt !== requests.latest) return false
+        if (requestLocale !== language()) {
+          mismatches = 0
+          continue
+        }
         if (history?.results.some((change) => change.revision !== current.revision)) {
-          if (retry === 0) continue
+          if (++mismatches < 2) continue
           throw new AuthApiError('stale_revision', 412)
         }
         setAppointment(current)
         setChanges(history)
-        setError('')
+        setFailure(undefined)
         return true
       }
     } catch (failure) {
@@ -228,9 +237,13 @@ function AppointmentDetail({ id }: {id: string}) {
   useEffect(() => {
     const requests = sequence.current
     requests.active = true
-    refresh()
-    return () => { requests.active = false; requests.latest++ }
-  }, [refresh])
+    return () => { requests.active = false; requests.latest++; requests.detailLocale = '' }
+  }, [])
+  useEffect(() => {
+    // A write reloads the detail itself. If it fails before reloading, retry the
+    // translated read as soon as the write finishes.
+    if (!busy && !sequence.current.writing && sequence.current.detailLocale !== locale) void load()
+  }, [busy, locale, load])
 
   async function moveHistory(url: string) {
     const requests = sequence.current
@@ -245,7 +258,7 @@ function AppointmentDetail({ id }: {id: string}) {
         await load()
       } else {
         setChanges(history)
-        setError('')
+        setFailure(undefined)
       }
     } catch (failure) {
       if (attempt === requests.latest) reportFailure(failure)
@@ -254,17 +267,17 @@ function AppointmentDetail({ id }: {id: string}) {
     }
   }
 
-  async function mutate(target: string, body: object = {}) {
+  async function mutate(target: string, body: object = {}, reviewed: Pick<Appointment, 'id' | 'revision'> | undefined = appointment) {
     const requests = sequence.current
-    if (!appointment || requests.writing) return
+    if (!reviewed || reviewed.id !== id || requests.writing) return
     requests.writing = true
     requests.latest++
     requests.pagePath = ''
     setReading(false)
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setFailure(undefined); setSaved(false)
     try {
-      await post(path + target, body, appointment.revision)
-      if (requests.active && await load() && requests.active) setNotice(t('saved'))
+      await post(path + target, body, reviewed.revision)
+      if (requests.active && await load() && requests.active) setSaved(true)
     } catch (failure) {
       if (!requests.active) return
       if (failure instanceof AuthApiError && [409, 412].includes(failure.status)
@@ -285,19 +298,20 @@ function AppointmentDetail({ id }: {id: string}) {
       return
     }
     const start = utcFromWall(String(fields.get('new_time') ?? ''), false)
-    if (!start) { setError(t('invalid_time')); return }
+    if (!start) { setFailure({ kind: 'time' }); return }
     void mutate('change-requests/', {type: kind, reason, proposed_starts_at: start})
   }
 
+  const error = failure?.kind === 'time' ? t('invalid_time') : failure ? bookingError(failure.cause) : ''
   if (!appointment) return error
     ? <p role="alert">{error} <button type="button" onClick={refresh}>{t('refresh')}</button></p>
     : <p role="status">{t('loading')}</p>
   return <section className="tenant-panel appointment-detail">
-    {confirmCancel && <ConfirmDialog title={t('cancel_unilateral')} message={t('confirm_cancel')}
-      dismiss={() => setConfirmCancel(false)} confirm={() => { setConfirmCancel(false); void mutate('cancel/') }} />}
+    {cancelIntent && <ConfirmDialog title={t('cancel_unilateral')} message={t('confirm_cancel')}
+      dismiss={() => setCancelIntent(undefined)} confirm={() => { setCancelIntent(undefined); void mutate('cancel/', {}, cancelIntent) }} />}
     <h2><bdi>{appointment.tenant_label}</bdi></h2>
     {error && <p role="alert">{error} <button type="button" disabled={busy} onClick={refresh}>{t('refresh')}</button></p>}
-    {notice && <p role="status">{notice}</p>}
+    {saved && <p role="status">{t('saved')}</p>}
     {appointment.provider_label && <p><bdi>{appointment.provider_label}</bdi></p>}
     {appointment.participant_role === 'PROVIDER' && appointment.customer_name
       && <p>{t('customer_name')} <bdi>{appointment.customer_name}</bdi></p>}
@@ -315,7 +329,8 @@ function AppointmentDetail({ id }: {id: string}) {
       : <><HoldCountdown expires={appointment.hold_expires_at} refresh={refresh} /><p>{t('preview_hold')}</p></>)}
     <div className="tenant-actions">
       {appointment.allowed_actions.includes('release') && <button type="button" disabled={busy} onClick={() => void mutate('release/')}>{t('release')}</button>}
-      {appointment.allowed_actions.includes('cancel') && <button type="button" disabled={busy} onClick={() => setConfirmCancel(true)}>{t('cancel_unilateral')}</button>}
+      {appointment.allowed_actions.includes('cancel') && <button type="button" disabled={busy}
+        onClick={() => setCancelIntent({ id: appointment.id, revision: appointment.revision })}>{t('cancel_unilateral')}</button>}
     </div>
     {appointment.has_request_history && <>
       <h3>{t('requests')}</h3>
