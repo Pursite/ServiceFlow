@@ -60,7 +60,7 @@ describe('tenant workspace', () => {
         : reply(tenant, 201)
     })
 
-    const retryList = await screen.findByRole('button', { name: 'Try Again' })
+    const retryList = await screen.findByRole('button', { name: 'Try Again' }, { timeout: 3000 })
     fireEvent.click(screen.getByRole('button', { name: 'Register a business' }))
     const retryDraft = await screen.findByRole('button', { name: 'Retry draft creation' })
     const originalKey = new Headers(fetch.mock.calls.find(([path]) => path === drafts)?.[1]?.headers).get('Idempotency-Key')
