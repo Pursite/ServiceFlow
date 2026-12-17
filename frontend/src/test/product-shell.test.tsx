@@ -38,7 +38,13 @@ it('opens and closes workspace navigation with the keyboard and keeps settings a
   expect(document.getElementById('workspace-content')).toHaveFocus()
 })
 
-it('shows overview data and a completion prompt to a newly registered account', async () => {
+it.each([
+  ['en', 'Your next appointment starts here.', 'Complete Your Profile', 'Appointments in the next 30 days',
+    'You have no ongoing appointments or appointments starting in the next 30 days.', '4,321'],
+  ['fa', 'نوبت بعدی شما از اینجا شروع می‌شود.', 'تکمیل نمایه', 'نوبت‌های ۳۰ روز آینده',
+    'نوبتی در حال انجام ندارید و در ۳۰ روز آینده هم نوبتی آغاز نمی‌شود.', '۴٬۳۲۱'],
+] as const)('shows the 30-day overview, wallet and profile prompt in %s', async (locale, title, prompt, upcoming, empty, amount) => {
+  await applyLanguage(locale)
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
     if (path === '/api/v1/account/auth/session/') return json(200, authenticated)
     if (path === '/api/v1/bookings/me/customer/?view=upcoming') return json(200, { results: [], next: null })
@@ -47,10 +53,42 @@ it('shows overview data and a completion prompt to a newly registered account', 
   }))
   render(<MemoryRouter initialEntries={['/app']}><AppRouter /></MemoryRouter>)
 
-  expect(await screen.findByRole('heading', { name: 'Your next appointment starts here.', level: 1 })).toBeVisible()
-  expect(screen.getByRole('heading', { name: 'Complete Your Profile', level: 2 })).toBeVisible()
-  expect(await screen.findByText('You have no upcoming appointments.')).toBeVisible()
-  expect(await screen.findByText('4,321')).toBeVisible()
+  expect(await screen.findByRole('heading', { name: title, level: 1 }, { timeout: 3000 })).toBeVisible()
+  expect(screen.getByRole('heading', { name: prompt, level: 2 })).toBeVisible()
+  expect(screen.getByRole('heading', { name: upcoming })).toBeVisible()
+  expect(await screen.findByText(empty)).toBeVisible()
+  expect(await screen.findByText(amount)).toBeVisible()
+})
+
+it('retranslates both dashboard errors and keeps session recovery and retry', async () => {
+  let bookingReads = 0
+  let walletReads = 0
+  let sessionReads = 0
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/api/v1/account/auth/session/') {
+      sessionReads++
+      return json(200, authenticated)
+    }
+    if (path === '/api/v1/bookings/me/customer/?view=upcoming') return ++bookingReads === 1
+      ? apiError(403, 'forbidden') : json(200, { results: [], next: null })
+    if (path === '/api/v1/wallets/me/') return ++walletReads === 1
+      ? apiError(503, 'security_unavailable') : json(200, { available_tomans: '4321' })
+    throw new Error('Unexpected request: ' + path)
+  }))
+  const user = userEvent.setup()
+  render(<MemoryRouter initialEntries={['/app']}><AppRouter /></MemoryRouter>)
+
+  expect(await screen.findByText('This action is unavailable in your current session.', { exact: false }, { timeout: 3000 })).toBeVisible()
+  expect(await screen.findByText('Authentication is temporarily unavailable. Please try again shortly.')).toBeVisible()
+  expect(sessionReads).toBe(2)
+  await user.click(screen.getByText('English', { selector: 'summary span' }))
+  await user.click(screen.getByRole('button', { name: 'فارسی' }))
+  expect(await screen.findByText('در نشست فعلی امکان انجام این کار وجود ندارد.', { exact: false })).toBeVisible()
+  expect(screen.getByText('ورود و تأیید هویت موقتاً در دسترس نیست. کمی دیگر دوباره تلاش کنید.')).toBeVisible()
+  expect([bookingReads, walletReads]).toEqual([1, 1])
+  await user.click(screen.getByRole('button', { name: 'تلاش دوباره' }))
+  expect(await screen.findByText('۴٬۳۲۱')).toBeVisible()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 it.each([
@@ -71,6 +109,7 @@ it.each([
   expect(await screen.findByRole('heading', { name: english })).toBeVisible()
   expect(document.documentElement).toHaveAttribute('dir', 'ltr')
   if (path === '/app') {
+    expect(screen.getByRole('alert')).toHaveTextContent('Authentication is temporarily unavailable. Please try again shortly.')
     await user.click(screen.getByRole('button', { name: 'Try Again' }))
     expect(await screen.findByRole('heading', { name: 'Your next appointment starts here.' })).toBeVisible()
     expect(screen.getAllByText('English', { selector: 'summary span' })).toHaveLength(1)

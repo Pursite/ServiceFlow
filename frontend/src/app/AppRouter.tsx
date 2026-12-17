@@ -1,5 +1,6 @@
 import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
 import { FloatingLanguageSwitcher } from '../i18n/LanguageSwitcher'
+import { errorMessage } from '../features/auth/api/errors'
 import { tr } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { lazy, Suspense, useEffect } from 'react'
@@ -36,7 +37,7 @@ function SessionStatus({ withLanguage = false }: { withLanguage?: boolean }) {
       <FormHeader title={sessionError ? tr('common:could_not_check_your_session') : tr('common:checking_your_session')} />
       {sessionError ? (
         <>
-          <Notice>{sessionError}</Notice>
+          <Notice>{errorMessage(sessionError.cause)}</Notice>
           <PrimaryButton type="button" pending={busy} onClick={() => void refreshSession()}>{tr('common:try_again')}</PrimaryButton>
         </>
       ) : <p role="status" className="form-wait">{tr('common:one_moment')}</p>}
@@ -58,9 +59,9 @@ function AnonymousRoutes() {
 
 function ProtectedRoute() {
   const { session } = useSession()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   if (!session) return <SessionStatus withLanguage />
-  if (session.state === 'anonymous') return <Navigate to={authDestination('/login', allowedDestination(pathname))} replace />
+  if (session.state === 'anonymous') return <Navigate to={authDestination('/login', allowedDestination(pathname + search))} replace />
   return <ProductShell />
 }
 

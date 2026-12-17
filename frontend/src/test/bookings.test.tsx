@@ -152,6 +152,78 @@ describe('appointments in both directions', () => {
     ])
   })
 
+  it('submits the reviewed cancellation revision after a history refresh loads a reschedule', async () => {
+    const next = historyPath + '?cursor=fixture'
+    const pending = Promise.withResolvers<Response>()
+    let updated = false
+    const fetch = start('/app/appointments/' + bookingId, 'en', (url) => {
+      if (url === detailPath) return reply(updated ? {
+        ...detail, revision: '3', starts_at: detail.ends_at, tenant_label: 'Refreshed booking',
+      } : detail)
+      if (url === historyPath) return reply({ results: [], next: updated ? null : next, previous: null })
+      if (url === next) return pending.promise
+      if (url === detailPath + 'cancel/') return reply({ error: { code: 'stale_revision' } }, 412)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }, { timeout: 3000 }))
+    fireEvent.click(screen.getByRole('button', { name: /cancel appointment/i }))
+    updated = true
+    await act(async () => pending.resolve(reply({ results: [{ revision: '3' }], next: null, previous: null })))
+    expect(await screen.findByText('Refreshed booking')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm action' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/changed/i)
+    expect(fetch).toHaveBeenCalledWith(detailPath + 'cancel/', expect.objectContaining({
+      method: 'POST', headers: expect.objectContaining({ 'If-Match': '"2"' }),
+    }))
+  })
+
+  it('reloads localized service details, preserves unsaved input, and ignores a late locale response', async () => {
+    let delayEnglish = false
+    const pending = Promise.withResolvers<Response>()
+    const fetch = start('/app/appointments/' + bookingId, 'en', (url, options) => {
+      if (url !== detailPath) return
+      if (new Headers(options?.headers).get('Accept-Language') === 'fa') {
+        return reply({ ...detail, items: [{ ...detail.items[0], name: 'خدمت نمونه', description: 'شرح فارسی خدمت' }] })
+      }
+      return delayEnglish ? pending.promise : reply(detail)
+    })
+    await screen.findByText('Accepted Service Fixture', {}, { timeout: 3000 })
+    const reason = screen.getByRole('textbox', { name: /reason/i })
+    const date = document.querySelector('input[type="datetime-local"]')!
+    fireEvent.change(reason, { target: { value: 'Unsaved request' } })
+    fireEvent.change(date, { target: { value: '2031-12-05T12:30' } })
+    await act(() => applyLanguage('fa'))
+    expect(await screen.findByText('خدمت نمونه')).toBeVisible()
+    expect(screen.getByText('شرح فارسی خدمت')).toBeVisible()
+    expect(screen.queryByText('Private participant text')).not.toBeInTheDocument()
+
+    delayEnglish = true
+    await act(() => applyLanguage('en'))
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === detailPath)).toHaveLength(3))
+    await act(() => applyLanguage('fa'))
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === detailPath)).toHaveLength(4))
+    await act(async () => pending.resolve(reply(detail)))
+    expect(screen.queryByText('Accepted Service Fixture')).not.toBeInTheDocument()
+    expect(screen.getByText('خدمت نمونه')).toBeVisible()
+    expect(screen.getByRole('textbox')).toBe(reason)
+    expect(reason).toHaveValue('Unsaved request')
+    expect(date).toHaveValue('2031-12-05T12:30')
+  })
+
+  it('retries the failed appointment cursor instead of restarting the list', async () => {
+    const first = bookings + 'me/customer/?view=upcoming'
+    const next = first + '&cursor=fixture'
+    let reads = 0
+    const fetch = start('/app/appointments', 'en', (url) => {
+      if (url === first) return reply({ results: [detail], next, previous: null })
+      if (url === next) return ++reads === 1 ? reply({ error: { code: 'security_unavailable' } }, 503)
+        : reply({ results: [{ ...detail, tenant_label: 'Page two' }], next: null, previous: first })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }, { timeout: 3000 }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh appointments' }))
+    expect(await screen.findByText('Page two')).toBeVisible()
+    expect(fetch.mock.calls.filter(([url]) => url === first || url === next).map(([url]) => url)).toEqual([first, next, next])
+  })
+
   it('discards an old private list response after switching views', async () => {
     let finish!: (response: Response) => void
     const delayed = new Promise<Response>((resolve) => { finish = resolve })

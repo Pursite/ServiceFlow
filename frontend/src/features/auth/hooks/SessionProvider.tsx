@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AuthApiError, AuthClient } from '../api/client'
-import { AnonymousSessionConflict, errorMessage } from '../api/errors'
+import { AnonymousSessionConflict } from '../api/errors'
 import type { AuthSession } from '../api/types'
 import { SessionContext } from './session-context'
 import type { SessionEffect } from './session-context'
@@ -9,7 +9,7 @@ import type { SessionEffect } from './session-context'
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [client] = useState(() => new AuthClient())
   const [session, setSession] = useState<AuthSession>()
-  const [sessionError, setSessionError] = useState<string>()
+  const [sessionError, setSessionError] = useState<{ cause: unknown }>()
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
 
@@ -22,7 +22,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSession(await client.session())
     } catch (error) {
       setSession(undefined)
-      setSessionError(errorMessage(error))
+      setSessionError({ cause: error })
     } finally {
       locked.current = false
       setBusy(false)
@@ -66,7 +66,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           if (effect !== 'fresh-anonymous') {
             setSession(undefined)
-            setSessionError(errorMessage(error))
+            setSessionError({ cause: error })
           }
           throw error
         }

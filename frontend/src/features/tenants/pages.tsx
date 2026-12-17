@@ -90,7 +90,8 @@ function Shell({ title, children, actions }: { title: string; children: ReactNod
 function usePage<T extends { id: string }>(path: string) {
   const { get } = useTenantClient()
   const [page, setPage] = useState<Page<T>>()
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState<{ cause: unknown; next: string; append: boolean }>()
+  const [feedbackMessage, setFeedbackMessage] = useState('')
   const request = useRef({ generation: 0, cursor: '' })
   const load = useCallback(async (next = path, append = false) => {
     const current = request.current
@@ -100,7 +101,8 @@ function usePage<T extends { id: string }>(path: string) {
     try {
       const result = await get<Page<T>>(next)
       if (generation !== current.generation) return
-      setError('')
+      setFailure(undefined)
+      setFeedbackMessage('')
       setPage((previous) => {
         if (!append || !previous) return result
         const existing = new Set(previous.results.map((item) => item.id))
@@ -108,8 +110,10 @@ function usePage<T extends { id: string }>(path: string) {
       })
     } catch (failure) {
       if (generation === current.generation) {
-        if (failure instanceof AuthApiError && [401, 403, 404].includes(failure.status)) setPage(undefined)
-        setError(tenantError(failure))
+        const accessLost = failure instanceof AuthApiError && [401, 403, 404].includes(failure.status)
+        if (accessLost) setPage(undefined)
+        setFeedbackMessage('')
+        setFailure({ cause: failure, next: accessLost ? path : next, append: !accessLost && append })
       }
     } finally {
       if (generation === current.generation) current.cursor = ''
@@ -119,33 +123,37 @@ function usePage<T extends { id: string }>(path: string) {
     const current = request.current
     return () => { current.generation++; current.cursor = '' }
   }, [path])
-  return { page, error, load, setError }
+  return {
+    page, error: feedbackMessage || (failure ? tenantError(failure.cause) : ''),
+    load, setError: setFeedbackMessage,
+    retry: () => failure ? load(failure.next, failure.append) : load(),
+  }
 }
 
 export function BusinessList() {
   useTranslation()
   const { mutate, busy } = useTenantClient()
-  const { page, error: loadError, load } = usePage<Summary>(prefix + 'me/workspaces/')
-  const [createError, setCreateError] = useState('')
+  const { page, error: loadError, load, retry } = usePage<Summary>(prefix + 'me/workspaces/')
+  const [createError, setCreateError] = useState<{ cause: unknown }>()
   const navigate = useNavigate()
   const draftKey = useRef<string>(undefined)
   useEffect(() => { void load() }, [load])
 
   async function create() {
-    setCreateError('')
+    setCreateError(undefined)
     draftKey.current ??= crypto.randomUUID()
     try {
       const created = await mutate((client) => client.tenantRequest<Workspace>(prefix + 'drafts/', { method: 'POST', body: {}, idempotencyKey: draftKey.current }))
       draftKey.current = undefined
       navigate('/app/businesses/' + created.id)
-    } catch (failure) { setCreateError(tenantError(failure)) }
+    } catch (failure) { setCreateError({ cause: failure }) }
   }
 
   return <Shell title={tr('tenants:your_businesses')} actions={
     <button className="sf-button" disabled={busy} onClick={() => void create()}><Plus size={18} aria-hidden="true" />{tr('tenants:register_a_business')}</button>
   }>
-    {loadError && <p role="alert">{feedback(apiFeedback(loadError))} <button type="button" onClick={() => void load()}>{tr('common:try_again')}</button></p>}
-    {createError && <p role="alert">{feedback(apiFeedback(createError))} <button type="button" disabled={busy} onClick={() => void create()}>{tr('tenants:retry_draft_creation')}</button></p>}
+    {loadError && <p role="alert">{feedback(apiFeedback(loadError))} <button type="button" onClick={() => void retry()}>{tr('common:try_again')}</button></p>}
+    {createError && <p role="alert">{feedback(apiFeedback(tenantError(createError.cause)))} <button type="button" disabled={busy} onClick={() => void create()}>{tr('tenants:retry_draft_creation')}</button></p>}
     {!page && !loadError && <p role="status">{tr('common:one_moment')}</p>}
     {page?.results.length === 0 && <div className="sf-empty"><Building2 size={26} aria-hidden="true" /><p>{tr('workspace:business_empty')}</p></div>}
     {page && <ul className="tenant-list workspace-business-list">{page.results.map((business) => <li key={business.id}>
