@@ -147,7 +147,7 @@ function DirectoryPage({ resource }: { resource: string }) {
     <ReadState loading={!result.data} error={result.error} />
     {result.data?.results.length === 0 && <p>{t('empty')}</p>}
     {!!result.data?.results.length && <div className="backoffice-table" role="region" aria-label={t(resource)} tabIndex={0}><table>
-      <thead><tr>{listFields[resource].map(key => <th scope="col" key={key}>{fieldLabel(key)}</th>)}</tr></thead>
+      <thead><tr>{listFields[resource].map(key => <th scope="col" key={key}><bdi>{fieldLabel(key)}</bdi></th>)}</tr></thead>
       <tbody>{result.data.results.map(row => <tr key={String(row.id)}>{listFields[resource].map(key => <td key={key}>
         {key === 'id' ? <Link to={String(row.id)}><bdi>{String(row.id)}</bdi></Link> : <bdi>{scalar(key, row[key])}</bdi>}
       </td>)}</tr>)}</tbody>
@@ -320,19 +320,25 @@ function TenantActions({ root, row, refresh, denied }: CommandProps) {
   </>
 }
 
+type AvailabilityChange = { acceptingTickets: boolean; revision: number }
+
+function availabilityLabel(acceptingTickets: boolean) {
+  return t(acceptingTickets ? 'resume_assignment' : 'pause_assignment')
+}
+
 function SupportActions({ root, row, refresh, denied }: CommandProps) {
   const [busy, setBusy] = useState(false)
-  const [confirmAvailability, setConfirmAvailability] = useState(false)
+  const [pendingAvailability, setPendingAvailability] = useState<AvailabilityChange>()
   const [error, setError] = useState('')
   const running = useRef<AbortController>(undefined)
   useEffect(() => () => running.current?.abort(), [])
-  async function change() {
+  async function change({ acceptingTickets, revision }: AvailabilityChange) {
     if (running.current) return
     const controller = new AbortController()
     running.current = controller
     setBusy(true); setError('')
     try {
-      await api.tenantRequest(root + 'availability/', { method: 'POST', body: { accepting_tickets: row.accepting_tickets === false }, revision: Number(row.preference_revision), signal: controller.signal })
+      await api.tenantRequest(root + 'availability/', { method: 'POST', body: { accepting_tickets: acceptingTickets }, revision, signal: controller.signal })
       if (!controller.signal.aborted) refresh()
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -347,15 +353,18 @@ function SupportActions({ root, row, refresh, denied }: CommandProps) {
   const choices = row.status === 'ACTIVE' ? ['DISABLED', 'REVOKED']
     : row.status === 'DISABLED' ? ['ACTIVE', 'REVOKED']
     : row.eligible ? ['ACTIVE'] : []
+  const acceptingTickets = row.accepting_tickets === false
   return <>
     <CommandForm key={'grant-' + row.revision} root={root} operation="grant" label="grant_management" revision={Number(row.revision)}
       choices={options(choices)} refresh={refresh} denied={denied} />
-    {row.status === 'ACTIVE' && <button disabled={busy} onClick={() => setConfirmAvailability(true)}>
-      {t(row.accepting_tickets === false ? 'resume_assignment' : 'pause_assignment')}
+    {row.status === 'ACTIVE' && <button disabled={busy} onClick={() => setPendingAvailability({
+      acceptingTickets, revision: Number(row.preference_revision),
+    })}>
+      {availabilityLabel(acceptingTickets)}
     </button>}
-    {confirmAvailability && <ConfirmDialog title={t(row.accepting_tickets === false ? 'resume_assignment' : 'pause_assignment')}
-      message={t('confirm_availability')} dismiss={() => setConfirmAvailability(false)}
-      confirm={() => { setConfirmAvailability(false); void change() }} />}
+    {pendingAvailability && <ConfirmDialog title={availabilityLabel(pendingAvailability.acceptingTickets)}
+      message={t('confirm_availability')} dismiss={() => setPendingAvailability(undefined)}
+      confirm={() => { setPendingAvailability(undefined); void change(pendingAvailability) }} />}
     {error && <p role="alert">{error}</p>}
   </>
 }

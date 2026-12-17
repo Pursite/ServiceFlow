@@ -13,7 +13,7 @@ import { bookingClient, bookingPath } from '../../bookings/client'
 import type { Appointment, Page } from '../../bookings/client'
 import { useSession } from '../hooks/session-context'
 
-function Dashboard() {
+function Dashboard({ profileComplete }: { profileComplete: boolean }) {
   const { refreshSession } = useSession()
   const [bookings, setBookings] = useState<Page<Appointment>>()
   const [balance, setBalance] = useState<string>()
@@ -45,6 +45,10 @@ function Dashboard() {
       </div>
       <img src="/static/serviceflow/landing/v2/hero-720.webp" alt="" width="720" height="480" />
     </section>
+    {!profileComplete && <section className="sf-surface" aria-labelledby="profile-completion">
+      <h2 id="profile-completion">{tr('auth:complete_your_profile')}</h2>
+      <p>{tr('workspace:profile_message')}</p>
+    </section>}
     <div className="sf-dashboard-grid">
       <section className="sf-surface" aria-labelledby="upcoming-title">
         <header className="sf-section-header">
@@ -81,17 +85,16 @@ function Dashboard() {
 export function AppPage({ profileComplete }: { profileComplete: boolean }) {
   useTranslation()
   const [query] = useSearchParams()
-  const settings = query.get('section') === 'settings' || !profileComplete
+  const settings = query.get('section') === 'settings'
 
   return <main className="tenant-shell sf-dashboard">
     {settings ? <>
-      <PageIntro title={tr(profileComplete ? 'workspace:settings' : 'auth:complete_your_profile')}
-        description={!profileComplete && tr('workspace:profile_message')}
-        actions={profileComplete && <Link to="/app">{tr('workspace:back_to_overview')}</Link>} />
+      <PageIntro title={tr('workspace:settings')}
+        actions={<Link to="/app">{tr('workspace:back_to_overview')}</Link>} />
       <div className="sf-settings">
         <AccountSecurity />
         <PersonalLocation />
       </div>
-    </> : <Dashboard />}
+    </> : <Dashboard profileComplete={profileComplete} />}
   </main>
 }

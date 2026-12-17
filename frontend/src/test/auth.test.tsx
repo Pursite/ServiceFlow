@@ -533,6 +533,7 @@ describe('account security', () => {
     api.reply('me/email/ownership/verify', json(200, { ...changed, has_verified_email: true }))
     const user = userEvent.setup()
     open('/app')
+    await user.click(await screen.findByRole('link', { name: 'Settings' }))
     await user.click(await screen.findByRole('button', { name: 'Account Security' }))
     await user.click(await screen.findByRole('button', { name: 'Edit Email' }))
     await user.clear(screen.getByRole('textbox', { name: 'New email' }))
@@ -566,6 +567,7 @@ it('changes the authenticated password with the three password fields only', asy
   api.reply('me/password/change', json(204, undefined))
   const user = userEvent.setup()
   open('/app')
+  await user.click(await screen.findByRole('link', { name: 'Settings' }))
   await user.click(await screen.findByRole('button', { name: 'Account Security' }))
   await user.click(await screen.findByRole('button', { name: 'Change Password' }))
   const newPassword = 'another sufficiently strong phrase'

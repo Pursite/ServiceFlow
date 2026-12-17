@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router'
 import { Building2, CalendarDays, ChartNoAxesCombined, CreditCard, Headset, House, Menu, ShieldCheck, Ticket, Users, Wallet, X } from 'lucide-react'
@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../../i18n/LanguageSwitcher'
 import { formatDateTime } from '../../i18n/format'
 import { useSession } from '../auth/hooks/session-context'
+import { useMobileNavigation } from '../../app/useMobileNavigation'
 import { authDestination } from '../../app/return-path'
 import { api, endpoint, message, routeRole, t, workspace } from './api'
 import type { Role, Session } from './api'
@@ -100,8 +101,7 @@ function SecureLayout({ role }: { role: Role }) {
   const { session: publicSession } = useSession()
   const [leaving, setLeaving] = useState(false)
   const [logoutError, setLogoutError] = useState('')
-  const [menu, setMenu] = useState(false)
-  const toggle = useRef<HTMLButtonElement>(null)
+  const { open, toggle, content, closeMenu, followLink, toggleMenu } = useMobileNavigation<HTMLElement>()
   const root = workspace(role)
   const denied = useCallback(() => {
     api.clearCsrf()
@@ -138,7 +138,7 @@ function SecureLayout({ role }: { role: Role }) {
   </EntryLayout>
   if (session.role !== role) return <Navigate to={root + '/sign-in/'} replace />
   return <div className="backoffice-shell" onKeyDown={event => {
-    if (event.key === 'Escape' && menu) { setMenu(false); toggle.current?.focus() }
+    if (event.key === 'Escape' && open) closeMenu()
   }}>
     <a className="sf-skip" href="#backoffice-content">{tr('workspace:skip_content')}</a>
     <header>
@@ -147,27 +147,27 @@ function SecureLayout({ role }: { role: Role }) {
         <LanguageSwitcher />
         <span className="backoffice-expiry">{t('expires')} <bdi>{formatDateTime(session.expires_at)}</bdi></span>
         <button className="sf-button" data-variant="outline" type="button" onClick={() => void logout()}>{t('sign_out')}</button>
-        <button ref={toggle} type="button" className="sf-icon-button sf-mobile-menu" aria-expanded={menu}
-          aria-controls="backoffice-navigation" aria-label={tr(menu ? 'workspace:close_menu' : 'workspace:open_menu')}
-          onClick={() => setMenu(!menu)}>{menu ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}</button>
+        <button ref={toggle} type="button" className="sf-icon-button sf-mobile-menu" aria-expanded={open}
+          aria-controls="backoffice-navigation" aria-label={tr(open ? 'workspace:close_menu' : 'workspace:open_menu')}
+          onClick={toggleMenu}>{open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}</button>
       </div>
     </header>
-    <aside id="backoffice-navigation" data-mobile-open={menu}>
+    <aside id="backoffice-navigation" data-mobile-open={open}>
       <nav aria-label={t('navigation')}>
         <div className="backoffice-role">{t(role === 'SITE_OWNER' ? 'owner_workspace' : 'support_workspace')}</div>
-        <NavLink end to={root} onClick={() => setMenu(false)}><House size={18} aria-hidden="true" />{t('dashboard')}</NavLink>
+        <NavLink end to={root} onClick={followLink}><House size={18} aria-hidden="true" />{t('dashboard')}</NavLink>
         {(role === 'SITE_OWNER' && session.capabilities.includes('management') ? ownerLinks : supportLinks)
           .map(screen => { const Icon = icons[screen]; return <NavLink key={screen} to={root + '/' + screen}
-            onClick={() => setMenu(false)}><Icon size={18} aria-hidden="true" />{t(screen)}</NavLink> })}
+            onClick={followLink}><Icon size={18} aria-hidden="true" />{t(screen)}</NavLink> })}
       </nav>
     </aside>
-    <main id="backoffice-content" tabIndex={-1}><Outlet context={{ role, denied }} /></main>
+    <main ref={content} id="backoffice-content" tabIndex={-1}><Outlet context={{ role, denied }} /></main>
   </div>
 }
 
 function LoginRoute() {
   const { mode } = useParams()
-  if (mode !== 'owner' && mode !== 'support') return <ErrorScreen />
+  if (mode !== 'owner' && mode !== 'support') return <ErrorScreen withLanguage />
   return <SignIn key={mode} role={routeRole(mode)} />
 }
 
@@ -175,7 +175,7 @@ function Guard() {
   const { mode } = useParams()
   return mode === 'owner' || mode === 'support'
     ? <SecureLayout key={mode} role={routeRole(mode)} />
-    : <ErrorScreen />
+    : <ErrorScreen withLanguage />
 }
 
 export default function Backoffice() {
@@ -196,6 +196,6 @@ export default function Backoffice() {
       <Route path=":resource" element={<Directory />} />
       <Route path=":resource/:id" element={<DirectoryDetail />} />
     </Route>
-    <Route path="*" element={<ErrorScreen />} />
+    <Route path="*" element={<ErrorScreen withLanguage />} />
   </Routes>
 }

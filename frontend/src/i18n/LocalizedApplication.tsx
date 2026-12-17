@@ -3,13 +3,14 @@ import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { tr } from './index'
-import { LanguageSwitcher } from './LanguageSwitcher'
+import { FloatingLanguageSwitcher } from './LanguageSwitcher'
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
-export function ErrorScreen({ crashed = false }: { crashed?: boolean }) {
+export function ErrorScreen({ crashed = false, withLanguage = false }: { crashed?: boolean; withLanguage?: boolean }) {
   useTranslation()
   return <main className="tenant-shell">
+    {withLanguage && <FloatingLanguageSwitcher />}
     <h1>{tr(crashed ? 'common:render_failed' : 'common:page_not_found')}</h1>
     {!crashed && <p>{tr('common:page_not_found_help')}</p>}
     {crashed
@@ -18,7 +19,7 @@ export function ErrorScreen({ crashed = false }: { crashed?: boolean }) {
   </main>
 }
 
-class RenderBoundary extends Component<{ children: ReactNode }, { crashed: boolean }> {
+class RenderBoundary extends Component<{ children: ReactNode; withLanguage: boolean }, { crashed: boolean }> {
   state = { crashed: false }
 
   static getDerivedStateFromError() {
@@ -26,7 +27,7 @@ class RenderBoundary extends Component<{ children: ReactNode }, { crashed: boole
   }
 
   render() {
-    return this.state.crashed ? <ErrorScreen crashed /> : this.props.children
+    return this.state.crashed ? <ErrorScreen crashed withLanguage={this.props.withLanguage} /> : this.props.children
   }
 }
 
@@ -66,8 +67,8 @@ export function LocalizedApplication({ children, workspaceLanguage = false }: { 
   }
 
   return <div onInvalidCapture={onInvalid} onInputCapture={onInput} onChangeCapture={onInput}>
-    {!workspaceLanguage && <div className="site-language"><LanguageSwitcher /></div>}
+    {!workspaceLanguage && <FloatingLanguageSwitcher />}
     <OfflineNotice />
-    <RenderBoundary>{children}</RenderBoundary>
+    <RenderBoundary withLanguage={workspaceLanguage}>{children}</RenderBoundary>
   </div>
 }

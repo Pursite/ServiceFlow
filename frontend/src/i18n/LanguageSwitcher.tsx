@@ -10,6 +10,10 @@ const options = [
   { locale: 'en', direction: 'ltr', label: 'English' },
 ] as const
 
+export function FloatingLanguageSwitcher() {
+  return <div className="site-language"><LanguageSwitcher /></div>
+}
+
 export function LanguageSwitcher() {
   useTranslation()
   const selector = useRef<HTMLDetailsElement>(null)

@@ -48,6 +48,36 @@ function open(path: string, responses: Record<string, unknown>, action: (path: s
 afterEach(() => vi.unstubAllGlobals())
 
 describe('tenant workspace', () => {
+  it('retries list reads and draft creation independently, reusing the draft key', async () => {
+    const list = root + 'me/workspaces/'
+    const drafts = root + 'drafts/'
+    let reads = 0
+    let creates = 0
+    const fetch = open('/app/businesses', endpoints(), path => {
+      if (path === list) return ++reads === 1 ? reply({ error: { code: 'security_unavailable' } }, 503)
+        : reply({ results: [], next: null })
+      if (path === drafts) return ++creates === 1 ? reply({ error: { code: 'security_unavailable' } }, 503)
+        : reply(tenant, 201)
+    })
+
+    const retryList = await screen.findByRole('button', { name: 'Try Again' })
+    fireEvent.click(screen.getByRole('button', { name: 'Register a business' }))
+    const retryDraft = await screen.findByRole('button', { name: 'Retry draft creation' })
+    const originalKey = new Headers(fetch.mock.calls.find(([path]) => path === drafts)?.[1]?.headers).get('Idempotency-Key')
+    expect(originalKey).toBeTruthy()
+    fireEvent.click(retryList)
+    expect(await screen.findByText('You are not in any business workspaces yet.')).toBeVisible()
+    expect(retryDraft).toBeVisible()
+    expect(creates).toBe(1)
+
+    fireEvent.click(retryDraft)
+    expect(await screen.findByRole('heading', { name: 'Example salon' })).toBeVisible()
+    expect(reads).toBe(2)
+    expect(creates).toBe(2)
+    const [, retry] = fetch.mock.calls.filter(([path]) => path === drafts)
+    expect(new Headers(retry[1]?.headers).get('Idempotency-Key')).toBe(originalKey)
+  })
+
   it('completes a Team registration without an invitation or an image', async () => {
     const fetch = open('/app/businesses/biz', endpoints(), (path) =>
       path.endsWith('/registration/complete/') ? reply(tenant) : undefined)

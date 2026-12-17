@@ -125,25 +125,28 @@ function usePage<T extends { id: string }>(path: string) {
 export function BusinessList() {
   useTranslation()
   const { mutate, busy } = useTenantClient()
-  const { page, error, load, setError } = usePage<Summary>(prefix + 'me/workspaces/')
+  const { page, error: loadError, load } = usePage<Summary>(prefix + 'me/workspaces/')
+  const [createError, setCreateError] = useState('')
   const navigate = useNavigate()
   const draftKey = useRef<string>(undefined)
   useEffect(() => { void load() }, [load])
 
   async function create() {
+    setCreateError('')
     draftKey.current ??= crypto.randomUUID()
     try {
       const created = await mutate((client) => client.tenantRequest<Workspace>(prefix + 'drafts/', { method: 'POST', body: {}, idempotencyKey: draftKey.current }))
       draftKey.current = undefined
       navigate('/app/businesses/' + created.id)
-    } catch (failure) { setError(tenantError(failure)) }
+    } catch (failure) { setCreateError(tenantError(failure)) }
   }
 
   return <Shell title={tr('tenants:your_businesses')} actions={
     <button className="sf-button" disabled={busy} onClick={() => void create()}><Plus size={18} aria-hidden="true" />{tr('tenants:register_a_business')}</button>
   }>
-    {error && <p role="alert">{feedback(apiFeedback(error))} <button type="button" onClick={() => void load()}>{tr('common:try_again')}</button></p>}
-    {!page && !error && <p role="status">{tr('common:one_moment')}</p>}
+    {loadError && <p role="alert">{feedback(apiFeedback(loadError))} <button type="button" onClick={() => void load()}>{tr('common:try_again')}</button></p>}
+    {createError && <p role="alert">{feedback(apiFeedback(createError))} <button type="button" disabled={busy} onClick={() => void create()}>{tr('tenants:retry_draft_creation')}</button></p>}
+    {!page && !loadError && <p role="status">{tr('common:one_moment')}</p>}
     {page?.results.length === 0 && <div className="sf-empty"><Building2 size={26} aria-hidden="true" /><p>{tr('workspace:business_empty')}</p></div>}
     {page && <ul className="tenant-list workspace-business-list">{page.results.map((business) => <li key={business.id}>
       <Building2 size={22} aria-hidden="true" />

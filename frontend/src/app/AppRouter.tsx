@@ -1,4 +1,5 @@
 import { ErrorScreen, LocalizedApplication } from '../i18n/LocalizedApplication'
+import { FloatingLanguageSwitcher } from '../i18n/LanguageSwitcher'
 import { tr } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { lazy, Suspense, useEffect } from 'react'
@@ -26,11 +27,12 @@ const CustomerDirectory = lazy(() => import('../features/tenants/services').then
 const PublicServiceMenu = lazy(() => import('../features/tenants/services').then(module => ({ default: module.PublicServiceMenu })))
 const Backoffice = lazy(() => import('../features/backoffice/Backoffice'))
 
-function SessionStatus() {
+function SessionStatus({ withLanguage = false }: { withLanguage?: boolean }) {
   useTranslation()
   const { sessionError, busy, refreshSession } = useSession()
   return (
     <div className="card-content app-content">
+      {withLanguage && <FloatingLanguageSwitcher />}
       <FormHeader title={sessionError ? tr('common:could_not_check_your_session') : tr('common:checking_your_session')} />
       {sessionError ? (
         <>
@@ -57,7 +59,7 @@ function AnonymousRoutes() {
 function ProtectedRoute() {
   const { session } = useSession()
   const { pathname } = useLocation()
-  if (!session) return <SessionStatus />
+  if (!session) return <SessionStatus withLanguage />
   if (session.state === 'anonymous') return <Navigate to={authDestination('/login', allowedDestination(pathname))} replace />
   return <ProductShell />
 }
@@ -132,7 +134,7 @@ export function AppRouter() {
             </Route>
           </Route>
           <Route path="/backoffice/*" element={<Backoffice />} />
-          <Route path="*" element={<ErrorScreen />} />
+          <Route path="*" element={<ErrorScreen withLanguage={workspace} />} />
         </Routes>
       </Suspense>
     </SessionProvider></LocalizedApplication>

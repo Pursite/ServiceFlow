@@ -359,5 +359,9 @@
   "case_scope_link": "محدودهٔ درخواست",
   "owner_workspace": "فضای کار مالک سامانه",
   "support_workspace": "فضای کار پشتیبانی",
-  "record_field": "فیلد رکورد"
+  "minutes": "بازه بر حسب دقیقه",
+  "timespan": "بازه زمانی",
+  "has_more": "رکوردهای بیشتری موجود است",
+  "results": "نتایج",
+  "preference_revision": "نسخه تنظیمات پذیرش ارجاع"
 }

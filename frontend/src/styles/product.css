@@ -180,6 +180,7 @@
 .sf-dashboard-hero p { color: var(--sf-muted); max-inline-size: 36ch; margin-block: .9rem 1.25rem; }
 .sf-dashboard-hero img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .sf-dashboard-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1.6fr) minmax(15rem, 1fr); align-items: start; }
+.sf-dashboard > .sf-surface { margin-block-end: 1rem; }
 .sf-dashboard-side { display: grid; gap: 1rem; }
 .sf-dashboard h2 { display: flex; align-items: center; gap: .55rem; }
 .sf-dashboard h2 svg { flex: none; color: var(--sf-accent); }

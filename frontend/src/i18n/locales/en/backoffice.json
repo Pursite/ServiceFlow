@@ -359,5 +359,9 @@
   "case_scope_link": "Case scope",
   "owner_workspace": "Site owner workspace",
   "support_workspace": "Support workspace",
-  "record_field": "Record field"
+  "minutes": "Minute range",
+  "timespan": "Time range",
+  "has_more": "More records available",
+  "results": "Results",
+  "preference_revision": "Assignment preference revision"
 }

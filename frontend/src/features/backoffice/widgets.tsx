@@ -1,4 +1,4 @@
-import { i18n, language, tr } from '../../i18n'
+import { i18n, tr } from '../../i18n'
 import { formatCount, formatDateTime } from '../../i18n/format'
 import { t } from './api'
 import type { Row } from './api'
@@ -14,7 +14,7 @@ export function fieldLabel(key: string) {
     const candidate = namespace + ':' + key
     if (i18n.exists(candidate)) return tr(candidate)
   }
-  return language() === 'fa' ? t('record_field') : key.replaceAll('__', ' / ').replaceAll('_', ' ')
+  return key.replaceAll('__', ' / ').replaceAll('_', ' ')
 }
 
 export function scalar(key: string, value: unknown) {
@@ -35,7 +35,7 @@ const envelope = new Set(['evaluated_at', 'next', 'previous', 'acknowledgment', 
 export function RowFields({ row }: { row: Row }) {
   return <dl className="backoffice-values">
     {Object.entries(row).filter(([key]) => !envelope.has(key)).map(([key, value]) => <div key={key}>
-      <dt>{fieldLabel(key)}</dt>
+      <dt><bdi>{fieldLabel(key)}</bdi></dt>
       <dd>{value && typeof value === 'object'
         ? Array.isArray(value) ? <RecordList rows={value} /> : <RowFields row={value as Row} />
         : <bdi>{scalar(key, value)}</bdi>}</dd>

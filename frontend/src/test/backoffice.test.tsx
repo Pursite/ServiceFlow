@@ -1,9 +1,11 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { AppRouter } from '../app/AppRouter'
 import { applyLanguage } from '../i18n'
 import { useRefresh } from '../features/backoffice/useRefresh'
+import { Records } from '../features/backoffice/widgets'
 import { AuthApiError } from '../features/auth/api/client'
 import { anonymous, apiError, authenticated, json } from './mockAuth'
 
@@ -17,6 +19,83 @@ function renderAt(path: string) {
 }
 
 describe('Backoffice', () => {
+  it('confirms the original assignment change and rejects its stale revision after a refresh', async () => {
+    const member = owner + 'support-members/2/'
+    let updated = false
+    const fetchWorkspace = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/account/auth/session/') return json(200, anonymous)
+      if (path === '/api/v1/account/auth/csrf/') return json(200, { csrf_token: 'masked' })
+      if (path === owner + 'session/') return json(200, { role: 'SITE_OWNER', expires_at, capabilities: ['management'] })
+      if (path === member) return json(200, {
+        status: 'ACTIVE', revision: 1, accepting_tickets: !updated, preference_revision: updated ? 4 : 3,
+      })
+      if (path === member + 'availability/') {
+        const revision = new Headers(init?.headers).get('If-Match')
+        return revision === '"4"' ? json(200, {}) : apiError(412, 'stale_revision')
+      }
+      throw new Error('Unexpected request: ' + path)
+    })
+    vi.stubGlobal('fetch', fetchWorkspace)
+    renderAt('/backoffice/owner/support-members/2')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause new assignments' }))
+    const dialog = screen.getByRole('dialog', { name: 'Pause new assignments' })
+    updated = true
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByRole('button', { name: 'Resume new assignments' })).toBeInTheDocument()
+    expect(dialog).toHaveAccessibleName('Pause new assignments')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm action' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This workspace has changed. Refresh and try again.')
+    expect(fetchWorkspace).toHaveBeenCalledWith(member + 'availability/', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ accepting_tickets: false }),
+      headers: expect.objectContaining({ 'If-Match': '"3"' }),
+    }))
+  })
+
+  it('moves focus out of the closed mobile menu on navigation and current-page selection', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/api/v1/account/auth/session/') return json(200, anonymous)
+      if (path === owner + 'session/') return json(200, { role: 'SITE_OWNER', expires_at, capabilities: ['management'] })
+      if (path === owner + 'dashboard/') return json(200, {
+        accounts: {}, tenants: {}, bookings: {}, tickets: {}, support: {}, payments: {}, compensation: {},
+      })
+      if (path === owner + 'customers/') return json(200, { results: [], next: null })
+      throw new Error('Unexpected request: ' + path)
+    }))
+    const user = userEvent.setup()
+    renderAt('/backoffice/owner/')
+    const menu = await screen.findByRole('button', { name: 'Open navigation' })
+    const navigation = screen.getByRole('navigation')
+
+    await user.click(menu)
+    within(navigation).getByRole('link', { name: 'Dashboard' }).focus()
+    await user.keyboard('{Enter}')
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(menu).toHaveFocus()
+
+    await user.click(menu)
+    within(navigation).getByRole('link', { name: 'Customers' }).focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('heading', { name: 'Customers' })).toBeVisible()
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('main')).toHaveFocus()
+  })
+
+  it('labels scheduling projections in Persian and distinguishes new record fields', async () => {
+    await applyLanguage('fa')
+    render(<Records data={{
+      weekly: { results: [{ weekday: 1, minutes: { start: 540, end: 600 } }], has_more: true },
+      blocks: { results: [{ timespan: { start: '2026-12-05T05:30:00Z', end: '2026-12-05T06:30:00Z' } }] },
+      example__opening_window: 'Morning', example__closing_window: 'Afternoon',
+    }} />)
+    for (const label of ['بازه بر حسب دقیقه', 'بازه زمانی', 'رکوردهای بیشتری موجود است', 'نتایج']) {
+      expect(screen.getAllByText(label, { selector: 'dt bdi' })[0]).toBeVisible()
+    }
+    expect(screen.getByText('example / opening window', { selector: 'dt bdi' })).toBeVisible()
+    expect(screen.getByText('example / closing window', { selector: 'dt bdi' })).toBeVisible()
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+  })
+
   it.each(['en', 'fa'] as const)('shows closed assigned conversations in %s without investigation or attachment controls', async locale => {
     applyLanguage(locale)
     const fa = locale === 'fa'

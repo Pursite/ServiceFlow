@@ -1,4 +1,4 @@
-import { Suspense, useRef, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, Compass, House, Inbox, LifeBuoy, LogOut, Menu, Settings, Wallet, X } from 'lucide-react'
@@ -6,6 +6,7 @@ import { tr } from '../i18n'
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher'
 import { Brand } from '../components/ui/Brand'
 import { useSession } from '../features/auth/hooks/session-context'
+import { useMobileNavigation } from './useMobileNavigation'
 import { errorMessage } from '../features/auth/api/errors'
 
 const groups = [
@@ -17,6 +18,7 @@ const groups = [
   ] },
   { title: 'workspace:workspaces', links: [
     { to: '/app/businesses', label: 'tenants:your_businesses', Icon: Building2 },
+    { to: '/app/reports/provider', label: 'reports:provider_title', Icon: ChartNoAxesCombined },
     { to: '/app/invitations', label: 'auth:invitations', Icon: Inbox },
   ] },
   { title: 'workspace:account', links: [
@@ -29,9 +31,7 @@ const groups = [
 export function ProductShell() {
   useTranslation()
   const location = useLocation()
-  const [openFor, setOpenFor] = useState('')
-  const open = openFor === location.key
-  const toggle = useRef<HTMLButtonElement>(null)
+  const { open, toggle, content, closeMenu, followLink, toggleMenu } = useMobileNavigation<HTMLDivElement>()
   const { busy, isBusy, mutate } = useSession()
   const [logoutError, setLogoutError] = useState('')
   async function signOut() {
@@ -46,11 +46,6 @@ export function ProductShell() {
   const settings = location.pathname === '/app' && new URLSearchParams(location.search).get('section') === 'settings'
   const business = /^\/app\/businesses\/[^/]+/.test(location.pathname)
   const label = business ? 'tenants:business_workspace' : 'workspace:customer'
-
-  function closeMenu() {
-    setOpenFor('')
-    toggle.current?.focus()
-  }
 
   return <div className="sf-shell" onKeyDown={event => {
     if (event.key === 'Escape' && open) closeMenu()
@@ -71,7 +66,7 @@ export function ProductShell() {
           disabled={busy} onClick={() => void signOut()}><LogOut size={18} aria-hidden="true" /></button>
         <button ref={toggle} type="button" className="sf-icon-button sf-mobile-menu" aria-controls="workspace-navigation"
           aria-expanded={open} aria-label={tr(open ? 'workspace:close_menu' : 'workspace:open_menu')}
-          onClick={() => open ? closeMenu() : setOpenFor(location.key)}>
+          onClick={toggleMenu}>
           {open ? <X aria-hidden="true" size={20} /> : <Menu aria-hidden="true" size={20} />}
         </button>
       </div>
@@ -85,7 +80,7 @@ export function ProductShell() {
             return <NavLink key={to} end={to === '/app' || accountLink} to={to}
               className={({ isActive }) => 'sf-nav-link' + ((accountLink ? settings : isActive && !(to === '/app' && settings)) ? ' is-active' : '')}
               aria-current={accountLink ? (settings ? 'page' : false) : to === '/app' && settings ? false : 'page'}
-              onClick={() => setOpenFor('')}>
+              onClick={followLink}>
               <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
               <span>{tr(label)}</span>
             </NavLink>
@@ -93,7 +88,7 @@ export function ProductShell() {
         </div>)}
       </nav>
     </aside>
-    <div className="sf-content" id="workspace-content" tabIndex={-1}>
+    <div ref={content} className="sf-content" id="workspace-content" tabIndex={-1}>
       {logoutError && <p className="sf-route-loading" role="alert">{logoutError}</p>}
       <Suspense fallback={<p role="status" className="sf-route-loading">{tr('common:one_moment')}</p>}><Outlet /></Suspense>
     </div>
