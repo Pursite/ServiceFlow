@@ -965,3 +965,24 @@ msgstr "پشتیبانی"
 
 msgid "The ticket assignment has changed. Refresh and try again."
 msgstr "ارجاع درخواست تغییر کرده است. صفحه را تازه‌سازی و دوباره تلاش کنید."
+
+msgid "How it works"
+msgstr "چگونه کار می‌کند"
+
+msgid "Find a business"
+msgstr "کسب‌وکار دلخواهتان را پیدا کنید"
+
+msgid "Explore studios and personal-service businesses by browsing the directory."
+msgstr "استودیوها و کسب‌وکارهای خدمات شخصی را در فهرست مرور کنید."
+
+msgid "Choose a provider and services"
+msgstr "متخصص و خدمات را انتخاب کنید"
+
+msgid "Compare the services, durations, and prices offered by the provider you choose."
+msgstr "خدمات، مدت‌زمان و قیمت‌های متخصص مورد نظرتان را مقایسه کنید."
+
+msgid "Book an available time"
+msgstr "زمان مناسب را رزرو کنید"
+
+msgid "Review your appointment and follow the deposit checkout when available."
+msgstr "جزئیات نوبت را بررسی کنید و در صورت فعال بودن، مراحل پرداخت بیعانه را انجام دهید."

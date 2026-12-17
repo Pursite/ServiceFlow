@@ -1,3 +1,4 @@
+import { PageIntro } from '../../components/ui/PageIntro'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -82,7 +83,7 @@ function usePaymentCommand() {
 
 function State({ value }: { value: Payment }) {
   const text = value.disposition === 'ALTERNATIVE_CREDIT' ? 'returned_to_wallet' : value.state.toLowerCase()
-  return <p role="status">{t(text)}</p>
+  return <p role="status" className="payment-status"><span className="sf-status" data-status={value.state}>{t(text)}</span></p>
 }
 
 function ContinueToGateway({ payment }: { payment: Payment }) {
@@ -134,12 +135,14 @@ export function BookingPayment({ bookingId, refresh }: { bookingId: string; refr
     if (payment) void navigate('/app/payments/' + payment.id)
   }
 
-  return <section aria-label={t('checkout')}>
+  return <section className="payment-checkout" aria-label={t('checkout')}>
     <h3>{t('checkout')}</h3>
     {(error || command.error) && <p role="alert">{command.error || error}</p>}
     {checkout && <>
-      <p>{t('deposit', { amount: money(checkout.deposit_tomans) })}</p>
-      <p>{t('remaining', { amount: money(checkout.remaining_tomans) })}</p>
+      <div className="payment-breakdown">
+        <p>{t('deposit', { amount: money(checkout.deposit_tomans) })}</p>
+        <p>{t('remaining', { amount: money(checkout.remaining_tomans) })}</p>
+      </div>
       <p>{t('deadline')} <bdi>{formatTehran(checkout.hold_expires_at)}</bdi>
         {remaining !== undefined && remaining > 0 && <> · {t('seconds_left', { seconds: formatCount(remaining) })}</>}
       </p>
@@ -217,13 +220,14 @@ function PaymentResultFor({ paymentId }: { paymentId: string }) {
       document.removeEventListener('visibilitychange', focus)
     }
   }, [path, recheck])
-  return <main className="tenant-workspace">
-    <h1>{t('payment_details')}</h1>
+  return <main className="tenant-workspace payment-result">
+    <PageIntro title={t('payment_details')} />
     {(error || command.error) && <p role="alert">{command.error || error}</p>}
     {!payment && !error && <p role="status">{t('checking')}</p>}
     {payment && <section className="tenant-panel">
       <State value={payment} />
-      <p><bdi>{money(payment.amount_tomans)}</bdi> · {t(payment.method.toLowerCase())}</p>
+      <p className="sf-amount"><bdi>{money(payment.amount_tomans)}</bdi></p>
+      <p>{t(payment.method.toLowerCase())}</p>
       <ContinueToGateway payment={payment} />
       {payment.method === 'GATEWAY' && (pending(payment.state) || (payment.state === 'FAILED' && !payment.booking_id)) && <button type="button" disabled={command.busy}
         onClick={() => void command.submit(path + 'retry/', {}, payment.revision).then(result => {

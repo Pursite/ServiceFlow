@@ -8,6 +8,7 @@ import { api, endpoint, isDenied, message, pageURL, t, workspace } from './api'
 import type { Page, Role, Row } from './api'
 import { useRefresh } from './useRefresh'
 import { Records, SecretFields } from './widgets'
+import { PageIntro } from '../../components/ui/PageIntro'
 
 export type Access = { role: Role; denied: () => void }
 
@@ -73,7 +74,7 @@ export function TicketQueue() {
     {result.error && <p role="alert">{result.error}</p>}
     {!result.data && !result.error && <p role="status">{t('loading')}</p>}
     {result.data?.results.length === 0 && <p>{t('empty')}</p>}
-    {Boolean(result.data?.results.length) && <div className="backoffice-table"><table>
+    {Boolean(result.data?.results.length) && <div className="backoffice-table" role="region" aria-label={t('tickets')} tabIndex={0}><table>
       <thead><tr>{[tt('category'), t('status'), t('opened_at'), t('assignee'), t('deadline')].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{result.data?.results.map(ticket => <tr key={ticket.id}>
         <td><Link to={workspace(role) + '/tickets/' + ticket.id}>{tt(ticket.category)}</Link>{ticket.unread && <span className="backoffice-pill">{t('unread')}</span>}</td>
@@ -239,9 +240,11 @@ function Conversation({ id }: { id: string }) {
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
   const hasOlder = older.length ? older.at(-1)?.next : result.data?.page.next
   return <section>
-    <Link to={workspace(role) + '/tickets'}>{t('tickets')}</Link>
-    <h1>{tt(ticket.category)}</h1>
-    <p><bdi>{ticket.id}</bdi> · {tt(ticket.status)} · <bdi>{formatDateTime(ticket.created_at)}</bdi></p>
+    <PageIntro title={tt(ticket.category)} actions={<Link to={workspace(role) + '/tickets'}>{t('tickets')}</Link>} />
+    <p className="ticket-meta"><bdi>{ticket.id}</bdi>
+      <span className="sf-status" data-status={ticket.status}>{tt(ticket.status)}</span>
+      <time dateTime={ticket.created_at}><bdi>{formatDateTime(ticket.created_at)}</bdi></time>
+    </p>
     <p>{t('assignee')} <bdi>{ticket.assignment ? formatCount(ticket.assignment.account_id) : t('unassigned')}</bdi></p>
     {ticket.auto_close_at && canWork && <p>{t('deadline')} <bdi>{formatDateTime(ticket.auto_close_at)}</bdi></p>}
     {ticket.closed_at && <p>{t(ticket.closure_reason === 'MANUAL' ? 'manual_closure' : 'automatic_closure')} <bdi>{formatDateTime(ticket.closed_at)}</bdi></p>}
@@ -257,7 +260,7 @@ function Conversation({ id }: { id: string }) {
       <h2>{tt('conversation')}</h2>
       {hasOlder && <button disabled={busy} onClick={() => void loadOlder()}>{tt('older_replies')}</button>}
       <ol className="backoffice-conversation">
-        {allReplies.map(reply => <li className="backoffice-message" key={reply.id}>
+        {allReplies.map(reply => <li className="backoffice-message" data-author={reply.author_role} key={reply.id}>
           <div><strong>{tt(reply.author_role)}</strong> <bdi>{formatCount(reply.author_id)}</bdi> · <bdi>{formatDateTime(reply.created_at)}</bdi></div>
           <p dir="auto">{reply.body}</p>
         </li>)}

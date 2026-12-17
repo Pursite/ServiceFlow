@@ -5,7 +5,7 @@ import type { Row } from './api'
 
 export function SecretFields() {
   return <>
-    <label>{t('password')}<input name="password" type="password" required autoComplete="current-password" maxLength={128} /></label>
+    <label>{t('password')}<input name="password" type="password" dir="ltr" required autoComplete="current-password" maxLength={128} /></label>
   </>
 }
 
@@ -35,7 +35,7 @@ const envelope = new Set(['evaluated_at', 'next', 'previous', 'acknowledgment', 
 export function RowFields({ row }: { row: Row }) {
   return <dl className="backoffice-values">
     {Object.entries(row).filter(([key]) => !envelope.has(key)).map(([key, value]) => <div key={key}>
-      <dt>{fieldLabel(key)}</dt>
+      <dt><bdi>{fieldLabel(key)}</bdi></dt>
       <dd>{value && typeof value === 'object'
         ? Array.isArray(value) ? <RecordList rows={value} /> : <RowFields row={value as Row} />
         : <bdi>{scalar(key, value)}</bdi>}</dd>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { applyLanguage, language, tr } from './index'
+import { applyLanguage, language, preloadLanguage, tr } from './index'
 import { getPreference, savePreference } from './language'
 import type { Language } from './language'
 import '../../../backend/static/serviceflow/language-selector.css'
@@ -10,16 +10,21 @@ const options = [
   { locale: 'en', direction: 'ltr', label: 'English' },
 ] as const
 
+export function FloatingLanguageSwitcher() {
+  return <div className="site-language"><LanguageSwitcher /></div>
+}
+
 export function LanguageSwitcher() {
   useTranslation()
   const selector = useRef<HTMLDetailsElement>(null)
   const trigger = useRef<HTMLElement>(null)
   const [error, setError] = useState(false)
+  const [loading, setLoading] = useState(false)
   const active = language()
   const current = options.find((option) => option.locale === active)!
 
   useEffect(() => {
-    const sync = () => applyLanguage(getPreference())
+    const sync = () => { void applyLanguage(getPreference()).catch(() => setError(true)) }
     const closeOutside = (event: MouseEvent) => {
       const element = selector.current
       if (element?.open && event.target instanceof Node && !element.contains(event.target)) element.open = false
@@ -39,12 +44,18 @@ export function LanguageSwitcher() {
     trigger.current?.focus()
   }
 
-  function choose(locale: Language) {
-    const saved = savePreference(locale)
-    setError(!saved)
-    if (saved) {
-      applyLanguage(locale)
+  async function choose(locale: Language) {
+    setLoading(true)
+    setError(false)
+    try {
+      await preloadLanguage(locale)
+      if (!savePreference(locale)) { setError(true); return }
+      await applyLanguage(locale)
       close()
+    } catch {
+      setError(true)
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -66,7 +77,7 @@ export function LanguageSwitcher() {
     </summary>
     <div className="language-selector-options">
       <ul>{options.map(({ locale, label, direction }) => <li key={locale}>
-        <button type="button" lang={locale} dir={direction} aria-current={active === locale || undefined} onClick={() => choose(locale)}>{label}</button>
+        <button type="button" lang={locale} dir={direction} aria-current={active === locale || undefined} disabled={loading} onClick={() => void choose(locale)}>{label}</button>
       </li>)}</ul>
       {error && <p role="alert">{tr('common:language_save_failed')}</p>}
     </div>

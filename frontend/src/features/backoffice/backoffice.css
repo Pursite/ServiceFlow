@@ -1,86 +1,143 @@
 .backoffice-shell, .backoffice-signin {
-  --bo-background: #f3f6f7;
-  --bo-surface: #fff;
-  --bo-border: #d3dddf;
-  --bo-ink: #172f34;
-  --bo-accent: #1c6168;
-  color: var(--bo-ink);
-  background: var(--bo-background);
-  min-block-size: 100vh;
+  color: var(--sf-ink);
+  background: var(--sf-bg);
+  min-block-size: 100dvh;
 }
-
-.backoffice-shell {
-  display: grid;
-  grid-template: auto 1fr / 14rem minmax(0, 1fr);
-}
-
-.backoffice-shell > header {
+.backoffice-shell { display: grid; grid-template: auto 1fr / 14rem minmax(0, 1fr); }
+.backoffice-shell > header, .backoffice-entry-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 4;
   grid-column: 1 / -1;
-  background: #193d42;
-  color: #fff;
-  padding: .8rem 1.5rem;
+  background: var(--sf-white);
+  border-block-end: 1px solid var(--sf-border);
+  min-block-size: 4.25rem;
+  padding: .5rem clamp(1rem, 3vw, 2rem);
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: .55rem;
 }
-
+.backoffice-brand, .backoffice-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.backoffice-brand > span, .backoffice-expiry { color: var(--sf-muted); font-size: .82rem; font-weight: 650; }
+.backoffice-brand > span { border-inline-start: 1px solid var(--sf-border); padding-inline-start: .55rem; }
 .backoffice-shell > aside {
-  border-inline-end: 1px solid var(--bo-border);
-  background: var(--bo-surface);
-  padding: 1rem;
+  border-inline-end: 1px solid var(--sf-border);
+  background: var(--sf-deep);
+  padding: 1.15rem .8rem;
 }
-
-.backoffice-shell nav { display: grid; gap: .35rem; }
-.backoffice-shell nav a { display: block; padding: .5rem; }
-.backoffice-shell main { inline-size: min(100%, 94rem); padding: clamp(1rem, 3vw, 2rem); }
-.backoffice-shell a, .backoffice-signin a { color: var(--bo-accent); text-underline-offset: .2em; }
-.backoffice-shell header a, .backoffice-shell header button { color: inherit; }
-.backoffice-session, .backoffice-filters, .backoffice-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.backoffice-shell nav { display: grid; gap: .25rem; position: sticky; inset-block-start: 5.2rem; }
+.backoffice-role { margin: .25rem .55rem .65rem; color: #c6d9cd; font-size: .78rem; font-weight: 700; }
+.backoffice-shell nav a {
+  display: flex;
+  gap: .58rem;
+  align-items: center;
+  padding: .62rem .65rem;
+  min-block-size: 44px;
+  color: #f0f7f2;
+  text-decoration: none;
+  border-radius: var(--sf-radius);
+  font-size: .91rem;
+  font-weight: 600;
+}
+.backoffice-shell nav a svg { flex: none; }
+.backoffice-shell nav a:hover, .backoffice-shell nav a[aria-current="page"] { color: var(--sf-deep); background: var(--sf-soft); }
+.backoffice-shell nav a:focus-visible { outline-color: #fff; }
+.backoffice-shell main { inline-size: min(100%, 94rem); padding: clamp(1rem, 3vw, 2.4rem); min-inline-size: 0; overflow-wrap: anywhere; }
+.backoffice-shell main:focus { outline: none; }
+.backoffice-shell h1, .backoffice-signin h1 { margin-block: .2rem .75rem; color: var(--sf-deep); font-size: clamp(1.55rem, 3vw, 2.35rem); line-height: 1.2; letter-spacing: -.04em; }
+:dir(rtl) :is(.backoffice-signin,.backoffice-shell) h1 { letter-spacing: normal; line-height: 1.4; }
+.backoffice-shell h2 { font-size: 1.1rem; margin-block: .2rem .65rem; }
+.backoffice-filters, .backoffice-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
+.backoffice-filters { padding: .85rem; border: 1px solid var(--sf-border); border-radius: var(--sf-radius); background: var(--sf-white); }
 .backoffice-shell form, .backoffice-actions { margin-block: .8rem; }
-.backoffice-shell label, .backoffice-signin label { display: grid; gap: .25rem; margin-block: .35rem; }
-.backoffice-shell label.backoffice-check { display: flex; align-items: center; gap: .5rem; }
-.backoffice-shell input, .backoffice-shell select, .backoffice-shell textarea,
-.backoffice-signin input, .backoffice-signin button, .backoffice-shell button {
+.backoffice-shell label, .backoffice-signin label { display: grid; gap: .35rem; margin-block: .2rem; font-size: .91rem; font-weight: 650; min-inline-size: 0; }
+.backoffice-shell label.backoffice-check { display: flex; align-items: center; gap: .6rem; min-block-size: 44px; }
+:where(.backoffice-shell,.backoffice-signin) :is(input, select, textarea) {
   font: inherit;
-  border: 1px solid var(--bo-border);
-  border-radius: .35rem;
-  padding: .45rem .65rem;
+  border: 1px solid var(--sf-control-border);
+  border-radius: var(--sf-radius);
+  padding: .55rem .65rem;
   max-inline-size: 100%;
+  color: var(--sf-ink);
+  background: var(--sf-white);
 }
-.backoffice-shell button, .backoffice-signin button { color: #fff; background: var(--bo-accent); }
-.backoffice-shell button:disabled, .backoffice-signin button:disabled { opacity: .6; }
-.backoffice-shell button[aria-pressed=true] { outline: 2px solid var(--bo-accent); outline-offset: 2px; }
-.backoffice-signin { padding: clamp(1rem, 6vw, 4rem); display: grid; justify-items: start; align-content: start; gap: .8rem; }
-.backoffice-signin form { inline-size: min(100%, 27rem); display: grid; gap: .5rem; }
+:where(.backoffice-shell,.backoffice-signin) :is(input, select, textarea):not([type=checkbox],[type=radio]) { min-block-size: 44px; }
+:where(.backoffice-shell,.backoffice-signin) input:is([type=checkbox],[type=radio]) { accent-color: var(--sf-brand); inline-size: 1rem; block-size: 1rem; }
+:where(.backoffice-shell,.backoffice-signin) button:not(.sf-button,.sf-icon-button,.language-selector button) {
+  font: inherit;
+  font-size: .88rem;
+  min-block-size: 44px;
+  border: 1px solid var(--sf-control-border);
+  border-radius: var(--sf-radius);
+  padding: .45rem .8rem;
+  color: var(--sf-deep);
+  background: var(--sf-white);
+  font-weight: 650;
+}
+.backoffice-shell button[aria-pressed=true]:not(.language-selector button),
+.backoffice-shell form button:not([type]), .backoffice-shell form button[type=submit],
+.backoffice-signin form button:not([type]) { background: var(--sf-brand); color: var(--sf-white); border-color: var(--sf-brand); }
+:where(.backoffice-shell,.backoffice-signin) button:disabled { opacity: .6; }
+:where(.backoffice-shell,.backoffice-signin) [role=alert] { padding: .65rem .85rem; color: var(--sf-danger); background: var(--sf-danger-bg); border-inline-start: 2px solid currentColor; border-radius: var(--sf-radius); }
+.backoffice-entry {
+  inline-size: min(calc(100% - 2rem), 29rem);
+  margin: clamp(1.25rem, 8vh, 6rem) auto 2rem;
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius-panel);
+  background: var(--sf-white);
+}
+.backoffice-entry-title { margin-block-end: 1rem; }
+.backoffice-entry-title > span { display: inline-grid; place-items: center; inline-size: 3rem; block-size: 3rem; border-radius: var(--sf-radius); background: var(--sf-soft); color: var(--sf-deep); margin-block-end: .65rem; }
+.backoffice-entry form, .backoffice-entry-choices { display: grid; gap: .65rem; margin-block: 0 1rem; }
+.backoffice-entry > a:last-child { display: inline-flex; min-block-size: 44px; align-items: center; margin-block-start: .35rem; }
 .backoffice-card, .backoffice-message, .backoffice-table {
-  border: 1px solid var(--bo-border);
-  border-radius: .6rem;
-  background: var(--bo-surface);
-  margin-block: .8rem;
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius);
+  background: var(--sf-white);
+  margin-block: .75rem;
   padding: .9rem;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-.backoffice-message p { white-space: pre-wrap; }
-.backoffice-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .8rem; }
-.backoffice-table { overflow-x: auto; }
+.backoffice-card summary { min-block-size: 44px; padding-block: .45rem; color: var(--sf-deep); font-weight: 700; cursor: pointer; }
+.backoffice-message { border-inline-start: 3px solid var(--sf-border); }
+.backoffice-message[data-author="SUPPORT"] { border-inline-start-color: var(--sf-brand); background: var(--sf-soft); }
+.backoffice-message p { white-space: pre-wrap; margin-block-end: .3rem; }
+.backoffice-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.backoffice-metrics .backoffice-card { margin: 0; }
+.backoffice-table { overflow-x: auto; padding: 0; }
 .backoffice-table table { inline-size: 100%; border-collapse: collapse; }
-.backoffice-table th, .backoffice-table td { text-align: start; padding: .65rem; border-block-end: 1px solid var(--bo-border); }
-.backoffice-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
-.backoffice-values dt { font-weight: 650; }
-.backoffice-values dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.backoffice-table th, .backoffice-table td { text-align: start; padding: .66rem; border-block-end: 1px solid var(--sf-border); vertical-align: top; }
+.backoffice-table thead th { background: var(--sf-soft); color: var(--sf-deep); font-size: .82rem; }
+.backoffice-table tbody tr:last-child td { border-block-end: 0; }
+.backoffice-table tbody tr:nth-child(even) { background: var(--sf-bg); }
+.backoffice-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .85rem; }
+.backoffice-values dt { color: var(--sf-muted); font-size: .82rem; font-weight: 650; }
+.backoffice-values dd { margin-inline-start: 0; overflow-wrap: anywhere; font-weight: 630; }
 .backoffice-records, .backoffice-conversation { padding: 0; list-style: none; }
-.backoffice-records li { padding: .55rem; border-block-end: 1px solid var(--bo-border); }
-.backoffice-pill { display: inline-block; margin-inline-start: .45rem; color: var(--bo-accent); font-weight: 650; }
-.backoffice-attachment { display: block; max-inline-size: min(100%, 36rem); margin-block: .8rem; }
-
-@media (max-width: 760px) {
-  .backoffice-shell { grid-template: auto auto 1fr / minmax(0, 1fr); }
-  .backoffice-shell nav { display: flex; flex-wrap: wrap; }
-  .backoffice-shell > aside { border-inline-end: 0; border-block-end: 1px solid var(--bo-border); }
-}
+.backoffice-records li { padding: .55rem; border-block-end: 1px solid var(--sf-border); }
+.backoffice-pill { display: inline-block; margin-inline-start: .45rem; padding: .16rem .4rem; border-radius: 100px; background: var(--sf-soft); color: var(--sf-deep); font-size: .78rem; font-weight: 700; }
+.backoffice-attachment { display: block; max-inline-size: min(100%, 36rem); margin-block: .8rem; border-radius: var(--sf-radius); }
 .backoffice-chart { list-style: none; padding: 0; max-block-size: 19rem; overflow: auto; }
-.backoffice-chart li { display: grid; grid-template-columns: minmax(7rem, auto) 1fr 3rem; align-items: center; gap: .75rem; margin-block: .35rem; }
-.backoffice-chart meter { inline-size: 100%; }
+.backoffice-chart li { display: grid; grid-template-columns: minmax(6rem, auto) minmax(2rem, 1fr) auto; align-items: center; gap: .75rem; margin-block: .35rem; }
+.backoffice-chart meter { inline-size: 100%; accent-color: var(--sf-brand); }
+@media (max-width: 62rem) {
+  .backoffice-shell { grid-template: auto auto 1fr / minmax(0, 1fr); }
+  .backoffice-shell > aside { display: none; }
+  .backoffice-shell > aside[data-mobile-open="true"] { display: block; grid-row: 2; }
+  .backoffice-shell nav { position: static; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+  .backoffice-role { grid-column: 1 / -1; }
+  .backoffice-shell main { grid-row: 3; }
+}
+@media (max-width: 36rem) {
+  .backoffice-session { justify-content: end; }
+  .backoffice-expiry { inline-size: 100%; order: 4; text-align: end; }
+}

@@ -15,6 +15,34 @@ const summary = {
 }
 
 describe('Reports', () => {
+  it.each(['SUSPENDED', 'ARCHIVED'])('opens provider history from the overview for a %s workspace', async status => {
+    const fetchReports = vi.fn(async (path: string) => {
+      if (path === '/api/v1/account/auth/session/') return json(200, authenticated)
+      if (path === '/api/v1/tenants/me/workspaces/') {
+        return json(200, { results: [{ id: workspace, name: 'Historical business', status }], next: null })
+      }
+      if (path.startsWith('/api/v1/reports/me/provider/history/')) {
+        return json(200, { results: [{ id: 'booking', tenant_label: 'Historical business', provider_label: 'Past provider' }], next: null })
+      }
+      if (path.startsWith('/api/v1/reports/me/provider/')) return json(200, summary)
+      if (path === '/api/v1/bookings/me/customer/?view=upcoming') return json(200, { results: [], next: null })
+      if (path === '/api/v1/wallets/me/') return json(200, { available_tomans: '0' })
+      throw new Error('Unexpected request: ' + path)
+    })
+    vi.stubGlobal('fetch', fetchReports)
+    render(<MemoryRouter initialEntries={['/app']}><AppRouter /></MemoryRouter>)
+
+    fireEvent.click(await screen.findByRole('link', { name: 'My provider reports' }))
+    fireEvent.change((await screen.findByRole('option', { name: 'Historical business' })).closest('select')!, {
+      target: { value: workspace },
+    })
+    expect(await screen.findByText('Past provider')).toBeVisible()
+    expect(fetchReports).toHaveBeenCalledWith(
+      '/api/v1/reports/me/provider/history/?period=monthly&tenant_id=' + workspace + '&kind=bookings',
+      expect.anything(),
+    )
+  })
+
   it.each(['en', 'fa'] as const)('shows server scoped operational data in %s', async (locale) => {
     applyLanguage(locale)
     const fa = locale === 'fa'

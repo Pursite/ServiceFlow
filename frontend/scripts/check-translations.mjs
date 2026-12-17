@@ -4,8 +4,8 @@ import ts from 'typescript'
 
 const base = new URL('../src/', import.meta.url)
 const locale = new URL('i18n/locales/', base)
-const names = await readdir(new URL('en/', locale))
-const persian = await readdir(new URL('fa/', locale))
+const names = (await readdir(new URL('en/', locale))).filter(name => name.endsWith('.json'))
+const persian = (await readdir(new URL('fa/', locale))).filter(name => name.endsWith('.json'))
 const definitions = new Set()
 const templateParts = (message) => [...message.matchAll(/{{(\w+)}}/g)].map((match) => match[1]).sort().join(',')
 let errors = 0

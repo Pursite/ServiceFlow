@@ -124,7 +124,6 @@ describe('appointments in both directions', () => {
   })
 
   it('refreshes stale revisions and clears private details when access is denied', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     let revision = '2'
     let denied = false
     const fetch = start('/app/appointments/' + bookingId, 'en', (url, options) => {
@@ -142,8 +141,10 @@ describe('appointments in both directions', () => {
     })
     await screen.findByText('Current Customer')
     fireEvent.click(screen.getByRole('button', {name: /cancel appointment/i}))
+    fireEvent.click(await screen.findByRole('button', {name: 'Confirm action'}))
     await screen.findByRole('alert')
     fireEvent.click(screen.getByRole('button', {name: /cancel appointment/i}))
+    fireEvent.click(await screen.findByRole('button', {name: 'Confirm action'}))
     await waitFor(() => expect(screen.queryByText('Current Customer')).not.toBeInTheDocument())
     const writes = fetch.mock.calls.filter(([url, opts]) => url.endsWith('/cancel/') && opts?.method === 'POST')
     expect(writes.map(([, opts]) => opts?.headers)).toEqual([

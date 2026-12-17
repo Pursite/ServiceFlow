@@ -1,3 +1,4 @@
+import { PageIntro } from '../../components/ui/PageIntro'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -67,7 +68,8 @@ function Trend({ series }: { series: Series[] }) {
     <div className="report-bars" aria-hidden="true">
       {series.map((point) => <span key={point.date} style={{ blockSize: (point.count * 100 / max) + '%' }} />)}
     </div>
-    <details>
+    {series.length > 0 && <div className="report-axis" aria-hidden="true"><bdi>{dateLabel(series[0].date)}</bdi><bdi>{dateLabel(series[series.length - 1].date)}</bdi></div>}
+    <details className="report-data">
       <summary>{t('trend_table')}</summary>
       <table><thead><tr><th scope="col">{t('date')}</th><th scope="col">{t('appointment_count')}</th></tr></thead>
         <tbody>{series.map((point) => <tr key={point.date}><th scope="row">{dateLabel(point.date)}</th>
@@ -224,9 +226,8 @@ function Dashboard({ mode, workspace, initialTenant }: { mode: Mode; workspace?:
   }
 
   return <main className="tenant-shell reports-page">
-    <nav><Link to={workspace ? '/app/businesses/' + workspace : '/app'}>{tr('common:your_account')}</Link></nav>
-    <h1>{t(mode + '_title')}</h1>
-    <p>{t('calendar_policy')}</p>
+    <PageIntro title={t(mode + '_title')} description={t('calendar_policy')}
+      actions={workspace && <Link to={'/app/businesses/' + workspace}>{tr('tenants:business_workspace')}</Link>} />
     {mode !== 'tenant' && (tenants.length > 0 || selected) && <label>{t('business')}
       <select value={selected} onChange={(event) => { clear(); setSelected(event.target.value) }}>
         <option value="">{t(mode === 'provider' ? 'choose_business' : 'all_businesses')}</option>
@@ -248,7 +249,7 @@ function Dashboard({ mode, workspace, initialTenant }: { mode: Mode; workspace?:
     {error && <p role="alert">{error} <button type="button" onClick={clear}>{tr('common:try_again')}</button></p>}
     {ready && !error && !report && <p role="status">{t('loading')}</p>}
     {report && <>
-      <p><bdi>{dateLabel(report.period.start)}</bdi> – <bdi>{dateLabel(report.period.end)}</bdi> ({t('exclusive_end')})</p>
+      <p className="report-period"><bdi>{dateLabel(report.period.start)}</bdi> – <bdi>{dateLabel(report.period.end)}</bdi> ({t('exclusive_end')})</p>
       <section className="tenant-panel"><h2>{t('summary')}</h2>
         <p>{t('past_definition')}</p>
         <dl className="report-metrics">{Object.entries(report.metrics).map(([name, value]) => <div key={name}>

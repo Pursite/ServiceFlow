@@ -170,5 +170,6 @@
   "website_optional": "Website (optional)",
   "you_have_no_pending_business_invitations": "You have no pending business invitations.",
   "your_businesses": "Your businesses",
-  "your_profile": "Your profile"
+  "your_profile": "Your profile",
+  "retry_draft_creation": "Retry draft creation"
 }

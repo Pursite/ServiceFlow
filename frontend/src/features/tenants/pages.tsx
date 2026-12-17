@@ -5,7 +5,10 @@ import { feedback, language, tr } from '../../i18n'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Building2, ClipboardList, Inbox, Plus } from 'lucide-react'
+import { PageIntro } from '../../components/ui/PageIntro'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { AuthApiError, AuthClient } from '../auth/api/client'
 import { errorMessage, firstFieldMessage } from '../auth/api/errors'
 import { useSession } from '../auth/hooks/session-context'
@@ -77,10 +80,9 @@ function useTenantClient() {
   return { get, mutate, busy }
 }
 
-function Shell({ title, children }: { title: string; children: ReactNode }) {
-  useTranslation()
+function Shell({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return <main className="tenant-shell">
-    <header><nav aria-label={tr('tenants:account')}><Link to="/app">{tr('tenants:account')}</Link><Link to="/app/businesses">{tr('tenants:businesses')}</Link><Link to="/app/invitations">{tr('tenants:invitations')}</Link></nav><h1 dir="auto">{title}</h1></header>
+    <PageIntro title={<bdi>{title}</bdi>} actions={actions} />
     {children}
   </main>
 }
@@ -123,25 +125,34 @@ function usePage<T extends { id: string }>(path: string) {
 export function BusinessList() {
   useTranslation()
   const { mutate, busy } = useTenantClient()
-  const { page, error, load, setError } = usePage<Summary>(prefix + 'me/workspaces/')
+  const { page, error: loadError, load } = usePage<Summary>(prefix + 'me/workspaces/')
+  const [createError, setCreateError] = useState('')
   const navigate = useNavigate()
   const draftKey = useRef<string>(undefined)
   useEffect(() => { void load() }, [load])
 
   async function create() {
+    setCreateError('')
     draftKey.current ??= crypto.randomUUID()
     try {
       const created = await mutate((client) => client.tenantRequest<Workspace>(prefix + 'drafts/', { method: 'POST', body: {}, idempotencyKey: draftKey.current }))
       draftKey.current = undefined
       navigate('/app/businesses/' + created.id)
-    } catch (failure) { setError(tenantError(failure)) }
+    } catch (failure) { setCreateError(tenantError(failure)) }
   }
 
-  return <Shell title={tr('tenants:your_businesses')}>
-    {error && <p role="alert">{feedback(apiFeedback(error))}</p>}
-    <button disabled={busy} onClick={() => void create()}>{tr('tenants:register_a_business')}</button>
-    {page && <ul className="tenant-list">{page.results.map((business) => <li key={business.id}>
-      <Link to={'/app/businesses/' + business.id}><bdi>{business.name || tr('tenants:untitled_draft')}</bdi></Link> <span>{statusLabel(business.status)} · {statusLabel(business.role)}</span>
+  return <Shell title={tr('tenants:your_businesses')} actions={
+    <button className="sf-button" disabled={busy} onClick={() => void create()}><Plus size={18} aria-hidden="true" />{tr('tenants:register_a_business')}</button>
+  }>
+    {loadError && <p role="alert">{feedback(apiFeedback(loadError))} <button type="button" onClick={() => void load()}>{tr('common:try_again')}</button></p>}
+    {createError && <p role="alert">{feedback(apiFeedback(createError))} <button type="button" disabled={busy} onClick={() => void create()}>{tr('tenants:retry_draft_creation')}</button></p>}
+    {!page && !loadError && <p role="status">{tr('common:one_moment')}</p>}
+    {page?.results.length === 0 && <div className="sf-empty"><Building2 size={26} aria-hidden="true" /><p>{tr('workspace:business_empty')}</p></div>}
+    {page && <ul className="tenant-list workspace-business-list">{page.results.map((business) => <li key={business.id}>
+      <Building2 size={22} aria-hidden="true" />
+      <div><Link to={'/app/businesses/' + business.id}><bdi>{business.name || tr('tenants:untitled_draft')}</bdi></Link>
+        <p>{statusLabel(business.role)}</p></div>
+      <span className="sf-status" data-status={business.status}>{statusLabel(business.status)}</span>
     </li>)}</ul>}
     {page?.next && <button onClick={() => void load(page.next!, true)}>{tr('tenants:more_businesses')}</button>}
   </Shell>
@@ -191,7 +202,8 @@ export function InvitationInbox() {
   const visible = page?.results.filter((invite) => invite.can_accept)
   return <Shell title={tr('tenants:business_invitations')}>
     {error && <p role="alert">{feedback(apiFeedback(error))}</p>}{result && <p role="status">{feedback(apiFeedback(result))}</p>}
-    {visible?.length === 0 && <p>{tr('tenants:you_have_no_pending_business_invitations')}</p>}
+    {!page && !error && <p role="status">{tr('common:one_moment')}</p>}
+    {visible?.length === 0 && <div className="sf-empty"><Inbox size={24} aria-hidden="true" /><p>{tr('tenants:you_have_no_pending_business_invitations')}</p></div>}
     <ul className="tenant-list">{visible?.map((invite) => <li key={invite.id}>
       <strong><bdi>{invite.tenant_name}</bdi></strong> · {statusLabel(invite.role)}
       <span>{tr('tenants:expires_date', { date: formatDate(invite.expires_at) })}</span>
@@ -463,7 +475,8 @@ function WorkspacePage({ id }: { id: string }) {
   const [invites, setInvites] = useState<Page<Invitation>>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState<'details' | 'team' | 'gallery' | 'my-services' | 'provider-services' | 'schedule' | 'bookings' | 'wallet'>('details')
+  const [search, setSearch] = useSearchParams()
+  const [pendingPublicChange, setPendingPublicChange] = useState<{ path: string; options: Parameters<Mutation>[1] }>()
   const path = prefix + id + '/'
 
   const load = useCallback(async () => {
@@ -503,7 +516,10 @@ function WorkspacePage({ id }: { id: string }) {
 
   const save: Mutation = async (target, options, publicChange) => {
     if (busy) return
-    if (publicChange && workspace?.status === 'APPROVED' && !window.confirm(tr('tenants:saving_public_changes_temporarily_hides_this_business_submit'))) return
+    if (publicChange && workspace?.status === 'APPROVED') {
+      setPendingPublicChange({ path: target, options })
+      return
+    }
     setError(''); setNotice('')
     try {
       await mutate((client) => client.tenantRequest(path + target, options))
@@ -521,25 +537,52 @@ function WorkspacePage({ id }: { id: string }) {
   }
 
   const owns = workspace?.role === 'OWNER'
-  return <Shell title={workspace?.name || tr('tenants:business_workspace')}>
+  const capabilities = workspace?.capabilities ?? []
+  const sections = [
+    { id: 'details', label: 'tenants:business_details', visible: true },
+    { id: 'team', label: 'tenants:team_and_invitations', visible: true },
+    { id: 'my-services', label: 'tenants:my_services', visible: capabilities.includes('configure_services') },
+    { id: 'provider-services', label: 'tenants:provider_services', visible: capabilities.includes('view_provider_offerings') },
+    { id: 'schedule', label: 'scheduling:my_schedule', visible: capabilities.includes('configure_schedule') },
+    { id: 'bookings', label: 'bookings:business', visible: capabilities.includes('view_booking_summaries') },
+    { id: 'wallet', label: 'wallets:wallet', visible: owns },
+    { id: 'gallery', label: 'tenants:images', visible: canEdit },
+  ].filter(section => section.visible)
+  const requested = search.get('section')
+  const tab = sections.find(section => section.id === requested)?.id ?? 'details'
+  function setTab(section: string) {
+    setSearch(previous => {
+      const updated = new URLSearchParams(previous)
+      if (section === 'details') updated.delete('section')
+      else updated.set('section', section)
+      return updated
+    })
+  }
+  return <Shell title={workspace?.name || tr('tenants:business_workspace')} actions={
+    <Link className="sf-button" data-variant="outline" to="/app/businesses">{tr('tenants:your_businesses')}</Link>
+  }>
+    {pendingPublicChange && <ConfirmDialog title={tr('tenants:business_details')}
+      message={tr('tenants:saving_public_changes_temporarily_hides_this_business_submit')}
+      dismiss={() => setPendingPublicChange(undefined)} confirm={() => {
+        setPendingPublicChange(undefined)
+        void save(pendingPublicChange.path, pendingPublicChange.options)
+      }} />}
     {error && <p role="alert">{feedback(apiFeedback(error))} <button onClick={() => void load().catch((failure) => setError(tenantError(failure)))}>{tr('tenants:reload_workspace')}</button></p>}
+    {!workspace && !error && <p role="status">{tr('common:one_moment')}</p>}
     {notice && <p role="status">{feedback(apiFeedback(notice))}</p>}
     {workspace && <>
-      <p>{statusLabel(workspace.status)} · {statusLabel(workspace.role)}</p>
-      {workspace.capabilities?.includes('view_booking_summaries') && <p><Link to={'/app/businesses/' + id + '/reports'}>{tr('reports:tenant_title')}</Link></p>}
-      {workspace.capabilities?.includes('configure_schedule') && <p><Link to={'/app/reports/provider?tenant=' + id}>{tr('reports:provider_title')}</Link></p>}
+      <div className="workspace-heading">
+        <span className="sf-status" data-status={workspace.status}>{statusLabel(workspace.status)}</span>
+        <span>{statusLabel(workspace.role)}</span>
+        {capabilities.includes('view_booking_summaries') && <Link to={'/app/businesses/' + id + '/reports'}>{tr('reports:tenant_title')}</Link>}
+        {capabilities.includes('configure_schedule') && <Link to={'/app/reports/provider?tenant=' + id}>{tr('reports:provider_title')}</Link>}
+        {workspace.status === 'APPROVED' && <Link to={'/businesses/' + id + '/services'}>{tr('tenants:view_public_service_menu')}</Link>}
+      </div>
       {workspace.moderation_note && <p dir="auto">{workspace.moderation_note}</p>}
       {canEdit && workspace.status === 'APPROVED' && <p className="tenant-warning">{tr('tenants:saving_changes_to_public_information_or_images_will')}</p>}
-      {workspace.status === 'APPROVED' && <p><Link to={'/businesses/' + id + '/services'}>{tr('tenants:view_public_service_menu')}</Link></p>}
-      <nav aria-label={tr('tenants:business_sections')}>
-        <button aria-pressed={tab === 'details'} onClick={() => setTab('details')}>{tr('tenants:business_details')}</button>
-        <button aria-pressed={tab === 'team'} onClick={() => setTab('team')}>{tr('tenants:team_and_invitations')}</button>
-        {workspace.capabilities?.includes('configure_services') && <button aria-pressed={tab === 'my-services'} onClick={() => setTab('my-services')}>{tr('tenants:my_services')}</button>}
-        {owns && <button aria-pressed={tab === 'wallet'} onClick={() => setTab('wallet')}>{tr('wallets:wallet')}</button>}
-        {workspace.capabilities?.includes('view_booking_summaries') && <button aria-pressed={tab === 'bookings'} onClick={() => setTab('bookings')}>{tr('bookings:business')}</button>}
-        {workspace.capabilities?.includes('configure_schedule') && <button aria-pressed={tab === 'schedule'} onClick={() => setTab('schedule')}>{tr('scheduling:my_schedule')}</button>}
-        {workspace.capabilities?.includes('view_provider_offerings') && <button aria-pressed={tab === 'provider-services'} onClick={() => setTab('provider-services')}>{tr('tenants:provider_services')}</button>}
-        {canEdit && <button aria-pressed={tab === 'gallery'} onClick={() => setTab('gallery')}>{tr('tenants:images')}</button>}
+      <nav className="workspace-sections" aria-label={tr('tenants:business_sections')}>
+        {sections.map(section => <button key={section.id} type="button" aria-pressed={tab === section.id}
+          onClick={() => setTab(section.id)}>{tr(section.label)}</button>)}
       </nav>
       {tab === 'my-services' && workspace.capabilities?.includes('configure_services') && <MyServices tenantId={id} providerEnabled={Boolean(ownMember?.is_provider_enabled)} />}
       {tab === 'wallet' && owns && <WalletPanel tenantId={id} />}
@@ -554,7 +597,7 @@ function WorkspacePage({ id }: { id: string }) {
           {owns && workspace.status !== 'ARCHIVED' && <OwnerDetails tenantId={id} revision={workspace.revision} onSaved={() => {
             void load().catch((failure) => setError(tenantError(failure)))
           }} />}
-          {owns && progress && <section><h2>{tr('tenants:registration_and_review')}</h2>
+          {owns && progress && <section><h2 className="sf-icon-heading"><ClipboardList size={20} aria-hidden="true" />{tr('tenants:registration_and_review')}</h2>
             {progress.missing_fields.length > 0 && <p>{tr('tenants:required_list', { fields: formatList(progress.missing_fields.map(requiredField)) })}</p>}
             {workspace.capabilities?.includes('configure_schedule') && <button type="button" onClick={() => setTab('schedule')}>{tr('scheduling:optional_setup')}</button>}
             {progress.location_needs_confirmation && <p>{tr('tenants:confirm_the_business_address_again_the_geographic_catalog')}</p>}

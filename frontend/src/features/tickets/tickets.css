@@ -41,3 +41,18 @@
 .ticket-support-message {
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
+
+.tickets-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
+.tickets-grid > section { margin: 0; }
+.ticket-receipt { grid-column: 1 / -1; margin: 0; }
+.ticket-history-item { border-block-start: 1px solid var(--sf-border); padding-block: .85rem; }
+.ticket-history-item a { display: inline-flex; align-items: center; min-block-size: 44px; }
+.ticket-meta { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.ticket-meta time, .ticket-unread { font-size: .82rem; color: var(--sf-muted); }
+.ticket-unread { font-weight: 700; color: var(--sf-deep); }
+.ticket-conversation { max-inline-size: 60rem; }
+.ticket-messages { padding: 0; list-style: none; }
+.ticket-messages li { border-inline-start-color: var(--sf-border); border-radius: var(--sf-radius); background: var(--sf-bg); padding: .9rem; }
+.ticket-messages .ticket-support-message { border-inline-start-color: var(--sf-accent); background: var(--sf-soft); }
+.ticket-messages li p { margin-block: .35rem 0; }
+@media (max-width: 46rem) { .tickets-grid { grid-template-columns: minmax(0, 1fr); } }

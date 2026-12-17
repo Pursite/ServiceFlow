@@ -1,0 +1,78 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { expect, it, vi } from 'vitest'
+import { AppRouter } from '../app/AppRouter'
+import { applyLanguage } from '../i18n'
+import { apiError, authenticated, json, mockAuth } from './mockAuth'
+
+it('opens and closes workspace navigation with the keyboard and keeps settings addressable', async () => {
+  const api = mockAuth()
+  api.setSession(authenticated)
+  render(<MemoryRouter initialEntries={['/app']}><AppRouter /></MemoryRouter>)
+
+  const menu = await screen.findByRole('button', { name: 'Open navigation' })
+  fireEvent.click(menu)
+  expect(menu).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  expect(menu).toHaveAttribute('aria-expanded', 'false')
+  expect(menu).toHaveFocus()
+
+  const navigation = screen.getByRole('navigation', { name: 'Workspace navigation' })
+  const user = userEvent.setup()
+  await user.click(menu)
+  const overview = within(navigation).getByRole('link', { name: 'Overview' })
+  overview.focus()
+  await user.keyboard('{Enter}')
+  expect(menu).toHaveAttribute('aria-expanded', 'false')
+  expect(menu).toHaveFocus()
+
+  await user.click(menu)
+  const settings = within(navigation).getByRole('link', { name: 'Settings' })
+  expect(settings).toHaveAttribute('href', '/app?section=settings')
+  settings.focus()
+  await user.keyboard('{Enter}')
+  expect(await screen.findByRole('heading', { name: 'Settings' })).toBeVisible()
+  expect(await within(navigation).findByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+  expect(menu).toHaveAttribute('aria-expanded', 'false')
+  expect(document.getElementById('workspace-content')).toHaveFocus()
+})
+
+it('shows overview data and a completion prompt to a newly registered account', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/api/v1/account/auth/session/') return json(200, authenticated)
+    if (path === '/api/v1/bookings/me/customer/?view=upcoming') return json(200, { results: [], next: null })
+    if (path === '/api/v1/wallets/me/') return json(200, { available_tomans: '4321' })
+    throw new Error('Unexpected request: ' + path)
+  }))
+  render(<MemoryRouter initialEntries={['/app']}><AppRouter /></MemoryRouter>)
+
+  expect(await screen.findByRole('heading', { name: 'Your next appointment starts here.', level: 1 })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Complete Your Profile', level: 2 })).toBeVisible()
+  expect(await screen.findByText('You have no upcoming appointments.')).toBeVisible()
+  expect(await screen.findByText('4,321')).toBeVisible()
+})
+
+it.each([
+  ['/app', 'بررسی نشست شما امکان‌پذیر نبود', 'Could Not Check Your Session'],
+  ['/app/missing/page', 'صفحه پیدا نشد', 'Page not found'],
+  ['/backoffice/missing/page/extra', 'صفحه پیدا نشد', 'Page not found'],
+])('switches the language on the fallback at %s', async (path, persian, english) => {
+  await applyLanguage('fa')
+  const api = mockAuth()
+  api.reply('session', apiError(503, 'security_unavailable'))
+  api.setSession(authenticated)
+  const user = userEvent.setup()
+  render(<MemoryRouter initialEntries={[path]}><AppRouter /></MemoryRouter>)
+
+  expect(await screen.findByRole('heading', { name: persian })).toBeVisible()
+  await user.click(screen.getByText('فارسی', { selector: 'summary span' }))
+  await user.click(screen.getByRole('button', { name: 'English' }))
+  expect(await screen.findByRole('heading', { name: english })).toBeVisible()
+  expect(document.documentElement).toHaveAttribute('dir', 'ltr')
+  if (path === '/app') {
+    await user.click(screen.getByRole('button', { name: 'Try Again' }))
+    expect(await screen.findByRole('heading', { name: 'Your next appointment starts here.' })).toBeVisible()
+    expect(screen.getAllByText('English', { selector: 'summary span' })).toHaveLength(1)
+  }
+})

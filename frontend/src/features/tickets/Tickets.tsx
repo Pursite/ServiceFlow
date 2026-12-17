@@ -1,3 +1,4 @@
+import { PageIntro } from '../../components/ui/PageIntro'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -41,7 +42,9 @@ function accessLost(error: unknown) {
 
 function TicketSummary({ ticket }: { ticket: Ticket }) {
   return <>
-    <p>{t(ticket.category)} · {t(ticket.status)} · <bdi>{formatDate(ticket.created_at)}</bdi></p>
+    <div className="ticket-meta"><strong>{t(ticket.category)}</strong><span className="sf-status" data-status={ticket.status}>{t(ticket.status)}</span>
+      <time dateTime={ticket.created_at}><bdi>{formatDate(ticket.created_at)}</bdi></time>
+    </div>
     <p className="ticket-description" dir="auto">{ticket.description}</p>
   </>
 }
@@ -119,7 +122,7 @@ function TicketForm({ recorded }: { recorded: (ticket: Ticket) => void }) {
     }
   }
 
-  return <section className="tenant-panel">
+  return <section className="tenant-panel ticket-create">
     <h2>{t('submit_ticket')}</h2>
     <form className="ticket-form" onSubmit={(event) => void submit(event)} noValidate>
       <label>{t('category')}
@@ -191,29 +194,28 @@ export function TicketHome() {
   }
 
   return <main className="tenant-shell tickets-page">
-    <p><Link to="/app">{tr('common:your_account')}</Link></p>
-    <h1>{t('title')}</h1>
-    <TicketForm recorded={(ticket) => {
+    <PageIntro title={t('title')} />
+    <div className="tickets-grid"><TicketForm recorded={(ticket) => {
       setRecorded(ticket.id)
       navigatePage(historyPath)
     }} />
-    {recorded && <p role="status">{t('recorded')} <Link to={'/app/tickets/' + recorded}>{t('details')}</Link></p>}
-    <section className="tenant-panel">
+    {recorded && <p className="ticket-receipt" role="status">{t('recorded')} <Link to={'/app/tickets/' + recorded}>{t('details')}</Link></p>}
+    <section className="tenant-panel ticket-history">
       <h2>{t('history')}</h2>
       {!!page?.unread_count && <p>{tr('backoffice:unread_count')} <bdi>{formatCount(page.unread_count)}</bdi></p>}
       {error && <p role="alert">{error} <button type="button" onClick={() => navigatePage(path)}>{tr('common:try_again')}</button></p>}
       {!page && !error && <p role="status">{t('loading')}</p>}
       {page?.results.length === 0 && <p>{t('empty')}</p>}
-      {page?.results.map((ticket) => <article key={ticket.id}>
+      {page?.results.map((ticket) => <article className="ticket-history-item" key={ticket.id}>
         <TicketSummary ticket={ticket} />
-        {ticket.unread && <p>{tr('backoffice:unread')}</p>}
+        {ticket.unread && <p className="ticket-unread">{tr('backoffice:unread')}</p>}
         <Link to={'/app/tickets/' + ticket.id}>{t('details')}</Link>
       </article>)}
       <div className="tenant-actions">
         {page?.previous && <button type="button" onClick={() => navigatePage(page.previous!)}>{t('previous')}</button>}
         {page?.next && <button type="button" onClick={() => navigatePage(page.next!)}>{t('next')}</button>}
       </div>
-    </section>
+    </section></div>
   </main>
 }
 
@@ -432,9 +434,8 @@ export function TicketDetail() {
   useTranslation()
   const { ticketId } = useParams()
   return <main className="tenant-shell tickets-page">
-    <p><Link to="/app/tickets">{t('title')}</Link></p>
-    <h1>{t('details')}</h1>
-    <section className="tenant-panel">
+    <PageIntro title={t('details')} actions={<Link to="/app/tickets">{t('title')}</Link>} />
+    <section className="tenant-panel ticket-conversation">
       {ticketId && ticketIdPattern.test(ticketId)
         ? <TicketDetails key={ticketId} ticketId={ticketId} />
         : <p role="alert">{t('unavailable')}</p>}

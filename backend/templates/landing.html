@@ -3,7 +3,7 @@
 {% block title %}{{ page_title }} | ServiceFlow{% endblock %}
 {% block metadata %}
   <meta name="description" content="{{ page_description }}">
-  <meta name="theme-color" content="#f7f5ef">
+  <meta name="theme-color" content="#f7f9f6">
   {% if not indexable %}<meta name="robots" content="noindex, nofollow">{% endif %}
   {% if origin %}
   <link rel="canonical" href="{{ origin }}/{{ language }}/">
@@ -34,6 +34,7 @@
       {% include "landing/wordmark.html" %}
       <div class="nav-actions">
         <a href="#showcase">{% translate "Businesses" %}</a>
+        <a class="nav-how" href="#how-it-works">{% translate "How it works" %}</a>
         <a class="nav-signin" href="/login">{% translate "Sign in" %}</a>
       </div>
       {% include "language_switcher.html" with language_links=True %}
@@ -44,14 +45,13 @@
   <section id="main-content" class="hero" tabindex="-1">
     <div class="landing-frame hero-grid">
       <div class="hero-copy">
-        <div class="rule" aria-hidden="true"></div>
         <h1>{% translate "Find the right place." %}<br><em>{% translate "Find your people." %}</em></h1>
         <p>{% translate "Discover local barbershops, beauty salons and wellness studios across Iran. Explore their teams and services in one place." %}</p>
         <a class="button button-green" href="#showcase">{% translate "Explore businesses" %}<span aria-hidden="true">↓</span></a>
       </div>
       <img class="hero-image" src="{% static 'serviceflow/landing/v2/hero-960.webp' %}"
            srcset="{% static 'serviceflow/landing/v2/hero-560.webp' %} 560w, {% static 'serviceflow/landing/v2/hero-720.webp' %} 720w, {% static 'serviceflow/landing/v2/hero-960.webp' %} 960w, {% static 'serviceflow/landing/v2/hero-1440.webp' %} 1440w"
-           sizes="(min-width: 800px) 53vw, 92vw" width="960" height="640"
+           sizes="(min-width: 1500px) 740px, (min-width: 800px) 52vw, 92vw" width="960" height="640"
            fetchpriority="high" alt="{% translate 'A contemporary barbershop with charcoal chairs and illuminated mirrors' %}">
     </div>
   </section>
@@ -70,6 +70,19 @@
       {% else %}
       <p class="showcase-empty">{% translate "There are no published businesses to show yet." %}</p>
       {% endif %}
+    </div>
+  </section>
+  <section class="how-it-works" id="how-it-works" aria-labelledby="how-title">
+    <div class="landing-frame how-layout" data-reveal>
+      <h2 id="how-title">{% translate "How it works" %}</h2>
+      <ol>
+        <li><div><h3>{% translate "Find a business" %}</h3>
+          <p>{% translate "Explore studios and personal-service businesses by browsing the directory." %}</p></div></li>
+        <li><div><h3>{% translate "Choose a provider and services" %}</h3>
+          <p>{% translate "Compare the services, durations, and prices offered by the provider you choose." %}</p></div></li>
+        <li><div><h3>{% translate "Book an available time" %}</h3>
+          <p>{% translate "Review your appointment and follow the deposit checkout when available." %}</p></div></li>
+      </ol>
     </div>
   </section>
   <section class="closing" aria-labelledby="closing-title">

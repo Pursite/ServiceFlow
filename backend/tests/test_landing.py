@@ -43,6 +43,8 @@ def test_ssr_cards_and_seo_use_configured_origin(client, settings, monkeypatch, 
     assert html.count('class="hero-image"') == 1
     assert 'src="/static/serviceflow/landing/v2/hero-960.webp"' in html
     assert 'href="/static/serviceflow/landing/v2/landing.css"' in html
+    assert 'id="how-it-works"' in html
+    assert ("چگونه کار می‌کند" if locale == "fa" else "How it works") in html
     assert "hero-inset" not in html
     assert html.count("<article") == 6
     assert "&lt;script&gt;tenant text&lt;/script&gt;" in html
